@@ -42,16 +42,23 @@ namespace bespoke
          // The title-bar button is a convenient discoverable alternative to right-click.
          if (y < kTitleBarHeight)
          {
-            float btnX = 140.0f;
+            float btnX = spawnButtonX();
             float btnW = 112.0f;
             float btnH = 24.0f;
             float btnTop = 8.0f;
-            if (x >= btnX && x <= btnX + btnW && y >= btnTop && y <= btnTop + btnH)
+            if (button == 0 && x >= btnX && x <= btnX + btnW && y >= btnTop && y <= btnTop + btnH)
             {
                if (mSpawnMenuOpen)
                   closeSpawnMenu();
                else
                   openSpawnMenu(x, kTitleBarHeight + 4.0f);
+               return;
+            }
+            if (button == 0 && x >= analyzerButtonX() && x <= analyzerButtonX() + kAnalyzerButtonWidth &&
+                y >= btnTop && y <= btnTop + btnH)
+            {
+               mShowAnalyzer = !mShowAnalyzer;
+               closeSpawnMenu();
                return;
             }
             if (mSpawnMenuOpen)

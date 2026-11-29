@@ -1,6 +1,19 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
+const { execFileSync } = require('child_process');
+
+function buildRevision() {
+  let revision = process.env.GITHUB_SHA || '';
+  if (!/^[0-9a-f]{7,40}$/i.test(revision)) {
+    try {
+      revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }).trim();
+    } catch {
+      return 'build unknown';
+    }
+  }
+  return /^[0-9a-f]{7,40}$/i.test(revision) ? `build ${revision.slice(0, 12)}` : 'build unknown';
+}
 
 module.exports = (env, argv) => {
   const isDevelopment = argv.mode === 'development';
@@ -39,6 +52,7 @@ module.exports = (env, argv) => {
         template: './src/index.html',
         inject: 'body',
         coiServiceWorker,
+        buildRevision: buildRevision(),
       }),
       new CopyWebpackPlugin({
         patterns: [

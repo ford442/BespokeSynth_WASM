@@ -188,6 +188,54 @@ namespace
       TEST("Modules draw their widgets through WidgetPainter on any backend",
            recorder.countQuads(ShaderKind::SliderTrack) == 1 && recorder.countQuads(ShaderKind::SliderHandle) == 1);
    }
+
+   void testCanvasChrome()
+   {
+      ModuleCanvas canvas;
+      RecordingRenderer recorder;
+      canvas.render(recorder, 800, 600);
+      TEST("Analyzer is hidden until requested", recorder.countQuads(ShaderKind::PanelBordered) == 0);
+
+      bool opaqueTitleBar = false;
+      for (size_t i = 1; i < recorder.calls.size(); ++i)
+      {
+         const auto& rect = recorder.calls[i - 1];
+         const auto& fill = recorder.calls[i];
+         if (rect.op == "rect" && rect.x == 0.0f && rect.y == 0.0f && rect.w == 800.0f &&
+             rect.h == 40.0f && fill.op == "fill" && fill.color.a == 1.0f)
+            opaqueTitleBar = true;
+      }
+      TEST("Canvas toolbar hides the patch beneath it", opaqueTitleBar);
+
+      canvas.setOffset(0.0f, -70.0f);
+      Module* transport = canvas.getModule(1);
+      const float transportY = transport->getY();
+      canvas.onMouseDown(30, 20, 0);
+      canvas.onMouseMove(30, 60, 30, 20);
+      canvas.onMouseUp(30, 60, 0);
+      TEST("Toolbar clicks do not drag modules underneath", transport->getY() == transportY);
+      canvas.onMouseDown(270, 20, 2);
+      recorder.calls.clear();
+      canvas.render(recorder, 800, 600);
+      TEST("Right-click does not toggle the analyzer", recorder.countQuads(ShaderKind::PanelBordered) == 0);
+      canvas.onMouseDown(270, 20, 0);
+      recorder.calls.clear();
+      canvas.render(recorder, 800, 600);
+      const auto* panel = recorder.firstQuad(ShaderKind::PanelBordered);
+      TEST("Analyzer button opens a dark panel", panel && sameColor(panel->color, UITheme::kBgPanel));
+      canvas.onMouseDown(270, 20, 0);
+      recorder.calls.clear();
+      canvas.render(recorder, 800, 600);
+      TEST("Analyzer button closes the panel", recorder.countQuads(ShaderKind::PanelBordered) == 0);
+
+      recorder.calls.clear();
+      canvas.render(recorder, 240, 600);
+      canvas.onMouseDown(140, 20, 0);
+      recorder.calls.clear();
+      canvas.render(recorder, 240, 600);
+      panel = recorder.firstQuad(ShaderKind::PanelBordered);
+      TEST("Analyzer remains available on narrow canvases", panel && panel->x >= 0.0f && panel->x + panel->w <= 240.0f);
+   }
 } // namespace
 
 void test_widget_painter()
@@ -200,4 +248,5 @@ void test_widget_painter()
    testScopes();
    testModuleRendersThroughPainter();
    testResponseCurve();
+   testCanvasChrome();
 }

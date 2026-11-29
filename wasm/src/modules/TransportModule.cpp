@@ -85,8 +85,8 @@ namespace bespoke
          drawText(renderer, screenX + 10 * scale, textBaselineFromTop(renderer, screenY + 38 * scale),
                   stateText, mPlaying ? UITheme::kAccentGreen : UITheme::kTextSecondary, 9.0f * scale);
 
-         drawText(renderer, screenX + 70 * scale, textBaselineFromTop(renderer, screenY + 38 * scale),
-                  "Space: play/stop", UITheme::kTextSecondary, 9.0f * scale);
+         drawText(renderer, screenX + 80 * scale, textBaselineFromTop(renderer, screenY + 38 * scale),
+                  "Space: play/stop", UITheme::kTextPrimary, 10.0f * scale);
 
          renderPorts(renderer, screenX, screenY, scale);
       }

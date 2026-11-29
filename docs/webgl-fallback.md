@@ -143,7 +143,7 @@ Pipelines wired into `WebGL2Renderer` mirror the WebGPU `drawKnob`, `drawSlider`
 
 Important differences:
 
-- The docked analyzer runs its FFT in a WebGPU compute pass (`analyzer_fft.wgsl`) and draws from GPU buffers (`drawLiveWaveform`/`drawLiveSpectrum`). WebGL2 keeps the CPU path (`AudioAnalysis::computeSpectrum`). `__bespoke.getAnalyzerStats()` reports `cpuFftCount`/`gpuFftCount`.
+- The canvas toolbar's **Analyzer** button shows or hides the docked analyzer (hidden by default so it does not cover the patch). It runs its FFT in a WebGPU compute pass (`analyzer_fft.wgsl`) and draws from GPU buffers (`drawLiveWaveform`/`drawLiveSpectrum`). WebGL2 keeps the CPU path (`AudioAnalysis::computeSpectrum`). `__bespoke.getAnalyzerStats()` reports `cpuFftCount`/`gpuFftCount`.
 
 - WebGPU uses specialized WGSL fragment shaders for knobs, sliders, and spectrum views; WebGL2 uses simplified solid-color geometry plus a subset of GLSL effects.
 - WebGPU remains the source of truth for deployment-quality output.
