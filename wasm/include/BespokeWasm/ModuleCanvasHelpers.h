@@ -49,6 +49,9 @@ namespace bespoke
       constexpr float kSpawnMenuChipPitch = 38.0f;
       constexpr float kSpawnMenuChipWidth = 36.0f;
       const SpawnMenuChip& spawnMenuChip(int index);
+      /** Indices into spawnMenuChip() worth showing: "All" plus every category that has a spawnable type.
+          Empty categories are hidden so the menu never offers a blank tab. */
+      std::vector<int> spawnMenuVisibleChips();
 
       std::vector<ModuleTypeInfo> spawnMenuTypes(int category, const std::string& query);
       /** Feature-flagged types (e.g. "script" without ?script=1) stay out of the spawn menu. */

@@ -236,6 +236,18 @@ namespace bespoke
          return chips[std::max(0, std::min(kSpawnMenuChipCount - 1, index))];
       }
 
+      std::vector<int> spawnMenuVisibleChips()
+      {
+         std::vector<int> visible;
+         for (int i = 0; i < kSpawnMenuChipCount; ++i)
+         {
+            const int category = spawnMenuChip(i).category;
+            if (category < 0 || !spawnMenuTypes(category, "").empty())
+               visible.push_back(i);
+         }
+         return visible;
+      }
+
       std::vector<ModuleTypeInfo> spawnMenuTypes(int category, const std::string& query)
       {
          std::vector<ModuleTypeInfo> result;

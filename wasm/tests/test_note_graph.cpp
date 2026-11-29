@@ -258,6 +258,15 @@ void test_note_processor_registration()
    TEST("Spawn chips have distinct categories and a Note chip",
         static_cast<int>(chipCategories.size()) == kSpawnMenuChipCount && hasNoteChip);
    TEST("Spawn chips fit the 280px menu", chipsFit);
+
+   bool noEmptyChips = true;
+   const auto visibleChips = spawnMenuVisibleChips();
+   for (int index : visibleChips)
+   {
+      const int category = spawnMenuChip(index).category;
+      noEmptyChips = noEmptyChips && (category < 0 || !spawnMenuTypes(category, "").empty());
+   }
+   TEST("Spawn menu hides chips with no modules", noEmptyChips && !visibleChips.empty() && spawnMenuChip(visibleChips[0]).category < 0);
 }
 
 void test_note_processors_dsp()
