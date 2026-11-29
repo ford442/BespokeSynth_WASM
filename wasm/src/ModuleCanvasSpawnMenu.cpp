@@ -96,10 +96,11 @@ namespace bespoke
          renderer.strokeColor(Color(0.28f, 0.28f, 0.33f, 1.0f));
          renderer.line(menuX + 8.0f, menuY + kSearchHeight, menuX + kMenuWidth - 8.0f, menuY + kSearchHeight);
 
-         for (int i = 0; i < kSpawnMenuChipCount; ++i)
+         const std::vector<int> visibleChips = spawnMenuVisibleChips();
+         for (size_t slot = 0; slot < visibleChips.size(); ++slot)
          {
-            const SpawnMenuChip& chip = spawnMenuChip(i);
-            const float chipX = menuX + 6.0f + static_cast<float>(i) * kSpawnMenuChipPitch;
+            const SpawnMenuChip& chip = spawnMenuChip(visibleChips[slot]);
+            const float chipX = menuX + 6.0f + static_cast<float>(slot) * kSpawnMenuChipPitch;
             if (mSpawnMenuCategory == chip.category)
             {
                renderer.fillColor(Color(0.25f, 0.35f, 0.30f, 1.0f));
@@ -173,9 +174,10 @@ namespace bespoke
             if (y >= categoryY && y <= categoryY + 18.0f)
             {
                const int chip = static_cast<int>(std::floor((x - menuX - 6.0f) / kSpawnMenuChipPitch));
-               if (chip >= 0 && chip < kSpawnMenuChipCount)
+               const std::vector<int> visibleChips = spawnMenuVisibleChips();
+               if (chip >= 0 && chip < static_cast<int>(visibleChips.size()))
                {
-                  mSpawnMenuCategory = spawnMenuChip(chip).category;
+                  mSpawnMenuCategory = spawnMenuChip(visibleChips[chip]).category;
                   mSpawnMenuSelectedIndex = 0;
                }
                return;
