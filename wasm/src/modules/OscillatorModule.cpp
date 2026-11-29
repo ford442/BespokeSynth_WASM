@@ -15,10 +15,16 @@ namespace bespoke
 {
    namespace wasm
    {
+      namespace
+      {
+         // Content starts below the two input-port rows (Pitch, Mod) so port labels never overlap it.
+         constexpr float kContentTop = 38.0f;
+      }
+
       OscillatorModule::OscillatorModule(int id)
       : Module(id, "oscillator", "Oscillator", ModuleCategory::Synth)
       {
-         setSize(160, 120);
+         setSize(160, 136);
       }
 
       void OscillatorModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
@@ -32,7 +38,7 @@ namespace bespoke
          const float lineFont = std::max(valueFont, labelFont);
          const float lineH = textLineSpacing(lineFont, scale);
 
-         const float contentTop = screenY + (kTitleBarHeight + 22) * scale;
+         const float contentTop = screenY + (kTitleBarHeight + kContentTop) * scale;
          const float textX = screenX + 10 * scale;
 
          char freqText[32];
@@ -96,7 +102,7 @@ namespace bespoke
 
          // Click waveform name row to cycle shape
          if (localX >= 10.0f && localX <= mWidth - 10.0f &&
-             localY >= kTitleBarHeight + 34.0f && localY <= kTitleBarHeight + 50.0f)
+             localY >= kTitleBarHeight + kContentTop + 12.0f && localY <= kTitleBarHeight + kContentTop + 28.0f)
          {
             mWaveform = (mWaveform + 1) % 4;
             return true;
@@ -104,7 +110,7 @@ namespace bespoke
 
          // Drag frequency in the upper content area
          if (localX >= 10.0f && localX <= mWidth - 10.0f &&
-             localY >= kTitleBarHeight + 18.0f && localY <= kTitleBarHeight + 70.0f)
+             localY >= kTitleBarHeight + kContentTop - 4.0f && localY <= kTitleBarHeight + kContentTop + 48.0f)
          {
             mDraggingFreq = true;
             return true;
@@ -118,9 +124,9 @@ namespace bespoke
          const float localY = worldY - mY;
          if (localX < 10.0f || localX > mWidth - 10.0f)
             return {};
-         if (localY >= kTitleBarHeight + 34.0f && localY <= kTitleBarHeight + 50.0f)
+         if (localY >= kTitleBarHeight + kContentTop + 12.0f && localY <= kTitleBarHeight + kContentTop + 28.0f)
             return "waveform";
-         if (localY >= kTitleBarHeight + 18.0f && localY <= kTitleBarHeight + 70.0f)
+         if (localY >= kTitleBarHeight + kContentTop - 4.0f && localY <= kTitleBarHeight + kContentTop + 48.0f)
             return "frequency";
          return {};
       }
