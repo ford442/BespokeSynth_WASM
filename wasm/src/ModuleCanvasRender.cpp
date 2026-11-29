@@ -50,7 +50,7 @@ namespace bespoke
          float w = static_cast<float>(viewWidth);
 
          // Title bar background
-         renderer.fillColor(Color(0.1f, 0.1f, 0.12f, 0.95f));
+         renderer.fillColor(Color(0.1f, 0.1f, 0.12f, 1.0f));
          renderer.rect(0, 0, w, kTitleBarHeight);
          renderer.fill();
 
@@ -77,6 +77,13 @@ namespace bespoke
          renderer.stroke();
          drawText(renderer, btnX + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
                   "Add module  /", UITheme::kTextSecondary, 11.0f);
+
+         renderer.fillColor(mShowAnalyzer ? Color(0.25f, 0.25f, 0.30f, 1.0f)
+                                          : Color(0.18f, 0.18f, 0.20f, 1.0f));
+         renderer.roundedRect(kAnalyzerButtonX, btnY, kAnalyzerButtonWidth, btnH, 3.0f);
+         renderer.fill();
+         drawText(renderer, kAnalyzerButtonX + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
+                  "Analyzer", UITheme::kTextPrimary, 11.0f);
       }
 
       void ModuleCanvas::renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop)
@@ -244,38 +251,42 @@ namespace bespoke
 
          renderMidiOverlay(renderer, viewWidth, canvasTop);
 
+         // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
+         // FFT in a compute pass (analyzer_fft.wgsl); other backends use the CPU path here.
+         if (mShowAnalyzer && viewWidth >= 210 && viewHeight >= 175)
+         {
+            const float analyzerX = static_cast<float>(viewWidth) - 210.0f;
+            const float analyzerY = static_cast<float>(viewHeight) - 135.0f;
+            renderer.fillColor(UITheme::kBgPanel);
+            WidgetPainter(renderer).drawPanel(analyzerX, analyzerY, 200.0f, 105.0f, true);
+            drawText(renderer, analyzerX + 8.0f, textBaselineFromTop(renderer, analyzerY + 5.0f),
+                     "ANALYZER", UITheme::kTextSecondary, 9.0f);
+
+            const float scopeX = analyzerX + 8.0f;
+            const float scopeY = analyzerY + 20.0f;
+            const float spectrumY = analyzerY + 61.0f;
+            const float analyzerW = 184.0f;
+            if (!renderer.drawLiveWaveform(scopeX, scopeY, analyzerW, 34.0f, UITheme::kAccentCyan))
+            {
+               std::array<float, 256> waveform{};
+               AudioAnalysis::copyLatest(waveform.data(), static_cast<int>(waveform.size()));
+               renderer.strokeColor(UITheme::kAccentCyan);
+               WidgetPainter(renderer).drawWaveform(scopeX, scopeY, analyzerW, 34.0f, waveform.data(),
+                                                    static_cast<int>(waveform.size()), false);
+            }
+            if (!renderer.drawLiveSpectrum(scopeX, spectrumY, analyzerW, 35.0f))
+            {
+               std::array<float, AudioAnalysis::kSpectrumBins> spectrum{};
+               AudioAnalysis::computeSpectrum(spectrum.data(), static_cast<int>(spectrum.size()));
+               WidgetPainter(renderer).drawSpectrum(scopeX, spectrumY, analyzerW, 35.0f, spectrum.data(),
+                                                    static_cast<int>(spectrum.size()));
+            }
+         }
+
          // Render title bar on top
          renderTitleBar(renderer, viewWidth);
          renderSpawnMenu(renderer, viewWidth, viewHeight);
          renderHoverHelp(renderer, viewWidth, viewHeight);
-
-         // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
-         // FFT in a compute pass (analyzer_fft.wgsl); other backends use the CPU path here.
-         const float analyzerX = static_cast<float>(viewWidth) - 210.0f;
-         const float analyzerY = static_cast<float>(viewHeight) - 135.0f;
-         WidgetPainter(renderer).drawPanel(analyzerX, analyzerY, 200.0f, 105.0f, true);
-         drawText(renderer, analyzerX + 8.0f, textBaselineFromTop(renderer, analyzerY + 5.0f),
-                  "ANALYZER", UITheme::kTextSecondary, 9.0f);
-
-         const float scopeX = analyzerX + 8.0f;
-         const float scopeY = analyzerY + 20.0f;
-         const float spectrumY = analyzerY + 61.0f;
-         const float analyzerW = 184.0f;
-         if (!renderer.drawLiveWaveform(scopeX, scopeY, analyzerW, 34.0f, UITheme::kAccentCyan))
-         {
-            std::array<float, 256> waveform{};
-            AudioAnalysis::copyLatest(waveform.data(), static_cast<int>(waveform.size()));
-            renderer.strokeColor(UITheme::kAccentCyan);
-            WidgetPainter(renderer).drawWaveform(scopeX, scopeY, analyzerW, 34.0f, waveform.data(),
-                                                 static_cast<int>(waveform.size()), false);
-         }
-         if (!renderer.drawLiveSpectrum(scopeX, spectrumY, analyzerW, 35.0f))
-         {
-            std::array<float, AudioAnalysis::kSpectrumBins> spectrum{};
-            AudioAnalysis::computeSpectrum(spectrum.data(), static_cast<int>(spectrum.size()));
-            WidgetPainter(renderer).drawSpectrum(scopeX, spectrumY, analyzerW, 35.0f, spectrum.data(),
-                                                 static_cast<int>(spectrum.size()));
-         }
 
          // Draw zoom indicator (right-aligned)
          renderer.fontSize(10.0f);
