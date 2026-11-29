@@ -314,6 +314,7 @@ namespace bespoke
 
          bool mSpawnMenuOpen = false;
          bool mShowAnalyzer = false;
+         int mViewWidth = 0;
          float mSpawnMenuX = 0.0f, mSpawnMenuY = 0.0f;
          int mSpawnMenuCategory = -1;
          std::string mSpawnMenuSearch;
@@ -355,10 +356,11 @@ namespace bespoke
          uint64_t mParamChangesSent = 0;
 
          static constexpr float kTitleBarHeight = 40.0f;
-         static constexpr float kAnalyzerButtonX = 260.0f;
          static constexpr float kAnalyzerButtonWidth = 90.0f;
          static constexpr float kTransportBarHeight = 30.0f;
 
+         float spawnButtonX() const { return mViewWidth < 360 ? 8.0f : 140.0f; }
+         float analyzerButtonX() const { return spawnButtonX() + 120.0f; }
          static Color getCategoryColor(ModuleCategory cat);
       };
 

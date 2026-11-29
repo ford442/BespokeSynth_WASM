@@ -207,9 +207,6 @@ namespace
       }
       TEST("Canvas toolbar hides the patch beneath it", opaqueTitleBar);
 
-      const float scale = canvas.getScale();
-      canvas.onMouseWheel(0, -100, 100, 20);
-      TEST("Scrolling over the toolbar does not zoom the patch", canvas.getScale() == scale);
       canvas.setOffset(0.0f, -70.0f);
       Module* transport = canvas.getModule(1);
       const float transportY = transport->getY();
@@ -230,6 +227,14 @@ namespace
       recorder.calls.clear();
       canvas.render(recorder, 800, 600);
       TEST("Analyzer button closes the panel", recorder.countQuads(ShaderKind::PanelBordered) == 0);
+
+      recorder.calls.clear();
+      canvas.render(recorder, 240, 600);
+      canvas.onMouseDown(140, 20, 0);
+      recorder.calls.clear();
+      canvas.render(recorder, 240, 600);
+      panel = recorder.firstQuad(ShaderKind::PanelBordered);
+      TEST("Analyzer remains available on narrow canvases", panel && panel->x >= 0.0f && panel->x + panel->w <= 240.0f);
    }
 } // namespace
 

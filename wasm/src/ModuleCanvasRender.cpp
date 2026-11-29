@@ -60,10 +60,11 @@ namespace bespoke
          renderer.line(0, kTitleBarHeight, w, kTitleBarHeight);
 
          // Logo / title
-         drawText(renderer, 10.0f, textBaselineFromTop(renderer, 8.0f),
-                  "BespokeSynth", UITheme::kTextPrimary, 14.0f);
+         if (viewWidth >= 360)
+            drawText(renderer, 10.0f, textBaselineFromTop(renderer, 8.0f),
+                     "BespokeSynth", UITheme::kTextPrimary, 14.0f);
 
-         float btnX = 140.0f;
+         float btnX = spawnButtonX();
          float btnW = 112.0f;
          float btnH = 24.0f;
          float btnY = 8.0f;
@@ -80,9 +81,9 @@ namespace bespoke
 
          renderer.fillColor(mShowAnalyzer ? Color(0.25f, 0.25f, 0.30f, 1.0f)
                                           : Color(0.18f, 0.18f, 0.20f, 1.0f));
-         renderer.roundedRect(kAnalyzerButtonX, btnY, kAnalyzerButtonWidth, btnH, 3.0f);
+         renderer.roundedRect(analyzerButtonX(), btnY, kAnalyzerButtonWidth, btnH, 3.0f);
          renderer.fill();
-         drawText(renderer, kAnalyzerButtonX + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
+         drawText(renderer, analyzerButtonX() + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
                   "Analyzer", UITheme::kTextPrimary, 11.0f);
       }
 
@@ -178,6 +179,7 @@ namespace bespoke
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
       {
          Lock lock(mMutex);
+         mViewWidth = viewWidth;
          float canvasTop = kTitleBarHeight;
          float canvasHeight = static_cast<float>(viewHeight) - canvasTop;
 
@@ -253,19 +255,20 @@ namespace bespoke
 
          // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
          // FFT in a compute pass (analyzer_fft.wgsl); other backends use the CPU path here.
-         if (mShowAnalyzer && viewWidth >= 210 && viewHeight >= 175)
+         if (mShowAnalyzer && viewWidth >= 40 && viewHeight >= 175)
          {
-            const float analyzerX = static_cast<float>(viewWidth) - 210.0f;
+            const float panelWidth = std::min(200.0f, static_cast<float>(viewWidth) - 20.0f);
+            const float analyzerX = static_cast<float>(viewWidth) - panelWidth - 10.0f;
             const float analyzerY = static_cast<float>(viewHeight) - 135.0f;
             renderer.fillColor(UITheme::kBgPanel);
-            WidgetPainter(renderer).drawPanel(analyzerX, analyzerY, 200.0f, 105.0f, true);
+            WidgetPainter(renderer).drawPanel(analyzerX, analyzerY, panelWidth, 105.0f, true);
             drawText(renderer, analyzerX + 8.0f, textBaselineFromTop(renderer, analyzerY + 5.0f),
                      "ANALYZER", UITheme::kTextSecondary, 9.0f);
 
             const float scopeX = analyzerX + 8.0f;
             const float scopeY = analyzerY + 20.0f;
             const float spectrumY = analyzerY + 61.0f;
-            const float analyzerW = 184.0f;
+            const float analyzerW = panelWidth - 16.0f;
             if (!renderer.drawLiveWaveform(scopeX, scopeY, analyzerW, 34.0f, UITheme::kAccentCyan))
             {
                std::array<float, 256> waveform{};
