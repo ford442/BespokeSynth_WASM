@@ -63,7 +63,7 @@ test.describe('Mic capture', () => {
     await expect.poll(async () => (await readSpy()).chunks, { timeout: 10000 }).toBeGreaterThan(10);
 
     const running = await readSpy();
-    expect(running.worklets.some((url) => url.endsWith('audio/micCapture.worklet.js'))).toBe(true);
+    expect(running.worklets.some((url) => new URL(url).pathname.endsWith('/audio/micCapture.worklet.js'))).toBe(true);
     expect(running.scriptProcessors).toBe(before.scriptProcessors);
     expect(new Set(running.chunkFrames)).toEqual(new Set([512]));
 
@@ -111,7 +111,7 @@ test.describe('Mic capture', () => {
       .poll(async () => (await page.evaluate(() => (window as unknown as { __micSpy: MicSpy }).__micSpy)).worklets, {
         timeout: 10000,
       })
-      .toContainEqual(expect.stringMatching(/audio\/micCapture\.worklet\.js$/));
+      .toContainEqual(expect.stringMatching(/audio\/micCapture\.worklet\.js(?:\?|$)/));
 
     // Chrome's fake capture device beeps periodically; the beep must come out of the engine.
     await expect

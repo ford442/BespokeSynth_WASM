@@ -6,6 +6,7 @@
  */
 
 #include "BespokeWasm/WebGL2Context.h"
+#include "BespokeWasm/GpuContextUtils.h"
 
 #include <emscripten.h>
 #include <algorithm>
@@ -13,78 +14,76 @@
 #include <cstdio>
 #include <cstring>
 
-namespace {
-
-thread_local std::string gLastWebGL2Error;
-thread_local bool gPreserveDrawingBuffer = false;
-
-double currentDevicePixelRatio() {
-   const double dpr = emscripten_get_device_pixel_ratio();
-   return dpr > 0.0 ? dpr : 1.0;
-}
-
-int toPhysicalPixels(int logicalPixels, double dpr) {
-   return std::max(1, static_cast<int>(std::lround(static_cast<double>(logicalPixels) * dpr)));
-}
-
-const char* emscriptenResultToString(int result)
+namespace
 {
-   switch (result)
+
+   thread_local std::string gLastWebGL2Error;
+   thread_local bool gPreserveDrawingBuffer = false;
+
+   double currentDevicePixelRatio()
    {
-      case EMSCRIPTEN_RESULT_SUCCESS: return "success";
-      case EMSCRIPTEN_RESULT_DEFERRED: return "deferred";
-      case EMSCRIPTEN_RESULT_NOT_SUPPORTED: return "not supported";
-      case EMSCRIPTEN_RESULT_FAILED_NOT_DEFERRED: return "failed (not deferred)";
-      case EMSCRIPTEN_RESULT_INVALID_TARGET: return "invalid canvas selector";
-      case EMSCRIPTEN_RESULT_UNKNOWN_TARGET: return "canvas element not found";
-      case EMSCRIPTEN_RESULT_INVALID_PARAM: return "invalid parameter";
-      case EMSCRIPTEN_RESULT_FAILED: return "operation failed";
-      case EMSCRIPTEN_RESULT_NO_DATA: return "no data";
-      default: return "unknown error";
+      const double dpr = emscripten_get_device_pixel_ratio();
+      return dpr > 0.0 ? dpr : 1.0;
    }
-}
 
-const char* webglCreateContextError(int errorCode)
-{
-   switch (errorCode)
+   const char* emscriptenResultToString(int result)
    {
-      case EMSCRIPTEN_RESULT_NOT_SUPPORTED:
-         return "WebGL2 is not supported in this browser";
-      case EMSCRIPTEN_RESULT_UNKNOWN_TARGET:
-         return "Canvas element not found — ensure #canvas exists before bespoke_init()";
-      case EMSCRIPTEN_RESULT_INVALID_TARGET:
-         return "Invalid canvas selector";
-      case EMSCRIPTEN_RESULT_INVALID_PARAM:
-         return "Invalid WebGL context attributes";
-      default:
-         return "WebGL2 context creation failed — the canvas may already be bound to WebGPU";
+      switch (result)
+      {
+         case EMSCRIPTEN_RESULT_SUCCESS: return "success";
+         case EMSCRIPTEN_RESULT_DEFERRED: return "deferred";
+         case EMSCRIPTEN_RESULT_NOT_SUPPORTED: return "not supported";
+         case EMSCRIPTEN_RESULT_FAILED_NOT_DEFERRED: return "failed (not deferred)";
+         case EMSCRIPTEN_RESULT_INVALID_TARGET: return "invalid canvas selector";
+         case EMSCRIPTEN_RESULT_UNKNOWN_TARGET: return "canvas element not found";
+         case EMSCRIPTEN_RESULT_INVALID_PARAM: return "invalid parameter";
+         case EMSCRIPTEN_RESULT_FAILED: return "operation failed";
+         case EMSCRIPTEN_RESULT_NO_DATA: return "no data";
+         default: return "unknown error";
+      }
    }
-}
 
-bool extensionSupported(const char* name)
-{
-   return emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), name) == EMSCRIPTEN_RESULT_SUCCESS;
-}
+   const char* webglCreateContextError(int errorCode)
+   {
+      switch (errorCode)
+      {
+         case EMSCRIPTEN_RESULT_NOT_SUPPORTED:
+            return "WebGL2 is not supported in this browser";
+         case EMSCRIPTEN_RESULT_UNKNOWN_TARGET:
+            return "Canvas element not found — ensure #canvas exists before bespoke_init()";
+         case EMSCRIPTEN_RESULT_INVALID_TARGET:
+            return "Invalid canvas selector";
+         case EMSCRIPTEN_RESULT_INVALID_PARAM:
+            return "Invalid WebGL context attributes";
+         default:
+            return "WebGL2 context creation failed — WebGL2 may be unavailable, blocked, or the canvas may already be bound to another context";
+      }
+   }
 
-void configureContextAttributes(EmscriptenWebGLContextAttributes& attrs)
-{
-   emscripten_webgl_init_context_attributes(&attrs);
-   attrs.majorVersion = 2;
-   attrs.minorVersion = 0;
-   // Opaque like the WebGPU surface: with an alpha channel, straight-alpha blending
-   // into a premultiplied buffer left colour > alpha (see-through PNGs).
-   attrs.alpha = EM_FALSE;
-   attrs.depth = EM_FALSE;
-   attrs.stencil = EM_FALSE;
-   attrs.antialias = EM_FALSE;
-   attrs.premultipliedAlpha = EM_TRUE;
-   attrs.preserveDrawingBuffer = gPreserveDrawingBuffer ? EM_TRUE : EM_FALSE;
-   attrs.enableExtensionsByDefault = EM_TRUE;
-   attrs.explicitSwapControl = EM_FALSE;
-   attrs.renderViaOffscreenBackBuffer = EM_FALSE;
-   attrs.failIfMajorPerformanceCaveat = EM_FALSE;
-   attrs.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
-}
+   bool extensionSupported(const char* name)
+   {
+      return emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), name) == EM_TRUE;
+   }
+
+   void configureContextAttributes(EmscriptenWebGLContextAttributes& attrs)
+   {
+      emscripten_webgl_init_context_attributes(&attrs);
+      attrs.majorVersion = 2;
+      attrs.minorVersion = 0;
+      // Opaque like the WebGPU surface: with an alpha channel, straight-alpha blending
+      // into a premultiplied buffer left colour > alpha (see-through PNGs).
+      attrs.alpha = EM_FALSE;
+      attrs.depth = EM_FALSE;
+      attrs.stencil = EM_FALSE;
+      attrs.antialias = EM_FALSE;
+      attrs.premultipliedAlpha = EM_TRUE;
+      attrs.preserveDrawingBuffer = gPreserveDrawingBuffer ? EM_TRUE : EM_FALSE;
+      attrs.enableExtensionsByDefault = EM_TRUE;
+      attrs.explicitSwapControl = EM_FALSE;
+      attrs.renderViaOffscreenBackBuffer = EM_FALSE;
+      attrs.failIfMajorPerformanceCaveat = EM_FALSE;
+      attrs.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
+   }
 
 } // namespace
 
@@ -119,15 +118,16 @@ bool WebGL2Context::probeSupport(const char* canvasSelector)
    configureContextAttributes(attrs);
 
    const EMSCRIPTEN_WEBGL_CONTEXT_HANDLE probeContext =
-      emscripten_webgl_create_context(canvasSelector, &attrs);
+   emscripten_webgl_create_context(canvasSelector, &attrs);
    if (probeContext <= 0)
    {
       char message[256];
       snprintf(message, sizeof(message),
-               "%s (Emscripten code %ld: %s)",
+               "%s (Emscripten context handle %ld%s%s)",
                webglCreateContextError(static_cast<int>(probeContext)),
                static_cast<long>(probeContext),
-               emscriptenResultToString(static_cast<int>(probeContext)));
+               probeContext < 0 ? ": " : "",
+               probeContext < 0 ? emscriptenResultToString(static_cast<int>(probeContext)) : "");
       setError(message);
       return false;
    }
@@ -176,10 +176,11 @@ bool WebGL2Context::initialize(const char* canvasSelector)
    {
       char message[256];
       snprintf(message, sizeof(message),
-               "%s (Emscripten code %ld: %s)",
+               "%s (Emscripten context handle %ld%s%s)",
                webglCreateContextError(static_cast<int>(mContext)),
                static_cast<long>(mContext),
-               emscriptenResultToString(static_cast<int>(mContext)));
+               mContext < 0 ? ": " : "",
+               mContext < 0 ? emscriptenResultToString(static_cast<int>(mContext)) : "");
       setError(message);
       mContext = 0;
       return false;
@@ -207,14 +208,16 @@ bool WebGL2Context::initialize(const char* canvasSelector)
 
    double cssWidth = 0.0;
    double cssHeight = 0.0;
-   emscripten_get_element_css_size(canvasSelector, &cssWidth, &cssHeight);
-   if (cssWidth <= 0.0 || cssHeight <= 0.0)
+   const auto sizeResult = emscripten_get_element_css_size(canvasSelector, &cssWidth, &cssHeight);
+   int logicalWidth = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssWidth) : 0;
+   int logicalHeight = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssHeight) : 0;
+   if (!logicalWidth || !logicalHeight)
    {
-      cssWidth = 800.0;
-      cssHeight = 600.0;
+      logicalWidth = 800;
+      logicalHeight = 600;
       printf("WebGL2Context: WARNING - invalid canvas size, using 800x600 defaults\n");
    }
-   resize(static_cast<int>(cssWidth), static_cast<int>(cssHeight));
+   resize(logicalWidth, logicalHeight);
 
    printf("WebGL2Context: context ready (%dx%d, maxTexture=%d)\n",
           mWidth, mHeight, mCapabilities.maxTextureSize);
@@ -235,9 +238,9 @@ bool WebGL2Context::queryCapabilities()
    GLint minorVersion = 0;
    glGetIntegerv(GL_MAJOR_VERSION, &majorVersion);
    glGetIntegerv(GL_MINOR_VERSION, &minorVersion);
-   if (majorVersion < 2)
+   if (!bespoke::wasm::supportsWebGL2Version(majorVersion))
    {
-      setError("WebGL2 context reports OpenGL ES version < 2.0");
+      setError("WebGL2 context reports OpenGL ES version < 3.0");
       return false;
    }
 
@@ -255,13 +258,14 @@ bool WebGL2Context::queryCapabilities()
       return false;
    }
 
-   printf("WebGL2Context: capabilities — VAO=%d instancing=%d blendMinMax=%d "
-          "maxTexture=%d maxAttribs=%d\n",
-          mCapabilities.vertexArrayObject ? 1 : 0,
-          mCapabilities.instancedArrays ? 1 : 0,
-          mCapabilities.blendMinMax ? 1 : 0,
-          mCapabilities.maxTextureSize,
-          mCapabilities.maxVertexAttribs);
+   printf(
+   "WebGL2Context: capabilities — VAO=%d instancing=%d blendMinMax=%d "
+   "maxTexture=%d maxAttribs=%d\n",
+   mCapabilities.vertexArrayObject ? 1 : 0,
+   mCapabilities.instancedArrays ? 1 : 0,
+   mCapabilities.blendMinMax ? 1 : 0,
+   mCapabilities.maxTextureSize,
+   mCapabilities.maxVertexAttribs);
 
    return true;
 }
@@ -289,8 +293,8 @@ void WebGL2Context::resize(int width, int height)
    // displays. The JS shell is responsible for setting canvas.width/height to
    // this same physical size (see BespokeSynthApp.resizeCanvas()).
    const double dpr = currentDevicePixelRatio();
-   mWidth = toPhysicalPixels(width, dpr);
-   mHeight = toPhysicalPixels(height, dpr);
+   mWidth = bespoke::wasm::physicalPixels(width, dpr);
+   mHeight = bespoke::wasm::physicalPixels(height, dpr);
 
    if (!mContext)
       return;

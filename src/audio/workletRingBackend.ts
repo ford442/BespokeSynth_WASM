@@ -4,6 +4,7 @@
  */
 
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import { versionedAssetUrl } from '../app/assetUrl';
 import {
   createAudioRingBuffer,
   ringFramesAvailable,
@@ -19,7 +20,7 @@ import { workletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
 
 function ringPlayerUrl(): string {
-  return new URL('audio/ringPlayer.worklet.js', window.location.href).toString();
+  return versionedAssetUrl('audio/ringPlayer.worklet.js', window.location.href);
 }
 
 export interface WorkletRingStats {

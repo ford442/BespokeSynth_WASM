@@ -5,8 +5,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-if ! command -v clang-format >/dev/null 2>&1; then
-  echo "clang-format not found" >&2
+CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
+if ! command -v "$CLANG_FORMAT" >/dev/null 2>&1; then
+  echo "$CLANG_FORMAT not found" >&2
   exit 1
 fi
 
@@ -22,7 +23,7 @@ fi
 
 diffs=()
 for f in "${files[@]}"; do
-  if ! diff -q <(clang-format "$f") "$f" >/dev/null 2>&1; then
+  if ! diff -q <("$CLANG_FORMAT" "$f") "$f" >/dev/null 2>&1; then
     diffs+=("$f")
   fi
 done

@@ -131,8 +131,7 @@ Module._bespoke_set_font_test_visible(1); // toggle with 0 to hide
 
 WebGL2 uses GLSL ES 3.0 fragment shaders ported from the WebGPU/WGSL set. Sources live in:
 
-- `wasm/src/WebGL2Shaders.cpp` (embedded at runtime)
-- `wasm/shaders/render2d_gl2*.frag` (reference copies)
+- `wasm/src/WebGL2Shaders.cpp` (embedded at runtime; the canonical GLSL source)
 
 Pipelines wired into `WebGL2Renderer` mirror the WebGPU `drawKnob`, `drawSlider`, `drawCableWithSag`, `drawButton`, `drawToggle`, `drawVUMeter`, `drawPanel`, `drawLED`, `drawSpectrum`, `drawProgressBar`, `drawFader`, `drawModWheel`, `drawADSR`, and `text()` helpers. Animated shaders receive `uTime` from the frame clock.
 

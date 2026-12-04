@@ -6,7 +6,7 @@ This repository contains an npm-buildable web application for BespokeSynth WASM,
 
 ### Prerequisites
 
-- **Node.js** 18.0.0 or later
+- **Node.js** 22.15.0 or later
 - **npm** 9.0.0 or later
 - **Emscripten SDK** (for building WASM - optional if you just want to use pre-built WASM)
 
@@ -43,6 +43,10 @@ The complete build process:
 3. Bundles everything with webpack
 
 Output will be in the `dist/` directory.
+The webpack bundle carries an asset version derived from the WASM and audio
+files and build configuration. Requests for these files use `?v=...` so
+browser caches do not mix assets from different builds. Deployment caches
+must include the query string in their cache keys.
 
 ### Build Scripts
 
@@ -71,7 +75,7 @@ BespokeSynth_WASM/
 ├── dist/                   # Build output (generated)
 ├── package.json           # NPM configuration
 ├── tsconfig.json          # TypeScript configuration
-└── webpack.config.js      # Webpack configuration
+└── webpack.config.cjs     # Webpack configuration
 ```
 
 ## Technology Stack
@@ -106,7 +110,7 @@ Edit `tsconfig.json` to customize TypeScript compiler options.
 
 ### Webpack Configuration
 
-Edit `webpack.config.js` to customize:
+Edit `webpack.config.cjs` to customize:
 - Entry points
 - Output paths
 - Development server settings

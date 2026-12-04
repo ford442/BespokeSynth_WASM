@@ -32,7 +32,7 @@ namespace bespoke::wasm::AudioAnalysis
          gHannWindow.resize(static_cast<size_t>(kFftSize));
          for (int i = 0; i < kFftSize; ++i)
             gHannWindow[static_cast<size_t>(i)] =
-               0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(i) / static_cast<float>(kFftSize - 1));
+            0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(i) / static_cast<float>(kFftSize - 1));
          gFftReal.resize(static_cast<size_t>(kFftSize / 2));
          gFftImag.resize(static_cast<size_t>(kFftSize / 2));
          gFft = std::make_unique<dsp::RealFft>(kFftSize);

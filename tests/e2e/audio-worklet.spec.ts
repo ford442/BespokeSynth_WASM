@@ -282,6 +282,28 @@ test.describe('Audio worklet path', () => {
 
   test('SDL2 is opened on Play, never at load', async ({ page }) => {
     await countScriptProcessors(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as { __sdlContext?: AudioContext; __sdlResumeCalls: number };
+      w.__sdlResumeCalls = 0;
+      const original = BaseAudioContext.prototype.createScriptProcessor;
+      const stateGetter = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!;
+      BaseAudioContext.prototype.createScriptProcessor = function (...args: Parameters<typeof original>) {
+        const context = this as AudioContext;
+        w.__sdlContext = context;
+        let suspended = true;
+        Object.defineProperty(context, 'state', {
+          configurable: true,
+          get: () => (suspended ? 'suspended' : stateGetter.call(context) as AudioContextState),
+        });
+        const resume = context.resume.bind(context);
+        context.resume = () => {
+          w.__sdlResumeCalls += 1;
+          suspended = false;
+          return resume();
+        };
+        return original.apply(this, args);
+      };
+    });
     await gotoApp(page, 'audio=sdl&renderTest=1');
     await waitForBespokeReady(page);
 
@@ -296,7 +318,12 @@ test.describe('Audio worklet path', () => {
     await expect.poll(() => scriptProcessorCount(page), { timeout: 10_000 }).toBeGreaterThan(0);
     const playing = await page.evaluate(() => window.__bespoke?.getAudioStatus() ?? null);
     expect(playing?.backend).toBe('sdl');
-    expect(playing?.contextState).not.toBeNull();
+    const observed = await page.evaluate(() => {
+      const w = window as unknown as { __sdlContext?: AudioContext; __sdlResumeCalls: number };
+      return { state: w.__sdlContext?.state, resumes: w.__sdlResumeCalls };
+    });
+    expect(observed.resumes).toBe(1);
+    expect(playing?.contextState).toBe(observed.state);
   });
 
   test('Space on the canvas starts audio without the header Play button', async ({ page }) => {

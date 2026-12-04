@@ -12,9 +12,10 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath } from 'node:url';
 import { gotoApp, waitForBespokeReady as waitForReady } from './helpers';
 
-const FIXTURES_DIR = path.join(__dirname, '../fixtures');
+const FIXTURES_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
 
 function attachInitDiagnostics(page: import('@playwright/test').Page): string[] {
   const errors: string[] = [];

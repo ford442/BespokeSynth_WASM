@@ -2,6 +2,33 @@ const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const { execFileSync } = require('child_process');
+const { createHash } = require('crypto');
+const fs = require('fs');
+const webpack = require('webpack');
+
+// Hash the shipped assets, not just HEAD: local and repeated builds at the same
+// revision may contain different WASM binaries or worklet sources.
+function assetVersion(mode) {
+  const hash = createHash('sha256');
+  hash.update(mode || 'production');
+  for (const file of ['package-lock.json', 'webpack.config.cjs']) {
+    hash.update(fs.readFileSync(path.join(__dirname, file)));
+  }
+  for (const dir of ['wasm/dist', 'src/audio/processors']) {
+    const visit = (relative) => {
+      const location = path.join(__dirname, dir, relative);
+      if (!fs.existsSync(location)) return;
+      if (fs.statSync(location).isDirectory()) {
+        for (const entry of fs.readdirSync(location).sort()) visit(path.join(relative, entry));
+      } else {
+        hash.update(`${dir}/${relative}\0`);
+        hash.update(fs.readFileSync(location));
+      }
+    };
+    visit('');
+  }
+  return hash.digest('hex').slice(0, 16);
+}
 
 function buildRevision() {
   let revision = process.env.GITHUB_SHA || '';
@@ -48,6 +75,21 @@ module.exports = (env, argv) => {
     },
 
     plugins: [
+      new webpack.DefinePlugin({
+        __BESPOKE_ASSET_VERSION__: webpack.DefinePlugin.runtimeValue(
+          () => JSON.stringify(assetVersion(argv.mode)),
+          {
+            contextDependencies: [
+              path.resolve(__dirname, 'wasm/dist'),
+              path.resolve(__dirname, 'src/audio/processors'),
+            ],
+            fileDependencies: [
+              path.resolve(__dirname, 'package-lock.json'),
+              path.resolve(__dirname, 'webpack.config.cjs'),
+            ],
+          },
+        ),
+      }),
       new HtmlWebpackPlugin({
         template: './src/index.html',
         inject: 'body',

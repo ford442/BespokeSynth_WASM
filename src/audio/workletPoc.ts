@@ -4,6 +4,8 @@
  * for stallMs and verifies frame counters kept advancing.
  */
 
+import { versionedAssetUrl } from '../app/assetUrl';
+
 export interface WorkletPocResult {
   ok: boolean;
   reason?: string;
@@ -16,7 +18,7 @@ export interface WorkletPocResult {
 
 function workletUrl(): string {
   // Served from webpack CopyPlugin → dist/audio/
-  return new URL('audio/tonePoc.worklet.js', window.location.href).toString();
+  return versionedAssetUrl('audio/tonePoc.worklet.js', window.location.href);
 }
 
 export async function runAudioWorkletPoc(options: {

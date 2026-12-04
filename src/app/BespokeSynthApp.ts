@@ -154,7 +154,10 @@ export class BespokeSynthApp {
   /** The AudioContext that plays now (SDL2 keeps its own); null before Play. */
   private currentAudioContext(): AudioContext | null {
     return (
-      this.workletEngine?.getContext() ?? this.workletRing?.getContext() ?? this.module?.SDL2?.audioContext ?? null
+      this.workletEngine?.getContext() ??
+      this.workletRing?.getContext() ??
+      this.module?.bespokeGetSdlAudioContext?.() ??
+      null
     );
   }
 
@@ -545,7 +548,7 @@ export class BespokeSynthApp {
     }
     // SDL2 created its AudioContext just now, inside the Play click, so it may start running; if the
     // browser still holds it, resuming here is as close to the gesture as this code gets.
-    const sdlContext = this.module.SDL2?.audioContext;
+    const sdlContext = this.module.bespokeGetSdlAudioContext?.();
     if (sdlContext?.state === 'suspended') await sdlContext.resume().catch(() => undefined);
     this.module._bespoke_set_external_audio(0);
     this.module._bespoke_set_audio_backend_id(0);

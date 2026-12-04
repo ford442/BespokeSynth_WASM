@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Quick Start
 
 ### Development Environment
-- **Node.js**: 22.6+ required (check via `node --version`; unit tests use `--experimental-strip-types`)
+- **Node.js**: 22.15+ required (check via `node --version`; unit tests use `--experimental-strip-types`)
 - **npm**: 9+ (check via `npm --version`)
 - **Emscripten SDK**: Required for WASM builds (see [Building WASM](#building-wasm))
 
@@ -96,7 +96,7 @@ This project maintains **two separate implementations**:
 
 ### Prerequisites
 
-1. Install the pinned Emscripten SDK (see `.emscripten-version`, currently **6.0.3**):
+1. Install the pinned Emscripten SDK (see `.emscripten-version`, currently **6.0.12**):
    ```bash
    git clone https://github.com/emscripten-core/emsdk.git
    cd emsdk

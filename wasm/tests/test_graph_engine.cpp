@@ -114,17 +114,24 @@ void test_audio_graph_benchmark()
    float* outputs[2] = { left.data(), right.data() };
 
    const double blockPeriodMs = 128.0 / 48.0;
-   double maxMs = 0.0;
+   std::vector<double> samples;
+   samples.reserve(200);
    for (int i = 0; i < 200; ++i)
    {
       const auto start = std::chrono::steady_clock::now();
       engine.processBlock(graph, outputs, 2, 128, 48000.0f);
       const double elapsedMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-      maxMs = std::max(maxMs, elapsedMs);
+      samples.push_back(elapsedMs);
    }
 
-   TEST("64-node chain p99 budget under block period", maxMs < blockPeriodMs * 0.95);
+   std::sort(samples.begin(), samples.end());
+   const double p99Ms = samples[197]; // nearest-rank p99 of 200 measurements
+#if defined(BESPOKE_WASM_INSTRUMENTED_TESTS)
+   printf("  p99 %.3f ms (timing threshold skipped for instrumented build, period %.3f ms)\n", p99Ms, blockPeriodMs);
+#else
+   TEST("64-node chain p99 budget under block period", p99Ms < blockPeriodMs * 0.95);
+#endif
 }
 
 void test_audio_health_metrics()

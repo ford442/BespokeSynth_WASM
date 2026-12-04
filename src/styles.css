@@ -635,6 +635,10 @@ body {
     text-align: center;
 }
 
+#status:not(.hidden) .init-recovery {
+    pointer-events: auto;
+}
+
 .init-recovery-hint {
     margin: 0 0 12px;
     font-size: 13px;

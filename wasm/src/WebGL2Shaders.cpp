@@ -7,12 +7,14 @@
 
 #include "BespokeWasm/WebGL2Shaders.h"
 
-namespace bespoke {
-namespace wasm {
-
-const char* gl2VertexShaderSrc()
+namespace bespoke
 {
-   return R"(#version 300 es
+   namespace wasm
+   {
+
+      const char* gl2VertexShaderSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aPosition;
 layout(location = 1) in vec2 aTexcoord;
@@ -28,11 +30,11 @@ void main() {
     vColor = aColor;
 }
 )";
-}
+      }
 
-const char* gl2SolidFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SolidFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -41,11 +43,11 @@ void main() {
     fragColor = vColor;
 }
 )";
-}
+      }
 
-const char* gl2KnobHighlightFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2KnobHighlightFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -63,11 +65,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2DialTicksFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2DialTicksFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 const float PI = 3.14159265;
 const float TWO_PI = 6.28318530;
@@ -94,11 +96,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2WireGlowFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2WireGlowFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -112,11 +114,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ConnectionPulseFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ConnectionPulseFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 uniform float uTime;
 in vec2 vTexcoord;
@@ -129,11 +131,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2SliderTrackFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SliderTrackFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -151,11 +153,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2SliderFillFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SliderFillFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 uniform float uTime;
 in vec2 vTexcoord;
@@ -169,11 +171,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2SliderHandleFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SliderHandleFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -193,11 +195,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ButtonFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ButtonFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -221,11 +223,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ButtonHoverFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ButtonHoverFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 uniform float uTime;
 in vec2 vTexcoord;
@@ -242,11 +244,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ToggleSwitchFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ToggleSwitchFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -270,11 +272,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ToggleThumbFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ToggleThumbFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -293,11 +295,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2VUMeterFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2VUMeterFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -312,11 +314,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ADSRGridFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ADSRGridFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -334,11 +336,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ADSREnvelopeFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ADSREnvelopeFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -354,11 +356,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2PanelBackgroundFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2PanelBackgroundFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -381,11 +383,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2PanelBorderedFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2PanelBorderedFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -410,11 +412,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2LEDOnFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2LEDOnFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -431,11 +433,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2LEDOffFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2LEDOffFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -451,11 +453,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2WaveformFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2WaveformFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -471,11 +473,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2WaveformFilledFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2WaveformFilledFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -490,11 +492,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2SpectrumBarFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SpectrumBarFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -519,11 +521,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2SpectrumPeakFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2SpectrumPeakFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -537,11 +539,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ProgressBarFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ProgressBarFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 uniform float uTime;
 in vec2 vTexcoord;
@@ -560,11 +562,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ModWheelFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ModWheelFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 const float PI = 3.14159265;
 in vec2 vTexcoord;
@@ -580,11 +582,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2ScopeGridFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2ScopeGridFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -610,11 +612,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2FaderGrooveFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2FaderGrooveFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -630,11 +632,11 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2FaderCapFragmentSrc()
-{
-   return R"(#version 300 es
+      const char* gl2FaderCapFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 const float PI = 3.14159265;
 const float TWO_PI = 6.28318530;
@@ -659,21 +661,21 @@ void main() {
     fragColor = color;
 }
 )";
-}
+      }
 
-const char* gl2PixelTextFragmentPrefix()
-{
-   return R"(#version 300 es
+      const char* gl2PixelTextFragmentPrefix()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
 out vec4 fragColor;
 const int FONT_GLYPHS = )";
-}
+      }
 
-const char* gl2PixelTextFragmentSuffix()
-{
-   return R"(;
+      const char* gl2PixelTextFragmentSuffix()
+      {
+         return R"(;
 uniform int uFontCols[505];
 void main() {
     int charIdx = clamp(int(floor(vTexcoord.x)), 0, FONT_GLYPHS - 1);
@@ -688,13 +690,13 @@ void main() {
     fragColor = vColor;
 }
 )";
-}
+      }
 
-// SDF text: GLSL twin of fs_sdf_text in render2d.wgsl. vTexcoord is atlas UV;
-// coverage scales with screen pixels per atlas texel, so edges stay ~1px wide.
-const char* gl2SdfTextFragmentSrc()
-{
-   return R"(#version 300 es
+      // SDF text: GLSL twin of fs_sdf_text in render2d.wgsl. vTexcoord is atlas UV;
+      // coverage scales with screen pixels per atlas texel, so edges stay ~1px wide.
+      const char* gl2SdfTextFragmentSrc()
+      {
+         return R"(#version 300 es
 precision highp float;
 in vec2 vTexcoord;
 in vec4 vColor;
@@ -710,7 +712,7 @@ void main() {
     fragColor = vec4(vColor.rgb, vColor.a * alpha);
 }
 )";
-}
+      }
 
-} // namespace wasm
+   } // namespace wasm
 } // namespace bespoke

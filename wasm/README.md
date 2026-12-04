@@ -20,11 +20,15 @@ startup-reliability fix notes are archived in
 
 ### For Building
 
-- [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) **6.0.3** (pinned in [`.emscripten-version`](../.emscripten-version) and used by CI)
+- [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) **6.0.12** (pinned in [`.emscripten-version`](../.emscripten-version) and used by CI)
 - CMake 3.16 or later
 - A modern C++ compiler (for host tools)
 
 > **Note:** This project uses the `emdawnwebgpu` port (`--use-port=emdawnwebgpu`) and the modern Dawn WebGPU API. Emscripten **3.1.50 and older do not build** this tree. Install the pinned SDK version (or newer) from `.emscripten-version`.
+
+Emscripten 6.0.3 remains supported for non-optimized configurations, but its LLVM
+compiler can crash on the default SIMD-enabled Release build. Use the pinned SDK
+for Release.
 
 ### For Running
 
@@ -59,7 +63,18 @@ See [docs/webgl-fallback.md](../docs/webgl-fallback.md) for renderer selection, 
    parallelism (the lesser of CPU count and 8).
 
    `CMakePresets.json` contains matching `wasm-release`, `wasm-debug`, and `wasm-profile`
-   presets for IDEs and manual CMake use. Invoke them through `emcmake cmake --preset wasm-debug`.
+   presets for IDEs and manual CMake use, sharing the script's build directories. From
+   `wasm/`, invoke them through `emcmake cmake --preset wasm-debug`.
+
+   To run the Debug tests with SAFE_HEAP, build the test target and run
+   `node build/debug/BespokeSynthWASM_test.js`. For address and undefined-behavior
+   sanitizers, configure a separate Debug build with
+   `-DBESPOKE_WASM_SANITIZERS=ON`, build `BespokeSynthWASM_test`, and run its
+   generated `.js` with Node. Sanitizers replace SAFE_HEAP in that configuration.
+   Debug test links retain function names but omit DWARF to avoid a Binaryen
+   finalization crash in the pinned SDK. Instrumented tests still check DSP
+   correctness, but real-time timing thresholds are enforced only in Release.
+   CI also uses `EM_COMPILER_WRAPPER=ccache` to cache Emscripten compilations.
 
    Or build manually:
    ```bash
@@ -259,6 +274,7 @@ The `Knob` class supports multiple visual styles:
 | `BESPOKE_WASM_SIMD` | ON | `-msimd128` + SIMD DSP kernels (`DspSimd.h`); scalar fallback when OFF |
 | `BESPOKE_WASM_LTO` | ON | `-flto` for the Release flavor; OFF shortens link time |
 | `BESPOKE_WASM_CLOSURE` | ON | `--closure=1` for the Release flavor (UI glue ~260 → ~100 KB). EM_JS code must read host hooks with bracket access (`window['__bespoke_x']`) |
+| `BESPOKE_WASM_SANITIZERS` | OFF | Instrument compile and link with address and undefined-behavior sanitizers; disables SAFE_HEAP |
 | `BESPOKE_WASM_BUILD_FLAVOR` | Release | Release (`-O3`, `--emit-symbol-map`), Debug (`-O0 -g`, `ASSERTIONS=2`, `SAFE_HEAP=1`) or Profile (`-O2 --profiling-funcs`) |
 
 WebGPU, the WebGL2 fallback and SDL2 audio are always built; there are no switches for them. The build has no pthreads. `wasm/src` compiles with `-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion` and is warning-clean. Third-party headers (dr_libs, tuning-library) are wrapped in `#pragma clang diagnostic` blocks.

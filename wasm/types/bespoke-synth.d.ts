@@ -31,6 +31,7 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_reset_host_counters(): void;
     _bespoke_get_host_render_count(): number;
     _bespoke_get_host_mouse_down_count(): number;
+    _bespoke_get_gpu_uncaptured_error_count(): number;
 
     // Input handling
     _bespoke_mouse_move(x: number, y: number): void;
@@ -113,10 +114,10 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     /** Installed by the host while the worklet engine is live (src/audio/workletEngineBackend.ts). */
     bespokeAudioRemote?: BespokeAudioRemoteHooks;
     /**
-     * Emscripten's SDL2 audio driver keeps its AudioContext here once SDL2 is open
-     * (bespoke_enable_sdl_audio). The host watches it for the real output state.
+     * Installed when SDL2 opens; returns its AudioContext without relying on Closure's
+     * internal property names.
      */
-    SDL2?: { audioContext?: AudioContext };
+    bespokeGetSdlAudioContext?: () => AudioContext | null;
 
     // Panel management
     _bespoke_process_events(): void;

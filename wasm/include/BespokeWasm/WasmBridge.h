@@ -131,6 +131,8 @@ EMSCRIPTEN_KEEPALIVE void bespoke_reset_theme(void);
 // backend: 0 = WebGPU (default), 1 = WebGL2
 EMSCRIPTEN_KEEPALIVE void bespoke_set_renderer_backend(int backend);
 EMSCRIPTEN_KEEPALIVE int bespoke_get_renderer_backend(void);
+// Uncaptured WebGPU errors for the current context; zero for WebGL2 or before init.
+EMSCRIPTEN_KEEPALIVE double bespoke_get_gpu_uncaptured_error_count(void);
 
 // UI font selection (call before bespoke_init; ?debugFont=pixel)
 // mode: 0 = SDF atlas (default), 1 = 5x7 pixel font.

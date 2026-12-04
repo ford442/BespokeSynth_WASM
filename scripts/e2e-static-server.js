@@ -5,12 +5,12 @@
  * Paths under /no-coi/ are served without isolation headers, to exercise the
  * SDL2 fallback a non-isolated production host would get.
  */
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const zlib = require('zlib');
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(__dirname, '..', 'dist');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const port = Number(process.env.PORT || process.argv[2] || 9876);
 
 const TYPES = {

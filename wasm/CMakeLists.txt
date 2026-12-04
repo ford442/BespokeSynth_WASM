@@ -32,8 +32,7 @@ add_compile_options(
 )
 
 # 2. Linker options
-# USE_WEBGL2 is unconditional because WebGL2Context/WebGL2Renderer are always
-# compiled in as the runtime-selectable fallback backend (?renderer=webgl).
+# WebGL2Context/WebGL2Renderer are always compiled as the selectable fallback.
 # NOTE: -sENVIRONMENT=web is intentionally NOT set here (directory-wide) — it
 # would also apply to BespokeSynthWASM_test, which `npm run test:unit` runs
 # under Node. It's added to BespokeSynthWASM's own EMSCRIPTEN_LINK_FLAGS below.
@@ -41,7 +40,6 @@ add_compile_options(
 # target caps it with MAXIMUM_MEMORY in EMSCRIPTEN_LINK_FLAGS below.
 add_link_options(
     "-sALLOW_MEMORY_GROWTH=1"
-    "-sUSE_WEBGL2=1"
     "-sMIN_WEBGL_VERSION=2"
     "-sMAX_WEBGL_VERSION=2"
 )
@@ -80,6 +78,7 @@ option(BESPOKE_WASM_CLOSURE "Minify the Release JS glue with Closure (--closure=
 option(BESPOKE_WASM_SIMD "Compile with -msimd128 and enable wasm_simd128.h DSP kernels (scalar fallback when OFF)" ON)
 option(BESPOKE_WASM_LEGACY_PANELS "Compile Mixer/Effects/Sequencer demo panels (runtime: ?legacyPanels=1)" OFF)
 option(BESPOKE_WASM_RENDER_TESTS "Compile the ?renderTest=1 / =2 regression scenes (src/test_scenes)" ON)
+option(BESPOKE_WASM_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 set(BESPOKE_WASM_BUILD_FLAVOR "Release" CACHE STRING "Release, Debug, or Profile WASM build")
 set_property(CACHE BESPOKE_WASM_BUILD_FLAVOR PROPERTY STRINGS Release Debug Profile)
 
@@ -107,19 +106,23 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL PROFILE)
     set(CMAKE_EXE_LINKER_FLAGS_${config} "")
 endforeach()
 
-# Compile flags for every target (app, AudioWorklet engine, unit tests); link
-# flags are added per target. -flto is app/engine only (tests link quickly).
+# Shared compilation settings; link options remain target-specific.
+add_library(bespoke_wasm_compile_flags INTERFACE)
 if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Debug")
-    add_compile_options(-O0 -g)
-    set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O0" "-g" "-sASSERTIONS=2" "-sSAFE_HEAP=1")
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE -O0 -g)
+    set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O0" "-g" "-sASSERTIONS=2")
+    # SAFE_HEAP and ASan both instrument memory accesses and cannot be combined.
+    if(NOT BESPOKE_WASM_SANITIZERS)
+        list(APPEND BESPOKE_WASM_FLAVOR_LINK_FLAGS "-sSAFE_HEAP=1")
+    endif()
 elseif(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Profile")
     # Release-like code with readable function names in profiles and stacks.
-    add_compile_options(-O2)
-    add_compile_definitions(NDEBUG)
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE -O2)
+    target_compile_definitions(bespoke_wasm_compile_flags INTERFACE NDEBUG)
     set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O2" "--profiling-funcs" "-sASSERTIONS=0")
 else()
-    add_compile_options(-O3)
-    add_compile_definitions(NDEBUG)
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE -O3)
+    target_compile_definitions(bespoke_wasm_compile_flags INTERFACE NDEBUG)
     # The symbol map turns wasm-function[N] in crash reports back into names.
     set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O3" "-sASSERTIONS=0" "--emit-symbol-map")
     if(BESPOKE_WASM_LTO)
@@ -131,6 +134,15 @@ else()
     if(BESPOKE_WASM_CLOSURE)
         list(APPEND BESPOKE_WASM_FLAVOR_LINK_FLAGS "--closure=1")
     endif()
+endif()
+
+if(BESPOKE_WASM_SIMD)
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE -msimd128)
+    target_compile_definitions(bespoke_wasm_compile_flags INTERFACE BESPOKE_WASM_SIMD=1)
+endif()
+if(BESPOKE_WASM_SANITIZERS)
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all)
+    target_link_options(bespoke_wasm_compile_flags INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all)
 endif()
 
 # Native wasm exceptions are only used by TuningTable.cpp (see below). Pin the
@@ -260,7 +272,6 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleFactory.cpp
     ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
-    ${BESPOKE_WASM_ADAPTER_SOURCES}
     ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
@@ -339,12 +350,24 @@ add_custom_command(
     VERBATIM
 )
 
+# Adapter sources do not use the target-specific RT guard or audio-only macros.
+# Compile them once and reuse the objects in the app, worklet, and tests.
+add_library(bespoke_wasm_adapters OBJECT ${BESPOKE_WASM_ADAPTER_SOURCES})
+target_include_directories(bespoke_wasm_adapters PRIVATE
+    ${BESPOKE_WASM_DIR}/src ${BESPOKE_WASM_DIR}/third_party/dr_libs)
+target_compile_definitions(bespoke_wasm_adapters PRIVATE BESPOKE_WASM=1)
+target_link_libraries(bespoke_wasm_adapters PRIVATE bespoke_wasm_compile_flags)
+if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Release" AND BESPOKE_WASM_LTO)
+    target_compile_options(bespoke_wasm_adapters PRIVATE -flto)
+endif()
+
 # Create the main WASM executable
 add_executable(BespokeSynthWASM
     ${WASM_SOURCES}
     ${CORE_SOURCES}
     ${BESPOKE_WASM_WGSL_HEADER}
 )
+target_link_libraries(BespokeSynthWASM PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
 
 # Only paths not already covered by the global include_directories() calls
 # above (wasm/include, ../Source, ../libs, ../libs/nanovg[/src], ../libs/leathers)
@@ -381,11 +404,6 @@ endif()
 # WASM SIMD (fixed-width 128-bit). Supported by every browser that ships
 # AudioWorklet + SharedArrayBuffer; Safari < 16.4 cannot instantiate the module.
 # BESPOKE_WASM_SIMD=1 selects the wasm_simd128.h kernels in DspSimd.h.
-if(BESPOKE_WASM_SIMD)
-    target_compile_options(BespokeSynthWASM PRIVATE -msimd128)
-    target_compile_definitions(BespokeSynthWASM PRIVATE BESPOKE_WASM_SIMD=1)
-endif()
-
 # Scala parsing (libs/tuning-library) reports bad user files by throwing
 # Tunings::TuningError. Only TuningTable.cpp catches, so only it pays for native
 # wasm exception handling; both targets must link the wasm-EH runtime.
@@ -398,12 +416,14 @@ if(BESPOKE_WASM_SIMD)
 endif()
 
 # Source properties are per directory, so this covers every target that compiles them.
-set(BESPOKE_WASM_OWN_SOURCES ${WASM_SOURCES})
+set(BESPOKE_WASM_OWN_SOURCES ${WASM_SOURCES} ${BESPOKE_WASM_ADAPTER_SOURCES})
 list(FILTER BESPOKE_WASM_OWN_SOURCES INCLUDE REGEX "^${BESPOKE_WASM_DIR}/src/")
 list(APPEND BESPOKE_WASM_OWN_SOURCES ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp ${BESPOKE_WASM_DIR}/src/AudioSynthGlobals.cpp)
 set_property(SOURCE ${BESPOKE_WASM_OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${BESPOKE_WASM_WARNING_FLAGS})
 
 # Build EXPORTED_FUNCTIONS from wasm/exports.txt (single manifest; see scripts/check-wasm-exports.sh).
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${BESPOKE_WASM_DIR}/exports.txt" "${BESPOKE_WASM_DIR}/exports_audio.txt")
 set(BESPOKE_WASM_EXPORT_SYMBOLS "")
 if(EXISTS "${BESPOKE_WASM_DIR}/exports.txt")
     file(STRINGS "${BESPOKE_WASM_DIR}/exports.txt" BESPOKE_WASM_EXPORT_LINES)
@@ -461,8 +481,7 @@ endif()
 target_compile_options(BespokeSynthWASM PRIVATE "SHELL:--use-port=emdawnwebgpu")
 list(APPEND EMSCRIPTEN_LINK_FLAGS "--use-port=emdawnwebgpu" "-sUSE_SDL=2")
 
-# Convert list to string for linking
-string(REPLACE ";" " " EMSCRIPTEN_LINK_FLAGS_STR "${EMSCRIPTEN_LINK_FLAGS}")
+target_link_options(BespokeSynthWASM PRIVATE ${EMSCRIPTEN_LINK_FLAGS})
 
 # --preload-file packages resource-pack/ at link time; relink when it changes
 # (e.g. a re-baked fonts/ui_font.bsdf) so BespokeSynthWASM.data never goes stale.
@@ -470,8 +489,7 @@ file(GLOB_RECURSE BESPOKE_WASM_RESOURCE_PACK_FILES CONFIGURE_DEPENDS "${BESPOKE_
 
 set_target_properties(BespokeSynthWASM PROPERTIES
     SUFFIX ".html"
-    LINK_FLAGS "${EMSCRIPTEN_LINK_FLAGS_STR}"
-    LINK_DEPENDS "${BESPOKE_WASM_RESOURCE_PACK_FILES}"
+    LINK_DEPENDS "${BESPOKE_WASM_RESOURCE_PACK_FILES};${BESPOKE_WASM_DIR}/shell.html"
 )
 
 # The resource pack ships only inside BespokeSynthWASM.data (--preload-file).
@@ -498,7 +516,6 @@ set(BESPOKE_WASM_AUDIO_SOURCES
     ${BESPOKE_WASM_DIR}/src/LooperArena.cpp
     ${BESPOKE_WASM_DIR}/src/ResourceLifetime.cpp
     ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
-    ${BESPOKE_WASM_ADAPTER_SOURCES}
     ${BESPOKE_WASM_DIR}/src/Module.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
@@ -525,6 +542,7 @@ set(BESPOKE_WASM_AUDIO_SOURCES
 )
 
 add_executable(BespokeSynthWASM_audio ${BESPOKE_WASM_AUDIO_SOURCES})
+target_link_libraries(BespokeSynthWASM_audio PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
 
 target_include_directories(BespokeSynthWASM_audio PRIVATE
     ${BESPOKE_WASM_DIR}/src
@@ -540,10 +558,6 @@ endif()
 
 if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Release" AND BESPOKE_WASM_LTO)
     target_compile_options(BespokeSynthWASM_audio PRIVATE -flto)
-endif()
-if(BESPOKE_WASM_SIMD)
-    target_compile_options(BespokeSynthWASM_audio PRIVATE -msimd128)
-    target_compile_definitions(BespokeSynthWASM_audio PRIVATE BESPOKE_WASM_SIMD=1)
 endif()
 target_link_options(BespokeSynthWASM_audio PRIVATE ${BESPOKE_WASM_EH_FLAGS})
 
@@ -581,11 +595,10 @@ list(APPEND BESPOKE_WASM_AUDIO_LINK_FLAGS ${BESPOKE_WASM_FLAVOR_LINK_FLAGS})
 if(BESPOKE_WASM_SIMD)
     list(APPEND BESPOKE_WASM_AUDIO_LINK_FLAGS "-msimd128")
 endif()
-string(REPLACE ";" " " BESPOKE_WASM_AUDIO_LINK_FLAGS_STR "${BESPOKE_WASM_AUDIO_LINK_FLAGS}")
+target_link_options(BespokeSynthWASM_audio PRIVATE ${BESPOKE_WASM_AUDIO_LINK_FLAGS})
 
 set_target_properties(BespokeSynthWASM_audio PROPERTIES
     SUFFIX ".js"
-    LINK_FLAGS "${BESPOKE_WASM_AUDIO_LINK_FLAGS_STR}"
     LINK_DEPENDS "${BESPOKE_WASM_AUDIO_PROCESSOR_JS};${BESPOKE_WASM_DIR}/exports_audio.txt"
 )
 
@@ -629,7 +642,6 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/src/ResourceLifetime.cpp
     ${BESPOKE_WASM_DIR}/src/OfflineRender.cpp
     ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
-    ${BESPOKE_WASM_ADAPTER_SOURCES}
     ${BESPOKE_WASM_DIR}/src/Module.cpp
     ${BESPOKE_WASM_DIR}/src/PlaceholderModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/FilterModule.cpp
@@ -669,6 +681,7 @@ add_executable(BespokeSynthWASM_test
     # Only for test_fft_benchmark (the PFFFT decision); not shipped.
     ${BESPOKE_SOURCE_DIR}/FFT.cpp
 )
+target_link_libraries(BespokeSynthWASM_test PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
 
 target_include_directories(BespokeSynthWASM_test PRIVATE
     ${BESPOKE_WASM_DIR}/include
@@ -678,12 +691,16 @@ target_include_directories(BespokeSynthWASM_test PRIVATE
 )
 
 target_compile_definitions(BespokeSynthWASM_test PRIVATE BESPOKE_WASM_RT_ASSERT=1)
+if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Debug")
+    set_property(SOURCE
+        ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
+        ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS BESPOKE_WASM_INSTRUMENTED_TESTS=1)
+endif()
 target_link_options(BespokeSynthWASM_test PRIVATE ${BESPOKE_WASM_EH_FLAGS})
 
 # Unit tests exercise the same DSP kernels the app ships (SIMD vs scalar parity).
 if(BESPOKE_WASM_SIMD)
-    target_compile_options(BespokeSynthWASM_test PRIVATE -msimd128)
-    target_compile_definitions(BespokeSynthWASM_test PRIVATE BESPOKE_WASM_SIMD=1)
     target_link_options(BespokeSynthWASM_test PRIVATE -msimd128)
 endif()
 
@@ -692,11 +709,24 @@ target_sources(BespokeSynthWASM_test PRIVATE
     ${BESPOKE_WASM_DIR}/src/AudioRtGuard.cpp
 )
 
+if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Debug")
+    target_link_options(BespokeSynthWASM_test PRIVATE ${BESPOKE_WASM_FLAVOR_LINK_FLAGS})
+    # Binaryen in the pinned SDK can assert while finalizing this large test's
+    # DWARF. Keep function names while omitting DWARF from the linked binary.
+    target_link_options(BespokeSynthWASM_test PRIVATE -g1)
+endif()
+target_link_options(BespokeSynthWASM_test PRIVATE
+    "-sINITIAL_MEMORY=67108864"
+    "-sSTACK_SIZE=1048576"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+    "--embed-file=${BESPOKE_WASM_DIR}/resource-pack@/resource"
+    "--embed-file=${BESPOKE_WASM_DIR}/tests/golden@/golden"
+    "--embed-file=${BESPOKE_WASM_DIR}/../resource/userdata_original/savestate/example__sequencing_sequencers.bsk@/desktop/example__sequencing_sequencers.bsk"
+)
 set_target_properties(BespokeSynthWASM_test PROPERTIES
     SUFFIX ".js"
     # The bundled drum kit and patches are read from /resource like the app does. Embedded rather than
     # preloaded: a .data sidecar is resolved against the cwd under node, which breaks `npm run test:unit`.
     # tests/golden holds the patches and recorded WAVs of test_golden.cpp.
-    LINK_FLAGS "-sINITIAL_MEMORY=67108864 -sSTACK_SIZE=1048576 -sEXPORTED_RUNTIME_METHODS=['ccall','cwrap'] --embed-file=${BESPOKE_WASM_DIR}/resource-pack@/resource --embed-file=${BESPOKE_WASM_DIR}/tests/golden@/golden --embed-file=${BESPOKE_WASM_DIR}/../resource/userdata_original/savestate/example__sequencing_sequencers.bsk@/desktop/example__sequencing_sequencers.bsk"
-    LINK_DEPENDS "${BESPOKE_WASM_RESOURCE_PACK_FILES};${BESPOKE_WASM_GOLDEN_FILES}"
+    LINK_DEPENDS "${BESPOKE_WASM_RESOURCE_PACK_FILES};${BESPOKE_WASM_GOLDEN_FILES};${BESPOKE_WASM_DIR}/../resource/userdata_original/savestate/example__sequencing_sequencers.bsk"
 )

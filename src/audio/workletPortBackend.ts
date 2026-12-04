@@ -10,6 +10,7 @@
  */
 
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import { versionedAssetUrl } from '../app/assetUrl';
 import { AUDIO_BACKEND_PORT } from './audioHealth';
 import { portWorkletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
@@ -21,7 +22,7 @@ const MAX_BLOCKS_PER_TICK = 64;
 const PRODUCER_INTERVAL_MS = 4;
 
 function portPlayerUrl(): string {
-  return new URL('audio/portPlayer.worklet.js', window.location.href).toString();
+  return versionedAssetUrl('audio/portPlayer.worklet.js', window.location.href);
 }
 
 export function canUseWorkletPortBackend(): { ok: boolean; reason?: string } {

@@ -1,6 +1,6 @@
 /**
  * Cross-origin isolation for hosts that cannot send COOP/COEP headers (GitHub Pages and the
- * like). Off by default; opt in at build time with BESPOKE_COI_SW=1 (webpack.config.js), see
+ * like). Off by default; opt in at build time with BESPOKE_COI_SW=1 (webpack.config.cjs), see
  * docs/DEPLOYMENT_GUIDE.md. Real headers are better: they work on the first load and in every
  * browser that isolates, and this file then does nothing.
  *
