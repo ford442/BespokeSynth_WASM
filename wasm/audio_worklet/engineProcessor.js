@@ -150,6 +150,10 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._inputPtr = m._malloc(MAX_INPUT_PER_QUANTUM * 4);
     this._midiPtr = m._malloc(MIDI_BATCH * 4);
     this._statusPtr = m._malloc(STATUS_SLOT_COUNT * 8);
+    if (!this._left || !this._right || !this._eventPtr || !this._inputPtr || !this._midiPtr || !this._statusPtr) {
+      this._fail('audio engine out of memory');
+      return;
+    }
     this._stagingPtr = 0;
     this._stagingBytes = 0;
     this._m = m;
@@ -191,6 +195,12 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
         if (this._stagingPtr) m._free(this._stagingPtr);
         this._stagingBytes = Math.max(bytes.length, this._stagingBytes * 2, 4096);
         this._stagingPtr = m._malloc(this._stagingBytes);
+        if (!this._stagingPtr) {
+          // A failed allocation returns 0; writing there would corrupt the heap.
+          this._stagingBytes = 0;
+          this.port.postMessage({ type: 'error', message: `out of memory staging a ${bytes.length}-byte snapshot` });
+          return;
+        }
       }
       m.HEAPU8.set(bytes, this._stagingPtr);
       if (m._bespoke_audio_apply_snapshot(this._stagingPtr, bytes.length, data.reset ? 1 : 0) !== 0) {
@@ -199,6 +209,10 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     } else if (data.type === 'sample' && data.pcm) {
       const pcm = data.pcm;
       const ptr = m._malloc(pcm.length * 4);
+      if (!ptr) {
+        this.port.postMessage({ type: 'error', message: `out of memory loading sample ${data.id}` });
+        return;
+      }
       m.HEAPF32.set(pcm, ptr >> 2);
       m._bespoke_audio_adopt_sample(data.id, data.channels, data.frames, data.rate, ptr, data.generation | 0);
       m._free(ptr);

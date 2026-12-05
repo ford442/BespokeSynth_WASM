@@ -81,6 +81,7 @@ namespace bespoke
             {
                state.stage = AdsrAdapterRuntimeState::Stage::Release;
                state.stageTimeSeconds = 0.0f;
+               state.releaseStartLevel = state.level;
                state.hasReceivedNote = true;
             }
          }
@@ -124,7 +125,7 @@ namespace bespoke
                   break;
                case AdsrAdapterRuntimeState::Stage::Release:
                {
-                  const float start = std::max(state.level, 0.0001f);
+                  const float start = state.releaseStartLevel;
                   const float t = releaseSec <= 0.0f ? 1.0f : state.stageTimeSeconds / releaseSec;
                   state.level = start * (1.0f - clampFloat(t, 0.0f, 1.0f));
                   if (t >= 1.0f)

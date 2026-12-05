@@ -100,6 +100,7 @@ void test_first_wave_module_adapters();
 void test_step_sequencer_note_graph();
 void test_typed_adapter_round_trip();
 void test_reverb_adapter();
+void test_audio_correctness();
 void test_patch_state_json();
 void test_patch_schema_v1_migration();
 void test_sample_io_and_offline();
