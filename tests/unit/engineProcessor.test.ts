@@ -81,7 +81,10 @@ class FakeEngine {
     this.HEAPF32 = new Float32Array(next);
   }
 
+  failMalloc = false;
+
   _malloc(bytes: number): number {
+    if (this.failMalloc) return 0;
     const ptr = (this.top + 15) & ~15;
     this.top = ptr + bytes;
     if (this.top > this.HEAPU8.length) this.grow(this.top * 2);
@@ -335,6 +338,25 @@ assert.equal(count, QUANTUM * 3);
 proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array([0xee]).buffer, reset: false } });
 assert.deepEqual(proc.port.posted.at(-1), { type: 'error', message: 'bad snapshot' });
 assert.equal(render(proc, [quantum()[0]]), true);
+
+// A failed _malloc (0) must be reported, never written to address 0.
+{
+  fake.failMalloc = true;
+  const before = fake.snapshots.length;
+  const sampleCount = fake.samples.length;
+  fake.HEAPU8[0] = 0x5a;
+  proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array(1_000_000).buffer, reset: false } });
+  assert.equal(fake.snapshots.length, before, 'no snapshot applied without staging memory');
+  assert.equal(proc.port.posted.at(-1)?.type, 'error');
+  proc.port.onmessage?.({
+    data: { type: 'sample', id: 9, channels: 1, frames: 4, rate: 48000, pcm: new Float32Array(4), generation: 1 },
+  });
+  assert.equal(fake.samples.length, sampleCount, 'no sample adopted without memory');
+  assert.equal(proc.port.posted.at(-1)?.type, 'error');
+  assert.equal(fake.HEAPU8[0], 0x5a, 'address 0 untouched');
+  fake.failMalloc = false;
+  assert.equal(render(proc, [quantum()[0]]), true, 'engine keeps running after OOM');
+}
 
 // Mono destination: only the left channel exists.
 const mono = [new Float32Array(QUANTUM)];

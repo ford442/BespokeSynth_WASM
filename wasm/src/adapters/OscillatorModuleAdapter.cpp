@@ -131,11 +131,17 @@ namespace bespoke
          }
 
          const float volume = clampFloat(params.volume, 0.0f, 1.0f);
+         // "Mod" input: exponential pitch modulation, 2 octaves per unit (as the filter's cutoff mod).
+         const float* mod = context.modulationBuffer;
+         auto modRatio = [mod](int i)
+         {
+            return mod ? std::exp2(clampFloat(mod[i], -4.0f, 4.0f) * 2.0f) : 1.0f;
+         };
          const bool useVoices = context.hasNoteCable || state.hasReceivedNote;
          if (!useVoices)
          {
             for (int i = 0; i < context.numSamples; ++i)
-               buffer[i] = renderSample(state, state.freeRunPhase, params.frequency, context.sampleRate);
+               buffer[i] = renderSample(state, state.freeRunPhase, params.frequency * modRatio(i), context.sampleRate);
             dsp::scale(buffer, context.numSamples, volume);
             return;
          }
@@ -171,7 +177,7 @@ namespace bespoke
             {
                const int count = std::min(kVoiceChunk, context.numSamples - start);
                for (int i = 0; i < count; ++i)
-                  scratch[i] = renderSample(state, voice.phase, voice.frequency, context.sampleRate);
+                  scratch[i] = renderSample(state, voice.phase, voice.frequency * modRatio(start + i), context.sampleRate);
                dsp::accumulateScaled(buffer + start, scratch, count, level);
             }
          }

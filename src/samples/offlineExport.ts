@@ -1,5 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { toArrayBuffer } from './bytes';
+import { exportSampleRate } from './exportRate';
 
 export interface OfflineRenderOptions {
   seconds?: number;
@@ -10,7 +11,9 @@ export interface OfflineRenderOptions {
 
 export function renderOfflineWav(module: BespokeSynthModule, options: OfflineRenderOptions = {}): Uint8Array | null {
   const seconds = options.seconds ?? 4;
-  const sampleRate = options.sampleRate ?? 44100;
+  // Samples are resampled to the device rate and the sampler does not rate-convert, so
+  // rendering at any other rate would shift every sample's pitch.
+  const sampleRate = options.sampleRate ?? exportSampleRate(module);
   if (options.bitsPerSample) {
     module._bespoke_set_offline_format(options.bitsPerSample);
   }

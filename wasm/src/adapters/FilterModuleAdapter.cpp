@@ -82,6 +82,8 @@ namespace bespoke
             {
                filter.SetSampleRate(context.sampleRate);
                filter.Clear();
+               // SetFilterParams only recomputes when f/q change; refresh here.
+               filter.UpdateFilterCoeff();
             }
             state.lastSampleRate = context.sampleRate;
          }
@@ -90,7 +92,11 @@ namespace bespoke
          if (state.lastFilterType != static_cast<int>(filterType))
          {
             for (auto& filter : state.filter)
+            {
                filter.SetFilterType(filterType);
+               // SetFilterType only clears state; recompute for the new type.
+               filter.UpdateFilterCoeff();
+            }
             state.lastFilterType = static_cast<int>(filterType);
          }
 

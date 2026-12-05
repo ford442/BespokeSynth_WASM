@@ -610,6 +610,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_basic.cpp
     ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
     ${BESPOKE_WASM_DIR}/tests/test_adapters.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_audio_correctness.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_io.cpp
     ${BESPOKE_WASM_DIR}/tests/test_graph_contract.cpp
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave2.cpp

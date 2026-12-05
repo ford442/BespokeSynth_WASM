@@ -32,6 +32,7 @@ namespace
       { "wave2-fx", "/golden/wave2-fx.json" },
       { "wave3-notes", "/golden/wave3-notes.json" },
       // Re-recorded once (#127): `gain` now applies its Mod input, which this patch cables from the LFO.
+      // Re-recorded again: the ADSR release no longer compounds (it collapsed to silence in a few ms).
       { "every-dsp", "/golden/every-dsp.json" },
    };
 

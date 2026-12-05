@@ -26,6 +26,7 @@ int main()
    test_patch_schema_v1_migration();
    test_typed_adapter_round_trip();
    test_reverb_adapter();
+   test_audio_correctness();
    test_sample_io_and_offline();
    test_graph_contract_pulse_voices_midi_scale();
    test_audio_health_metrics();

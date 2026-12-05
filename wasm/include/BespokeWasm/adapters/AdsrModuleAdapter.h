@@ -39,6 +39,7 @@ namespace bespoke
          Stage stage = Stage::Idle;
          float level = 0.0f;
          float stageTimeSeconds = 0.0f;
+         float releaseStartLevel = 0.0f; // level latched at note-off
          bool hasReceivedNote = false;
       };
 

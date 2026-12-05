@@ -203,9 +203,10 @@ namespace bespoke
                if (params.mode == static_cast<int>(SamplerPlayMode::Loop) && voice.position >= loopEnd)
                   voice.position = loopStart;
 
-               const int idx = static_cast<int>(voice.position);
+               // loopStart == 1.0 puts position at `frames`; never read past the end.
+               const int idx = std::clamp(static_cast<int>(voice.position), 0, frames - 1);
                const int next = std::min(frames - 1, idx + 1);
-               const float frac = static_cast<float>(voice.position - idx);
+               const float frac = std::clamp(static_cast<float>(voice.position - idx), 0.0f, 1.0f);
                const float gain = voice.velocity * volume;
                const float left = data[idx] + (data[next] - data[idx]) * frac;
                const float right = dataR[idx] + (dataR[next] - dataR[idx]) * frac;
