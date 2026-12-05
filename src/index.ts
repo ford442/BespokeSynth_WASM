@@ -17,8 +17,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   installPublicApi(app);
 
-  window.addEventListener('beforeunload', () => {
-    app.shutdown();
+  // `pagehide`, not `beforeunload`: a cancelled "leave page?" prompt must not tear the app down.
+  // A page entering the back/forward cache (`persisted`) comes back alive, so it is kept.
+  window.addEventListener('pagehide', (event) => {
+    app.handlePageHide(event.persisted);
   });
 });
 

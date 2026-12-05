@@ -32,8 +32,10 @@ export async function getSampleBlob(hash: string): Promise<{ bytes: ArrayBuffer;
     let name = hash.slice(0, 8);
     try {
       const meta = await dir.getFileHandle(`${hash}.json`);
-      const parsed = JSON.parse(await (await meta.getFile()).text()) as { name?: string };
+      const parsed = JSON.parse(await (await meta.getFile()).text()) as { name?: string; size?: number };
       if (parsed.name) name = parsed.name;
+      // A write that died half way leaves a short file; serving it would load a truncated sample.
+      if (typeof parsed.size === 'number' && parsed.size !== bytes.byteLength) return null;
     } catch {
       // metadata is optional
     }
@@ -43,15 +45,17 @@ export async function getSampleBlob(hash: string): Promise<{ bytes: ArrayBuffer;
   }
 }
 
+/** Sample hashes are lowercase SHA-256 hex; anything else is not a key into the store. */
+export const SAMPLE_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
 export function collectSampleHashes(patchJson: string): string[] {
   try {
-    const parsed = JSON.parse(patchJson) as {
-      modules?: Array<{ extras?: { sampleHash?: string } }>;
-    };
+    const parsed = JSON.parse(patchJson) as { modules?: unknown };
+    if (!Array.isArray(parsed.modules)) return [];
     const hashes = new Set<string>();
-    for (const module of parsed.modules ?? []) {
-      const hash = module.extras?.sampleHash;
-      if (hash) hashes.add(hash);
+    for (const module of parsed.modules as Array<{ extras?: { sampleHash?: unknown } } | null>) {
+      const hash = module?.extras?.sampleHash;
+      if (typeof hash === 'string' && SAMPLE_HASH_PATTERN.test(hash)) hashes.add(hash);
     }
     return [...hashes];
   } catch {

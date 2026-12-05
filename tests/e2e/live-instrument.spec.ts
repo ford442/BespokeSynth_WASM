@@ -65,7 +65,8 @@ async function measuredOutputHz(page: Page): Promise<number> {
 
 test.describe('Live instrument', () => {
   test('MIDI learn: Shift-click filter cutoff, learned CC survives a patch reload', async ({ page }) => {
-    await gotoApp(page);
+    // recover=0: this test reloads to get a fresh patch, not the one the page would restore.
+    await gotoApp(page, 'recover=0');
     await waitForBespokeReady(page);
 
     const filter = await page.evaluate(() => {
@@ -278,7 +279,8 @@ test.describe('Live instrument', () => {
   }
 
   test('Scala tuning: .scl drop retunes the Scale and persists in the patch', async ({ page }) => {
-    await gotoApp(page);
+    // recover=0: the reload below must start from the default tuning, not the recovered one.
+    await gotoApp(page, 'recover=0');
     await waitForBespokeReady(page);
 
     await page.evaluate((text) => {

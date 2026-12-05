@@ -8,6 +8,7 @@
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WasmParams.h"
 #include <cmath>
 #include <cstdio>
 
@@ -81,7 +82,7 @@ namespace bespoke
          else if (name == "volume")
             mVolume = value;
          else if (name == "waveform")
-            mWaveform = static_cast<int>(value);
+            mWaveform = choiceIndex(value, 4);
       }
 
       float OscillatorModule::getControlValue(const std::string& name) const

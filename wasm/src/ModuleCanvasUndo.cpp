@@ -157,6 +157,10 @@ namespace bespoke
                if (Module* module = getModule(command.moduleId))
                   module->setControlValue(command.control, forward ? command.after : command.before);
                break;
+            case UndoCommand::Kind::SetString:
+               if (Module* module = getModule(command.moduleId))
+                  module->setStringProperty(command.control, forward ? command.afterText : command.beforeText);
+               break;
             case UndoCommand::Kind::MoveModule:
                if (Module* module = getModule(command.moduleId))
                   module->setPosition(forward ? command.toX : command.fromX, forward ? command.toY : command.fromY);

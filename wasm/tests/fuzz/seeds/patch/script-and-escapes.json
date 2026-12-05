@@ -1,0 +1,1 @@
+{"filetype":"bespokesynth","version":5,"modules":[{"id":1,"type":"script","position":{"x":0,"y":0},"controls":{},"extras":{"script":"note(60)\n\u00e9\ud83d\ude00 \u0001 \b \f"}},{"id":2,"type":"sampler","position":{"x":300,"y":0},"controls":{"mode":2,"root":200},"extras":{"sampleHash":"deadbeef"}}],"connections":[]}

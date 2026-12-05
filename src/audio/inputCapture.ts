@@ -28,6 +28,40 @@ export const MIC_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: false,
 };
 
+/**
+ * What went wrong opening the microphone, in words that point at the fix. getUserMedia (and the
+ * worklet setup after it) fail for many reasons; calling every one "permission denied" sends
+ * people to settings that are not the problem.
+ */
+export function describeMicError(error: unknown): string {
+  const name = (error as { name?: string } | null)?.name ?? '';
+  const detail = error instanceof Error ? error.message : String(error);
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Mic permission denied: allow the microphone in the browser\'s site settings';
+    case 'SecurityError':
+      return 'Mic blocked: this page is not allowed to use the microphone (needs HTTPS and a permissive embedding policy)';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No microphone found';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'Mic could not be opened: another application may be using it';
+    case 'OverconstrainedError':
+      return 'Mic does not support the requested settings';
+    case 'AbortError':
+      return 'Mic start was interrupted: try again';
+    case 'TypeError':
+      // navigator.mediaDevices is undefined on insecure origins, so getUserMedia throws a TypeError.
+      return typeof navigator !== 'undefined' && !(navigator as { mediaDevices?: unknown }).mediaDevices
+        ? 'Mic unavailable: the page must be served over HTTPS (or localhost)'
+        : `Mic failed: ${detail}`;
+    default:
+      return `Mic failed: ${detail}`;
+  }
+}
+
 /** Frames per worklet -> main-thread message; matches the 512-frame buffer the old ScriptProcessor used. */
 const CHUNK_FRAMES = 512;
 

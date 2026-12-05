@@ -8,6 +8,7 @@
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WasmParams.h"
 #include <cmath>
 #include <cstdio>
 
@@ -177,9 +178,9 @@ namespace bespoke
       void ScaleModule::setControlValue(const std::string& name, float value)
       {
          if (name == "root")
-            mRootNote = static_cast<int>(value) % 12;
+            mRootNote = choiceIndex(value, 12);
          else if (name == "type")
-            mScaleType = static_cast<int>(value) % 7;
+            mScaleType = choiceIndex(value, 7);
       }
 
       float ScaleModule::getControlValue(const std::string& name) const

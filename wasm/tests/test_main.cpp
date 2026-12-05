@@ -24,6 +24,11 @@ int main()
    test_step_sequencer_note_graph();
    test_patch_state_json();
    test_patch_schema_v1_migration();
+   test_json_reader_robustness();
+   test_patch_writer_validity();
+   test_patch_load_clamps_controls();
+   test_undo_string_properties();
+   test_patch_load_mutation_sweep();
    test_typed_adapter_round_trip();
    test_reverb_adapter();
    test_audio_correctness();
@@ -77,6 +82,8 @@ int main()
    test_desktop_import_layout();
    test_desktop_import_cables_and_collisions();
    test_desktop_import_bundled_example();
+   test_desktop_import_32bit_end_to_end();
+   test_desktop_import_hostile_layouts();
    test_timed_notes();
    // Last: it re-initializes the shared health counters and SampleStore device rate.
    test_audio_worklet_engine_abi();

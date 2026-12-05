@@ -37,6 +37,11 @@ export interface AudioStatusInput {
   startError: string | null;
   /** The context raised its `error` event (Chromium: the output device failed). */
   deviceError: string | null;
+  /**
+   * An audio worklet processor threw (`onprocessorerror`). The node is dead for good: it outputs
+   * silence until the backend is recreated, which the next Play does.
+   */
+  processorError: string | null;
   /** null: no AudioContext exists yet. */
   contextState: AudioContextStateLike | null;
   /** Whether `currentTime` moved in step with the wall clock; null until measured. */
@@ -75,6 +80,9 @@ export function evaluateAudioStatus(input: AudioStatusInput): AudioStatus {
   const { contextState } = input;
 
   if (input.startError) return make('error', 'failed', `Audio failed to start: ${input.startError}`);
+  if (input.processorError) {
+    return make('error', 'failed', `Audio processor crashed: ${input.processorError} - press Play to restart it`);
+  }
   if (input.deviceError) return make('error', 'failed', `Audio output error: ${input.deviceError}`);
 
   if (contextState === null) {
@@ -145,6 +153,7 @@ export class AudioStatusMonitor {
   private clockAdvancing: boolean | null = null;
   private outputDevices: number | null = null;
   private deviceError: string | null = null;
+  private processorError: string | null = null;
   private startError: string | null = null;
   private timer: number | null = null;
   private lastJson = '';
@@ -199,7 +208,16 @@ export class AudioStatusMonitor {
   /** A backend failed to start (null clears it, e.g. when Play succeeds on the next try). */
   noteStartError(message: string | null): void {
     this.startError = message;
-    if (message === null) this.deviceError = null;
+    if (message === null) {
+      this.deviceError = null;
+      this.processorError = null;
+    }
+    this.poll();
+  }
+
+  /** A worklet processor threw: shown until the next Play recreates the backend (null clears it). */
+  noteProcessorError(message: string | null): void {
+    this.processorError = message;
     this.poll();
   }
 
@@ -238,6 +256,7 @@ export class AudioStatusMonitor {
       playRequested: this.options.getPlayRequested(),
       startError: this.startError,
       deviceError: this.deviceError,
+      processorError: this.processorError,
       contextState: ctx ? (ctx.state as AudioContextStateLike) : null,
       clockAdvancing: this.clockAdvancing,
       outputDevices: this.outputDevices,
@@ -254,6 +273,7 @@ export class AudioStatusMonitor {
     this.clockSample = null;
     this.clockAdvancing = null;
     this.deviceError = null;
+    this.processorError = null;
     if (ctx) {
       ctx.addEventListener('statechange', this.onContextEvent);
       ctx.addEventListener('sinkchange', this.onContextEvent);

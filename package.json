@@ -22,7 +22,7 @@
     "type-check:tests": "tsc -p tsconfig.tests.json",
     "test:e2e": "playwright test",
     "test:unit": "node wasm/build/release/BespokeSynthWASM_test.js",
-    "test:unit:js": "node --experimental-strip-types --test tests/unit/*.test.ts",
+    "test:unit:js": "node --experimental-strip-types --import ./tests/unit/support/ts-resolve.mjs --test tests/unit/*.test.ts",
     "test:exports": "bash scripts/check-wasm-exports.sh",
     "test:size": "python3 scripts/check_wasm_size.py",
     "test:clang-format": "bash scripts/check-clang-format.sh",

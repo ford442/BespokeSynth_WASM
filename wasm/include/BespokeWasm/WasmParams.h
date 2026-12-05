@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -87,6 +89,32 @@ namespace bespoke
                return &param;
          }
          return nullptr;
+      }
+
+      /**
+       * A control value read from a saved patch: non-finite takes the descriptor default, anything
+       * else is clamped to [minValue, maxValue]. Applies to every control, not only the kParamClamp
+       * ones: that flag is about the audio write, while a loaded value also feeds UI code that
+       * indexes tables with it.
+       */
+      [[nodiscard]] inline float sanitizeParamValue(const ParamDescriptor& param, float value)
+      {
+         if (!std::isfinite(value))
+            return param.defaultValue;
+         return std::clamp(value, param.minValue, param.maxValue);
+      }
+
+      /**
+       * A choice control (waveform, filter type, scale root) as a table index in [0, count): truncated
+       * toward zero, non-finite and out-of-range values land on the nearest valid index. `x % count`
+       * of a negative int is negative, which would index before the table.
+       */
+      [[nodiscard]] inline int choiceIndex(float value, int count)
+      {
+         if (count <= 0 || !std::isfinite(value))
+            return 0;
+         const float clamped = std::clamp(value, 0.0f, static_cast<float>(count - 1));
+         return static_cast<int>(clamped);
       }
 
       /** Converts `value` per the descriptor and stores it in `params` (no-op for UI-only ones). */

@@ -169,18 +169,18 @@ namespace bespoke
                case AliasKind::VoiceLimit:
                   if (desktopValue <= 0.0)
                      return std::nullopt;
-                  return static_cast<float>(desktopValue);
+                  return json::saturateToFloat(desktopValue);
                case AliasKind::OscWave:
                {
                   // kOsc_Sin, kOsc_Square, kOsc_Tri, kOsc_Saw -> sine 0, saw 1, square 2, triangle 3.
                   constexpr float kWave[] = { 0.0f, 2.0f, 3.0f, 1.0f };
-                  const int desktop = static_cast<int>(desktopValue);
-                  if (desktop < 0 || desktop > 3)
+                  // Range-check the double: casting an out-of-range one to int is undefined.
+                  if (!(desktopValue >= 0.0 && desktopValue < 4.0))
                      return std::nullopt;
-                  return kWave[desktop];
+                  return kWave[static_cast<int>(desktopValue)];
                }
                case AliasKind::Number:
-                  return static_cast<float>(desktopValue);
+                  return json::saturateToFloat(desktopValue);
             }
             return std::nullopt;
          }
@@ -218,8 +218,19 @@ namespace bespoke
 
       bool looksLikeDesktopSavestate(const uint8_t* bytes, size_t length)
       {
-         // A FileStream string length (little-endian, high bytes zero) rather than JSON text.
-         return length >= 8 && bytes[0] != '{' && bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0;
+         if (!bytes || length < 8)
+            return false;
+         // The file starts with a FileStream string: the "bskfile" header, or (old files) the JSON
+         // layout itself. Its length is a uint64, or a uint32 in 32-bit saves; the same test as
+         // ModularSynth::LoadStateHeader tells them apart. Neither can be JSON text: a uint64 length
+         // has four zero high bytes, and a uint32 one below 16 MB has a zero fourth byte, where
+         // printable characters never are.
+         size_t peek = 0;
+         uint64_t firstLength = 0;
+         readU64(bytes, length, peek, firstLength);
+         if (firstLength < kMaxStringLength)
+            return true;
+         return bytes[3] == 0;
       }
 
       bool extractDesktopLayoutJson(const uint8_t* bytes, size_t length, std::string& json, int& saveStateRev,
@@ -295,10 +306,10 @@ namespace bespoke
             ModuleCanvas::StateModule module;
             module.id = static_cast<int>(snapshot.modules.size()) + 1;
             if (const JsonValue* position = desktop.get("position");
-                position && position->arrayValue.size() >= 2)
+                position && position->type == JsonValue::Type::Array && position->arrayValue.size() >= 2)
             {
-               module.x = static_cast<float>(numberOr(&position->arrayValue[0], 0.0));
-               module.y = static_cast<float>(numberOr(&position->arrayValue[1], 0.0));
+               module.x = floatOr(&position->arrayValue[0], 0.0);
+               module.y = floatOr(&position->arrayValue[1], 0.0);
             }
             module.minimized = boolOr(desktop.get("minimized"), false);
 
@@ -358,6 +369,9 @@ namespace bespoke
                                                    {
                                                       return std::isdigit(c) != 0;
                                                    }))
+                  continue;
+               // "target12" is output 11. Cap the digits: atoi of a longer run overflows.
+               if (suffix.size() > 4)
                   continue;
                const int outputIndex = suffix.empty() ? 0 : std::max(0, std::atoi(suffix.c_str()) - 1);
 

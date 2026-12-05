@@ -31,15 +31,15 @@ namespace
    }
 
    /** New-format .bsk: "bskfile", revision, PNG bytes, layout, then (here, fake) module state. */
-   std::vector<uint8_t> newFormatBsk(const std::string& layout)
+   std::vector<uint8_t> newFormatBsk(const std::string& layout, bool mode32 = false)
    {
       std::vector<uint8_t> bytes;
-      appendString(bytes, "bskfile");
+      appendString(bytes, "bskfile", mode32);
       appendU32(bytes, 427);
       const std::vector<uint8_t> screenshot = { 0x89, 'P', 'N', 'G', 1, 2, 3, 4, 5 };
       appendU32(bytes, static_cast<uint32_t>(screenshot.size()));
       bytes.insert(bytes.end(), screenshot.begin(), screenshot.end());
-      appendString(bytes, layout);
+      appendString(bytes, layout, mode32);
       for (int i = 0; i < 64; ++i)
          bytes.push_back(static_cast<uint8_t>(i * 7));
       return bytes;
@@ -280,4 +280,62 @@ void test_desktop_import_bundled_example()
    TEST("Desktop example applies", canvas.applyStateSnapshot(snapshot) && canvas.placeholderCount() == 2);
    const auto audio = renderCanvas(canvas, 120);
    TEST("Desktop example plays", buffer_rms(audio) > 0.002f && all_finite(audio));
+}
+
+void test_desktop_import_32bit_end_to_end()
+{
+   printf("\n=== Desktop import: 32-bit saves, end to end ===\n");
+
+   // Both 32-bit layouts (old: layout first; new: "bskfile" header) used to be handed to the JSON
+   // parser by importDesktopSavestate, because looksLikeDesktopSavestate only knew the uint64 form.
+   std::vector<uint8_t> old32;
+   appendString(old32, kLayout, true);
+   appendU32(old32, 12345); // module state follows the layout
+   const auto new32 = newFormatBsk(kLayout, true);
+   const auto new64 = newFormatBsk(kLayout, false);
+
+   TEST("A 32-bit old-format .bsk is recognized", looksLikeDesktopSavestate(old32.data(), old32.size()));
+   TEST("A 32-bit new-format .bsk is recognized", looksLikeDesktopSavestate(new32.data(), new32.size()));
+   TEST("A 64-bit .bsk is still recognized", looksLikeDesktopSavestate(new64.data(), new64.size()));
+   const std::string wasmPatch = "{\"filetype\": \"bespokesynth\", \"modules\": []}";
+   TEST("A WASM patch is not mistaken for a 32-bit save",
+        !looksLikeDesktopSavestate(reinterpret_cast<const uint8_t*>(wasmPatch.data()), wasmPatch.size()));
+   const std::string indented = "{\n   \"modules\": [\n   ]\n}";
+   TEST("Neither is pretty-printed JSON",
+        !looksLikeDesktopSavestate(reinterpret_cast<const uint8_t*>(indented.data()), indented.size()));
+
+   const std::vector<uint8_t>* const variants[] = { &old32, &new32, &new64 };
+   for (const std::vector<uint8_t>* bytes : variants)
+   {
+      ModuleCanvas::StateSnapshot snapshot;
+      DesktopImportReport report;
+      std::string error;
+      const bool ok = importDesktopSavestate(bytes->data(), bytes->size(), snapshot, report, error);
+      const char* label = bytes == &old32 ? "old 32-bit" : bytes == &new32 ? "new 32-bit"
+                                                                           : "new 64-bit";
+      char name[96];
+      std::snprintf(name, sizeof(name), "%s .bsk imports through importDesktopSavestate", label);
+      TEST(name, ok);
+      std::snprintf(name, sizeof(name), "%s .bsk yields all 8 modules and 6 cables", label);
+      TEST(name, ok && report.modules == 8 && report.connections == 6 && report.droppedTargets == 0);
+      std::snprintf(name, sizeof(name), "%s .bsk reports its revision", label);
+      TEST(name, ok && report.saveStateRev == (bytes == &old32 ? 0 : 427));
+      ModuleCanvas canvas;
+      std::snprintf(name, sizeof(name), "%s .bsk applies to a canvas", label);
+      TEST(name, ok && canvas.applyStateSnapshot(snapshot) && canvas.placeholderCount() == 2);
+   }
+
+   std::vector<uint8_t> truncated(new32.begin(), new32.begin() + 30);
+   ModuleCanvas::StateSnapshot snapshot;
+   DesktopImportReport report;
+   std::string error;
+   TEST("A truncated 32-bit .bsk fails with a reason",
+        !importDesktopSavestate(truncated.data(), truncated.size(), snapshot, report, error) && !error.empty());
+   // A first length that claims more bytes than the file has.
+   std::vector<uint8_t> lying;
+   appendU32(lying, 0x00ffffff);
+   for (int i = 0; i < 16; ++i)
+      lying.push_back('{');
+   TEST("A length past the end of the file fails cleanly",
+        !importDesktopSavestate(lying.data(), lying.size(), snapshot, report, error));
 }

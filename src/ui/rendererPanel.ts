@@ -11,6 +11,9 @@ import {
 import { setupMidiPanel } from './midiPanel';
 import type { LiveInstrument } from '../app/liveInstrument';
 
+/** Asks before a deliberate reload throws away unsaved work; true means go ahead. */
+export type ConfirmLeave = (reason: string) => boolean;
+
 export interface RendererPanelOptions {
   rendererBackend: RendererBackend;
   audioBackendChoice: AudioBackendChoice;
@@ -22,6 +25,8 @@ export interface RendererPanelOptions {
   onExportWav?: () => void;
   onSharePatch?: () => void;
   onToggleInput?: () => void;
+  /** Called before switching the renderer or audio backend (both reload the page). */
+  confirmLeave?: ConfirmLeave;
   live?: LiveInstrument;
 }
 
@@ -39,6 +44,10 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
   rendererSelect.value = options.rendererBackend;
   rendererSelect.title = 'Renderer backend (reloads page)';
   rendererSelect.addEventListener('change', () => {
+    if (options.confirmLeave && !options.confirmLeave('Switching the renderer')) {
+      rendererSelect.value = options.rendererBackend;
+      return;
+    }
     switchRendererPreference(rendererSelect.value as RendererBackend);
   });
 
@@ -89,6 +98,10 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
       'cross-origin isolation.';
   }
   audioSelect.addEventListener('change', () => {
+    if (options.confirmLeave && !options.confirmLeave('Switching the audio backend')) {
+      audioSelect.value = choice.backend;
+      return;
+    }
     switchAudioPreference(audioSelect.value as AudioBackendId);
   });
 
@@ -192,13 +205,14 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
   );
 }
 
-export function setupFloatingRendererToggle(rendererBackend: RendererBackend): void {
+export function setupFloatingRendererToggle(rendererBackend: RendererBackend, confirmLeave?: ConfirmLeave): void {
   const btn = document.createElement('button');
   btn.id = 'rendererFab';
   btn.className = 'renderer-fab';
   btn.textContent = rendererBackend === 'webgl' ? 'GL2' : 'GPU';
   btn.title = 'Toggle renderer backend (reloads page)';
   btn.addEventListener('click', () => {
+    if (confirmLeave && !confirmLeave('Switching the renderer')) return;
     switchRendererPreference(rendererBackend === 'webgl' ? 'webgpu' : 'webgl');
   });
   document.body.appendChild(btn);
@@ -207,6 +221,7 @@ export function setupFloatingRendererToggle(rendererBackend: RendererBackend): v
 export function setupKeyboardShortcuts(
   rendererBackend: RendererBackend,
   onScreenshot: () => void,
+  confirmLeave?: ConfirmLeave,
 ): void {
   window.addEventListener('keydown', (event) => {
     if (!event.ctrlKey || !event.shiftKey) return;
@@ -216,6 +231,7 @@ export function setupKeyboardShortcuts(
       onScreenshot();
     } else if (event.code === 'KeyR') {
       event.preventDefault();
+      if (confirmLeave && !confirmLeave('Switching the renderer')) return;
       switchRendererPreference(rendererBackend === 'webgl' ? 'webgpu' : 'webgl');
     }
   });

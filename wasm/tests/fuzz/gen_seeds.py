@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Writes the small seed corpus for the fuzz targets into seeds/ (run once; the output is committed).
+
+seeds/patch/  WASM patch JSON and desktop layout JSON (hostile and ordinary)
+seeds/bsk/    desktop .bsk files: old (layout first) and new ("bskfile" header) format, 64- and 32-bit
+"""
+import json
+import pathlib
+import struct
+
+root = pathlib.Path(__file__).resolve().parent / "seeds"
+(root / "patch").mkdir(parents=True, exist_ok=True)
+(root / "bsk").mkdir(parents=True, exist_ok=True)
+
+layout = {
+    "modules": [
+        {"name": "transport", "type": "transport", "position": [10.0, 90.0]},
+        {"name": "scale", "type": "scale", "position": [160.0, 90.0]},
+        {"name": "notesequencer", "type": "notesequencer", "position": [450.0, 360.0], "gridsteps": 16,
+         "gridrows": 12, "target": "karplusstrong,notewrap"},
+        {"name": "notewrap", "type": "notewrap", "position": [700.0, 360.0], "target": "karplusstrong"},
+        {"name": "karplusstrong", "type": "karplusstrong", "position": [470.0, 660.0], "voicelimit": 4,
+         "target": "gain"},
+        {"name": "osc", "type": "oscillator", "position": [200.0, 660.0], "vol": 0.5, "osc": 3, "target": "gain"},
+        {"name": "gain", "type": "gain", "position": [530.0, 830.0], "target": "output 1"},
+        {"name": "my chain", "type": "effectchain", "position": [800.0, 700.0], "target": "output 1~gain"},
+        {"name": "output 1", "type": "output", "position": [560.0, 920.0], "target": ""},
+    ]
+}
+layout_text = json.dumps(layout, indent=3)
+
+
+def u32(value):
+    return struct.pack("<I", value)
+
+
+def u64(value):
+    return struct.pack("<Q", value)
+
+
+def string(text, mode32):
+    data = text.encode()
+    return (u32(len(data)) if mode32 else u64(len(data))) + data
+
+
+module_state = bytes((i * 7) & 0xFF for i in range(64))
+png = b"\x89PNG\r\n\x1a\n" + bytes(range(16))
+for mode32 in (False, True):
+    tag = "32" if mode32 else "64"
+    (root / "bsk" / f"old{tag}.bsk").write_bytes(string(layout_text, mode32) + u32(12345) + module_state)
+    (root / "bsk" / f"new{tag}.bsk").write_bytes(
+        string("bskfile", mode32) + u32(427) + u32(len(png)) + png + string(layout_text, mode32) + module_state)
+
+(root / "patch" / "desktop-layout.json").write_text(layout_text)
+
+# Values a hand-edited or corrupted patch can hold. Every one of these used to break loading or drawing.
+(root / "patch" / "hostile-controls.json").write_text(json.dumps({
+    "filetype": "bespokesynth", "format": "bespokesynth-wasm-state", "version": 5,
+    "transport": {"bpm": 1e30, "playing": True},
+    "modules": [
+        {"id": 1, "type": "oscillator", "position": {"x": 10, "y": 80},
+         "controls": {"waveform": -1, "volume": 1e300, "frequency": -5}},
+        {"id": 2, "type": "filter", "position": {"x": 300, "y": 80},
+         "controls": {"type": -7, "cutoff": 1e38, "resonance": -3}},
+        {"id": 3, "type": "lfo", "position": {"x": 10, "y": 300}, "controls": {"shape": -2, "rate": 1e30}},
+        {"id": 4, "type": "scale", "position": {"x": 300, "y": 300}, "controls": {"root": -3, "type": 1000}},
+        {"id": 5, "type": "delay", "position": {"x": 10, "y": 500}, "controls": {"time": -1, "feedback": 50}},
+        {"id": 6, "type": "mystery", "position": {"x": 300, "y": 500}, "controls": {"x": -4.5}},
+    ],
+    "connections": [{"source_module_id": 1, "dest_module_id": 2}, {"source_module_id": 2, "dest_module_id": 5}],
+}, indent=2))
+
+(root / "patch" / "script-and-escapes.json").write_text(
+    '{"filetype":"bespokesynth","version":5,"modules":[{"id":1,"type":"script","position":{"x":0,"y":0},'
+    '"controls":{},"extras":{"script":"note(60)\\n\\u00e9\\ud83d\\ude00 \\u0001 \\b \\f"}},'
+    '{"id":2,"type":"sampler","position":{"x":300,"y":0},"controls":{"mode":2,"root":200},'
+    '"extras":{"sampleHash":"deadbeef"}}],"connections":[]}')
+
+(root / "patch" / "number-edges.json").write_text(
+    '{"version":5,"transport":{"bpm":-0},"modules":[{"id":1e0,"type":"gain","position":{"x":1E+2,"y":-1.5e-3},'
+    '"controls":{"gain":0.5,"bad":-}}]}')
+(root / "patch" / "deep.json").write_text("[" * 70 + "]" * 70)

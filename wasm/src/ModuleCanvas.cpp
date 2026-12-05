@@ -10,6 +10,7 @@
 #include "BespokeWasm/ModuleFactory.h"
 #include "BespokeWasm/PlaceholderModule.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
+#include "BespokeWasm/WasmParams.h"
 #include "BespokeWasm/WasmPatchState.h"
 #include "BespokeWasm/AudioProcessPlan.h"
 #include "BespokeWasm/AudioAnalysis.h"
@@ -247,13 +248,21 @@ namespace bespoke
          return true;
       }
 
-      bool ModuleCanvas::setModuleStringProperty(int moduleId, const std::string& name, const std::string& value)
+      bool ModuleCanvas::setModuleStringProperty(int moduleId, const std::string& name, const std::string& value,
+                                                 bool recordUndo)
       {
          Lock lock(mMutex);
          auto it = mModules.find(moduleId);
          if (it == mModules.end())
             return false;
+         std::string before = it->second->getStringProperty(name);
          it->second->setStringProperty(name, value);
+         // Compare what the module kept, not what was asked for: it may normalize the text.
+         std::string after = it->second->getStringProperty(name);
+         // Only properties that are saved with the patch are edits; "status" and the like are runtime state.
+         const std::vector<std::string> persisted = it->second->stringPropertyNames();
+         if (recordUndo && before != after && std::find(persisted.begin(), persisted.end(), name) != persisted.end())
+            recordLocked(UndoCommand::setString(moduleId, name, std::move(before), std::move(after)));
          publishAudioGraphSnapshotLocked();
          return true;
       }
@@ -527,9 +536,16 @@ namespace bespoke
                mScaleModule->setStringProperty(key, "");
          }
 
+         auto& registry = WasmModuleAdapterRegistry::instance();
          if (mTransport)
          {
-            mTransport->setBPM(snapshot.transportBPM);
+            float bpm = snapshot.transportBPM;
+            if (const WasmModuleAdapter* adapter = registry.find("transport"))
+            {
+               if (const ParamDescriptor* param = findParam(adapter->paramTable(), "bpm"))
+                  bpm = sanitizeParamValue(*param, bpm);
+            }
+            mTransport->setBPM(bpm);
             mTransport->setPlaying(snapshot.transportPlaying);
          }
 
@@ -562,8 +578,18 @@ namespace bespoke
             module->setMinimized(stateModule.minimized);
             module->setEnabled(stateModule.enabled);
 
+            // A loaded control is untrusted: bring it into its descriptor's range before any module
+            // code (index math, DSP setup) sees it. Controls without a descriptor (a placeholder's
+            // preserved ones) only have to be finite.
+            const WasmModuleAdapter* adapter = registry.find(stateModule.type);
             for (const auto& [name, value] : stateModule.controls)
-               module->setControlValue(name, value);
+            {
+               const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
+               if (param)
+                  module->setControlValue(name, sanitizeParamValue(*param, value));
+               else if (std::isfinite(value))
+                  module->setControlValue(name, value);
+            }
             for (const auto& [name, value] : stateModule.extras)
                module->setStringProperty(name, value);
          }
