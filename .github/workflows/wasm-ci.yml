@@ -219,3 +219,50 @@ jobs:
             -DBESPOKE_WASM_SANITIZERS="$SANITIZERS"
           cmake --build wasm/build/instrumented --target BespokeSynthWASM_test --parallel 2
           node wasm/build/instrumented/BespokeSynthWASM_test.js
+
+  fuzz:
+    name: Fuzz patch loading
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install clang with the libFuzzer runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
+      - name: Build the fuzz targets
+        run: |
+          cmake -S wasm/tests/fuzz -B wasm/build/fuzz -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18
+          cmake --build wasm/build/fuzz --parallel 4
+      # Each target replays the seed corpus first (every input must pass), then mutates for a fixed time.
+      # -close_fd_mask=1 drops the canvas's printf chatter; sanitizer reports go to stderr and stay.
+      - name: Fuzz patch JSON and desktop layouts
+        run: |
+          mkdir -p wasm/build/fuzz-corpus/patch wasm/build/fuzz-artifacts
+          wasm/build/fuzz/fuzz_patch_json \
+            -max_total_time=120 -max_len=65536 -timeout=20 -rss_limit_mb=2048 -close_fd_mask=1 \
+            -dict=wasm/tests/fuzz/patch.dict -artifact_prefix=wasm/build/fuzz-artifacts/ \
+            wasm/build/fuzz-corpus/patch wasm/tests/fuzz/seeds/patch \
+            wasm/tests/golden/every-dsp.json wasm/tests/golden/wave2-fx.json wasm/tests/golden/wave3-notes.json \
+            wasm/resource-pack/demos
+      - name: Fuzz desktop .bsk import
+        run: |
+          mkdir -p wasm/build/fuzz-corpus/bsk wasm/build/fuzz-artifacts
+          wasm/build/fuzz/fuzz_desktop_bsk \
+            -max_total_time=120 -max_len=65536 -timeout=20 -rss_limit_mb=2048 -close_fd_mask=1 \
+            -dict=wasm/tests/fuzz/patch.dict -artifact_prefix=wasm/build/fuzz-artifacts/ \
+            wasm/build/fuzz-corpus/bsk wasm/tests/fuzz/seeds/bsk \
+            resource/userdata_original/savestate/example__sequencing_sequencers.bsk \
+            resource/userdata_original/savestate/wasm-drumkit.bsk
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings
+          path: wasm/build/fuzz-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14

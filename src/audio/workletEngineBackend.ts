@@ -77,6 +77,8 @@ export interface WorkletEngineBackend extends ScriptEngineLink {
   stop(): void;
   dispose(): void;
   isRunning(): boolean;
+  /** Called when the engine's processor throws (`onprocessorerror`): the node is dead until recreated. */
+  setProcessorErrorHandler(handler: ((message: string) => void) | null): void;
   getContext(): AudioContext | null;
   getStats(): WorkletRingStats | null;
   getHealth(): AudioHealth | null;
@@ -121,6 +123,7 @@ export function compileWorkletEngine(): Promise<WebAssembly.Module> {
 }
 
 export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletEngineBackend {
+  let processorErrorHandler: ((message: string) => void) | null = null;
   let ctx: AudioContext | null = null;
   let node: AudioWorkletNode | null = null;
   let running = false;
@@ -279,6 +282,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         node.onprocessorerror = () => {
           lastError = 'audio engine processor threw; output is silent';
           console.error(lastError);
+          processorErrorHandler?.(lastError);
         };
         await waitForReady(node);
       } catch (error) {
@@ -322,6 +326,10 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
 
     isRunning() {
       return running;
+    },
+
+    setProcessorErrorHandler(handler) {
+      processorErrorHandler = handler;
     },
 
     getContext() {

@@ -40,6 +40,8 @@ export interface WorkletRingBackend {
   stop(): void;
   dispose(): void;
   isRunning(): boolean;
+  /** Called when the player processor throws (`onprocessorerror`): the node is dead until recreated. */
+  setProcessorErrorHandler(handler: ((message: string) => void) | null): void;
   getContext(): AudioContext | null;
   getStats(): WorkletRingStats | null;
 }
@@ -49,6 +51,7 @@ export function canUseWorkletRingBackend(): { ok: boolean; reason?: string } {
 }
 
 export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRingBackend {
+  let processorErrorHandler: ((message: string) => void) | null = null;
   let ctx: AudioContext | null = null;
   let node: AudioWorkletNode | null = null;
   let ring: AudioRingBuffer | null = null;
@@ -111,6 +114,11 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
         outputChannelCount: [2],
         processorOptions: { sab: newRing.sab },
       });
+      newNode.onprocessorerror = () => {
+        const message = 'ring player processor threw; output is silent';
+        console.error(message);
+        processorErrorHandler?.(message);
+      };
       newNode.connect(context.destination);
       ctx = context;
       ring = newRing;
@@ -196,6 +204,10 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
 
     isRunning() {
       return running;
+    },
+
+    setProcessorErrorHandler(handler) {
+      processorErrorHandler = handler;
     },
 
     getContext() {

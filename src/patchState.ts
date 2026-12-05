@@ -2,6 +2,7 @@ import type { BespokeSynthModule } from '../wasm/types/bespoke-synth';
 import { MAX_PATCH_BYTES, validatePatchJson } from './patchStorage';
 import { wasmMalloc } from './app/wasmStrings';
 import { isDesktopSavestate } from './samples/desktopSavestate';
+import type { PatchFileContent } from './patch/patchSession';
 
 export function getPatchStateJson(module: BespokeSynthModule | null): string {
   if (!module) return '{}';
@@ -71,36 +72,28 @@ export function importDesktopSavestate(module: BespokeSynthModule | null, bytes:
   }
 }
 
-export async function loadPatchStateFile(module: BespokeSynthModule | null, file: File): Promise<boolean> {
+/** Reads a patch file; throws a readable error when it is oversized or not a patch. */
+export async function readPatchFile(file: Pick<File, 'size' | 'slice' | 'arrayBuffer' | 'text'>): Promise<PatchFileContent> {
   const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
   if (isDesktopSavestate(head)) {
     if (file.size > MAX_DESKTOP_SAVESTATE_BYTES) throw new Error('Desktop savestate exceeds the 64 MB limit');
-    return importDesktopSavestate(module, new Uint8Array(await file.arrayBuffer()));
+    return { kind: 'desktop', bytes: new Uint8Array(await file.arrayBuffer()) };
   }
   if (file.size > MAX_PATCH_BYTES) throw new Error('Patch exceeds the 5 MB limit');
   const json = await file.text();
   validatePatchJson(json);
-  return loadPatchStateJson(module, json);
+  return { kind: 'json', json };
 }
 
-export function promptForPatchStateFile(module: BespokeSynthModule | null): Promise<boolean> {
+/** Opens the file picker; resolves null when it is dismissed. */
+export function pickPatchFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.bsk,.bskt,.json,application/json';
-    input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (!file) {
-        resolve(false);
-        return;
-      }
-      loadPatchStateFile(module, file).then(resolve).catch((error) => {
-        console.error('Patch load failed:', error);
-        resolve(false);
-      });
-    }, { once: true });
+    input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
     // Dismissing the picker fires 'cancel', not 'change'.
-    input.addEventListener('cancel', () => resolve(false), { once: true });
+    input.addEventListener('cancel', () => resolve(null), { once: true });
     input.click();
   });
 }

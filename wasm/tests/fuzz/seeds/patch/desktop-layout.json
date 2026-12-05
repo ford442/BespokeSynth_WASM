@@ -1,0 +1,88 @@
+{
+   "modules": [
+      {
+         "name": "transport",
+         "type": "transport",
+         "position": [
+            10.0,
+            90.0
+         ]
+      },
+      {
+         "name": "scale",
+         "type": "scale",
+         "position": [
+            160.0,
+            90.0
+         ]
+      },
+      {
+         "name": "notesequencer",
+         "type": "notesequencer",
+         "position": [
+            450.0,
+            360.0
+         ],
+         "gridsteps": 16,
+         "gridrows": 12,
+         "target": "karplusstrong,notewrap"
+      },
+      {
+         "name": "notewrap",
+         "type": "notewrap",
+         "position": [
+            700.0,
+            360.0
+         ],
+         "target": "karplusstrong"
+      },
+      {
+         "name": "karplusstrong",
+         "type": "karplusstrong",
+         "position": [
+            470.0,
+            660.0
+         ],
+         "voicelimit": 4,
+         "target": "gain"
+      },
+      {
+         "name": "osc",
+         "type": "oscillator",
+         "position": [
+            200.0,
+            660.0
+         ],
+         "vol": 0.5,
+         "osc": 3,
+         "target": "gain"
+      },
+      {
+         "name": "gain",
+         "type": "gain",
+         "position": [
+            530.0,
+            830.0
+         ],
+         "target": "output 1"
+      },
+      {
+         "name": "my chain",
+         "type": "effectchain",
+         "position": [
+            800.0,
+            700.0
+         ],
+         "target": "output 1~gain"
+      },
+      {
+         "name": "output 1",
+         "type": "output",
+         "position": [
+            560.0,
+            920.0
+         ],
+         "target": ""
+      }
+   ]
+}

@@ -281,7 +281,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_scale_set_tuning(const char* kind, const char* 
       return 0;
    scale->setStringProperty(key + "Name", name ? name : "");
    // Parses the table and republishes so audio picks up the new frequencies.
-   c->setModuleStringProperty(scale->getId(), key, text ? text : "");
+   c->setModuleStringProperty(scale->getId(), key, text ? text : "", false);
    return scale->tuningError().empty() ? 1 : 0;
 }
 

@@ -87,10 +87,15 @@ export async function importBspkBundle(module: BespokeSynthModule, bytes: Uint8A
     offset += 4;
     const data = bytes.subarray(offset, offset + dataLen);
     offset += dataLen;
-    await putSampleBlob(hash, data.slice().buffer, name);
-    loadSampleIntoWasm(module, data, name);
+    // Load first; keeping a copy for later sessions is best effort (a full disk must not drop the bundle).
+    const loaded = loadSampleIntoWasm(module, data, name);
     const samplerId = findOrCreateSampler(module);
-    if (samplerId >= 0) assignSampleToModule(module, samplerId, hash);
+    if (loaded.sampleId >= 0 && samplerId >= 0) assignSampleToModule(module, samplerId, hash);
+    if (loaded.sampleId >= 0) {
+      await putSampleBlob(hash, data.slice().buffer, name).catch((error: unknown) => {
+        console.warn('Bundled sample could not be saved for later sessions:', error);
+      });
+    }
   }
   return loadPatchStateJson(module, json);
 }

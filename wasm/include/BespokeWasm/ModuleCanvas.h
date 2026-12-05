@@ -82,7 +82,12 @@ namespace bespoke
          /** recordUndo=false for MIDI CC / script automation (not user edits). */
          bool setModuleControlValue(int moduleId, const std::string& name, float value, bool recordUndo = true);
          bool getModuleControlValue(int moduleId, const std::string& name, float& value) const;
-         bool setModuleStringProperty(int moduleId, const std::string& name, const std::string& value);
+         /**
+          * Sets a string property (Script code, a sample hash) and republishes the graph. A change is an
+          * undo step unless `recordUndo` is false (Scala tunings, which carry a second property).
+          */
+         bool setModuleStringProperty(int moduleId, const std::string& name, const std::string& value,
+                                      bool recordUndo = true);
          bool getModuleStringProperty(int moduleId, const std::string& name, std::string& value) const;
          bool applyMidiCc(int channel, int cc, float value);
          int midiNoteChannel() const;

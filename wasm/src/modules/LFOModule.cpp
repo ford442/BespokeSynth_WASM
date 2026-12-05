@@ -8,6 +8,7 @@
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WasmParams.h"
 #include <cmath>
 #include <cstdio>
 
@@ -84,7 +85,7 @@ namespace bespoke
          else if (name == "depth")
             mDepth = value;
          else if (name == "shape")
-            mShape = static_cast<int>(value);
+            mShape = choiceIndex(value, 4);
       }
 
       float LFOModule::getControlValue(const std::string& name) const
