@@ -1,4 +1,5 @@
 #include "BespokeWasm/WebGPUContext.h"
+#include "BespokeWasm/GpuContextUtils.h"
 #include <iostream>
 #include <cstdio>
 #include <cmath>
@@ -28,11 +29,6 @@ namespace
       return dpr > 0.0 ? dpr : 1.0;
    }
 
-   int toPhysicalPixels(int logicalPixels, double dpr)
-   {
-      return std::max(1, static_cast<int>(std::lround(static_cast<double>(logicalPixels) * dpr)));
-   }
-
 } // namespace
 
 // Adapter callback - new style with WGPUStringView
@@ -60,9 +56,10 @@ static void onDeviceRequest(WGPURequestDeviceStatus status, WGPUDevice device, W
 }
 
 // Device error callback - new style (includes device pointer as first param)
-static void deviceErrorCallback(WGPUDevice const* device, WGPUErrorType type, WGPUStringView message, void* /*userdata1*/, void* /*userdata2*/)
+static void deviceErrorCallback(WGPUDevice const* device, WGPUErrorType type, WGPUStringView message, void* userdata1, void* /*userdata2*/)
 {
    (void)device; // Unused
+   GpuErrorCounter::record(reinterpret_cast<uintptr_t>(userdata1));
    std::string msg;
    if (message.data && message.length > 0)
    {
@@ -184,7 +181,7 @@ static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatu
 
          // Set up error callback in device descriptor
          deviceDesc.uncapturedErrorCallbackInfo.callback = deviceErrorCallback;
-         deviceDesc.uncapturedErrorCallbackInfo.userdata1 = context;
+         deviceDesc.uncapturedErrorCallbackInfo.userdata1 = reinterpret_cast<void*>(context->getErrorCallbackToken());
          deviceDesc.uncapturedErrorCallbackInfo.userdata2 = nullptr;
 
          // Spontaneous: after init nothing pumps wgpuInstanceProcessEvents, so an
@@ -289,6 +286,12 @@ void WebGPUContext::releaseGpuResources()
 
 bool WebGPUContext::initializeAsync(const char* selector, std::function<void(bool)> onComplete)
 {
+   if (!selector || !selector[0])
+   {
+      printf("WebGPUContext: ERROR - Canvas selector is empty\n");
+      return false;
+   }
+   mCanvasSelector = selector;
    mOnComplete = onComplete;
 
    // 1. Instance
@@ -305,7 +308,7 @@ bool WebGPUContext::initializeAsync(const char* selector, std::function<void(boo
    // 2. Surface - use the Emscripten-specific surface source
    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvasSource = {};
    canvasSource.chain.sType = WGPUSType_EmscriptenSurfaceSourceCanvasHTMLSelector;
-   canvasSource.selector = WGPUStringView{ selector, strlen(selector) };
+   canvasSource.selector = WGPUStringView{ mCanvasSelector.c_str(), mCanvasSelector.size() };
 
    WGPUSurfaceDescriptor surfaceDesc = {};
    surfaceDesc.nextInChain = (WGPUChainedStruct*)&canvasSource;
@@ -425,15 +428,17 @@ void WebGPUContext::onDeviceReady()
 
    // Get current canvas size and configure surface
    printf("WebGPUContext: Configuring surface...\n");
-   double w, h;
-   emscripten_get_element_css_size("#canvas", &w, &h);
-   if (w <= 0 || h <= 0)
+   double w = 0.0, h = 0.0;
+   const auto sizeResult = emscripten_get_element_css_size(mCanvasSelector.c_str(), &w, &h);
+   int logicalWidth = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(w) : 0;
+   int logicalHeight = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(h) : 0;
+   if (!logicalWidth || !logicalHeight)
    {
       printf("WebGPUContext: WARNING - Invalid canvas size: %.0fx%.0f, using defaults\n", w, h);
-      w = 800;
-      h = 600;
+      logicalWidth = mLogicalWidth > 0 ? mLogicalWidth : 800;
+      logicalHeight = mLogicalHeight > 0 ? mLogicalHeight : 600;
    }
-   resize((int)w, (int)h);
+   resize(logicalWidth, logicalHeight);
 
    printf("WebGPUContext: Device ready, initialization complete\n");
    if (mOnComplete)
@@ -476,6 +481,8 @@ void WebGPUContext::notifyDeviceLost(const char* reason)
 
 void WebGPUContext::resize(int width, int height)
 {
+   mLogicalWidth = width;
+   mLogicalHeight = height;
    if (!mDevice || !mSurface)
       return;
 
@@ -483,10 +490,8 @@ void WebGPUContext::resize(int width, int height)
    // physical (device) pixel size so the canvas backing store matches the
    // display's actual resolution instead of blurring on HiDPI screens.
    const double dpr = currentDevicePixelRatio();
-   mWidth = toPhysicalPixels(width, dpr);
-   mHeight = toPhysicalPixels(height, dpr);
-   mLogicalWidth = width;
-   mLogicalHeight = height;
+   mWidth = bespoke::wasm::physicalPixels(width, dpr);
+   mHeight = bespoke::wasm::physicalPixels(height, dpr);
 
    // Screenshots read the canvas (toDataURL in the rendering task), so the surface needs
    // no CopySrc. Opaque matches WebGL2 (alpha:false): the page never shows through.
@@ -506,9 +511,11 @@ void WebGPUContext::reconfigureSurface()
 {
    double cssW = 0.0;
    double cssH = 0.0;
-   emscripten_get_element_css_size("#canvas", &cssW, &cssH);
-   if (cssW > 0 && cssH > 0)
-      resize(static_cast<int>(cssW), static_cast<int>(cssH));
+   const auto sizeResult = emscripten_get_element_css_size(mCanvasSelector.c_str(), &cssW, &cssH);
+   const int width = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssW) : 0;
+   const int height = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssH) : 0;
+   if (width && height)
+      resize(width, height);
    else if (mLogicalWidth > 0 && mLogicalHeight > 0)
       resize(mLogicalWidth, mLogicalHeight);
 }

@@ -16,6 +16,7 @@ test-results/
 playwright-report/
 .auth/
 screenshot-*.png
+wasm/screenshots/
 
 # Logs
 *.log

@@ -21,180 +21,182 @@
 class WebGPUContext;
 class WebGL2Context;
 
-namespace bespoke {
-namespace wasm {
-
-struct Color
+namespace bespoke
 {
-   float r, g, b, a;
-
-   Color()
-   : r(1.0f)
-   , g(1.0f)
-   , b(1.0f)
-   , a(1.0f)
+   namespace wasm
    {
-   }
-   Color(float r, float g, float b, float a = 1.0f)
-   : r(r)
-   , g(g)
-   , b(b)
-   , a(a)
-   {
-   }
 
-   static Color fromRGBA8(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255)
-   {
-      return Color(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
-   }
-};
+      struct Color
+      {
+         float r, g, b, a;
 
-struct Vertex2D
-{
-   float x, y;
-   float u, v;
-   Color color;
-};
+         Color()
+         : r(1.0f)
+         , g(1.0f)
+         , b(1.0f)
+         , a(1.0f)
+         {
+         }
+         Color(float r, float g, float b, float a = 1.0f)
+         : r(r)
+         , g(g)
+         , b(b)
+         , a(a)
+         {
+         }
 
-/** The widget fragment shaders both backends implement (render2d.wgsl and its GLSL port). */
-enum class ShaderKind : uint8_t
-{
-   Solid,
-   KnobHighlight,
-   DialTicks,
-   WireGlow,
-   ConnectionPulse,
-   SliderTrack,
-   SliderFill,
-   SliderHandle,
-   Button,
-   ButtonHover,
-   ToggleSwitch,
-   ToggleThumb,
-   VUMeter,
-   ADSRGrid,
-   PanelBackground,
-   PanelBordered,
-   LEDOn,
-   LEDOff,
-   SpectrumBar,
-   SpectrumPeak,
-   ProgressBar,
-   ModWheel,
-   ScopeGrid,
-   FaderGroove,
-   FaderCap,
-   Count
-};
+         static Color fromRGBA8(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255)
+         {
+            return Color(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+         }
+      };
 
-enum class RendererBackendType
-{
-   WebGPU = 0,
-   WebGL2 = 1
-};
+      struct Vertex2D
+      {
+         float x, y;
+         float u, v;
+         Color color;
+      };
 
-enum class WebGLDebugMode
-{
-   Normal = 0,
-   Wireframe = 1,
-   ConnectionDebug = 2,
-   SimplifiedModules = 3
-};
+      /** The widget fragment shaders both backends implement (render2d.wgsl and its GLSL port). */
+      enum class ShaderKind : uint8_t
+      {
+         Solid,
+         KnobHighlight,
+         DialTicks,
+         WireGlow,
+         ConnectionPulse,
+         SliderTrack,
+         SliderFill,
+         SliderHandle,
+         Button,
+         ButtonHover,
+         ToggleSwitch,
+         ToggleThumb,
+         VUMeter,
+         ADSRGrid,
+         PanelBackground,
+         PanelBordered,
+         LEDOn,
+         LEDOff,
+         SpectrumBar,
+         SpectrumPeak,
+         ProgressBar,
+         ModWheel,
+         ScopeGrid,
+         FaderGroove,
+         FaderCap,
+         Count
+      };
 
-/**
+      enum class RendererBackendType
+      {
+         WebGPU = 0,
+         WebGL2 = 1
+      };
+
+      enum class WebGLDebugMode
+      {
+         Normal = 0,
+         Wireframe = 1,
+         ConnectionDebug = 2,
+         SimplifiedModules = 3
+      };
+
+      /**
  * NanoVG-like immediate-mode 2D renderer interface: paths, text, transforms, scissor and
  * shader quads. ModuleCanvas, Knob, and demo panels render through this API; composite
  * widgets (knobs, sliders, cables, meters) go through WidgetPainter on top of it.
  */
-class Renderer2D
-{
-public:
-   virtual ~Renderer2D() = default;
+      class Renderer2D
+      {
+      public:
+         virtual ~Renderer2D() = default;
 
-   virtual RendererBackendType getBackendType() const = 0;
+         virtual RendererBackendType getBackendType() const = 0;
 
-   virtual bool initialize() = 0;
+         virtual bool initialize() = 0;
 
-   virtual void beginFrame(int width, int height, float pixelRatio, float time = 0.0f) = 0;
-   virtual void endFrame() = 0;
+         virtual void beginFrame(int width, int height, float pixelRatio, float time = 0.0f) = 0;
+         virtual void endFrame() = 0;
 
-   virtual void save() = 0;
-   virtual void restore() = 0;
-   virtual void reset() = 0;
+         virtual void save() = 0;
+         virtual void restore() = 0;
+         virtual void reset() = 0;
 
-   virtual void translate(float x, float y) = 0;
-   virtual void rotate(float angle) = 0;
-   virtual void scale(float x, float y) = 0;
-   virtual void resetTransform() = 0;
+         virtual void translate(float x, float y) = 0;
+         virtual void rotate(float angle) = 0;
+         virtual void scale(float x, float y) = 0;
+         virtual void resetTransform() = 0;
 
-   virtual void scissor(float x, float y, float w, float h) = 0;
-   virtual void resetScissor() = 0;
+         virtual void scissor(float x, float y, float w, float h) = 0;
+         virtual void resetScissor() = 0;
 
-   virtual void fillColor(const Color& color) = 0;
-   virtual void strokeColor(const Color& color) = 0;
-   virtual void strokeWidth(float width) = 0;
+         virtual void fillColor(const Color& color) = 0;
+         virtual void strokeColor(const Color& color) = 0;
+         virtual void strokeWidth(float width) = 0;
 
-   virtual void beginPath() = 0;
-   virtual void moveTo(float x, float y) = 0;
-   virtual void lineTo(float x, float y) = 0;
-   virtual void bezierTo(float c1x, float c1y, float c2x, float c2y, float x, float y) = 0;
-   virtual void quadTo(float cx, float cy, float x, float y) = 0;
-   virtual void arc(float cx, float cy, float r, float a0, float a1, int dir) = 0;
-   virtual void arcTo(float x1, float y1, float x2, float y2, float radius) = 0;
-   virtual void closePath() = 0;
+         virtual void beginPath() = 0;
+         virtual void moveTo(float x, float y) = 0;
+         virtual void lineTo(float x, float y) = 0;
+         virtual void bezierTo(float c1x, float c1y, float c2x, float c2y, float x, float y) = 0;
+         virtual void quadTo(float cx, float cy, float x, float y) = 0;
+         virtual void arc(float cx, float cy, float r, float a0, float a1, int dir) = 0;
+         virtual void arcTo(float x1, float y1, float x2, float y2, float radius) = 0;
+         virtual void closePath() = 0;
 
-   virtual void fill() = 0;
-   virtual void stroke() = 0;
+         virtual void fill() = 0;
+         virtual void stroke() = 0;
 
-   virtual void rect(float x, float y, float w, float h) = 0;
-   virtual void roundedRect(float x, float y, float w, float h, float r) = 0;
-   virtual void circle(float cx, float cy, float r) = 0;
-   virtual void ellipse(float cx, float cy, float rx, float ry) = 0;
-   virtual void line(float x1, float y1, float x2, float y2) = 0;
+         virtual void rect(float x, float y, float w, float h) = 0;
+         virtual void roundedRect(float x, float y, float w, float h, float r) = 0;
+         virtual void circle(float cx, float cy, float r) = 0;
+         virtual void ellipse(float cx, float cy, float rx, float ry) = 0;
+         virtual void line(float x1, float y1, float x2, float y2) = 0;
 
-   virtual void fontSize(float size) = 0;
-   virtual void fontFace(const char* name) = 0;
-   virtual void text(float x, float y, const char* string) = 0;
-   virtual float textWidth(const char* string) = 0;
-   virtual float textHeight() const = 0;
+         virtual void fontSize(float size) = 0;
+         virtual void fontFace(const char* name) = 0;
+         virtual void text(float x, float y, const char* string) = 0;
+         virtual float textWidth(const char* string) = 0;
+         virtual float textHeight() const = 0;
 
-   /**
+         /**
     * One quad shaded by `kind`'s fragment shader, tinted with the current fill color, under
     * the current transform and scissor. Composite widgets are built from this and the path
     * calls above by WidgetPainter; backends only map kinds to their pipelines.
     */
-   virtual void drawQuad(ShaderKind kind, float x, float y, float w, float h) = 0;
-   virtual Color currentFillColor() const = 0;
+         virtual void drawQuad(ShaderKind kind, float x, float y, float w, float h) = 0;
+         virtual Color currentFillColor() const = 0;
 
-   // Live output analyzer (AudioAnalysis ring). A backend that analyses on the GPU
-   // draws straight from its own buffers and returns true; otherwise it returns
-   // false and the caller falls back to WidgetPainter::drawWaveform/drawSpectrum with CPU data.
-   virtual bool drawLiveWaveform(float x, float y, float w, float h, const Color& traceColor)
-   {
-      (void)x;
-      (void)y;
-      (void)w;
-      (void)h;
-      (void)traceColor;
-      return false;
-   }
-   virtual bool drawLiveSpectrum(float x, float y, float w, float h)
-   {
-      (void)x;
-      (void)y;
-      (void)w;
-      (void)h;
-      return false;
-   }
+         // Live output analyzer (AudioAnalysis ring). A backend that analyses on the GPU
+         // draws straight from its own buffers and returns true; otherwise it returns
+         // false and the caller falls back to WidgetPainter::drawWaveform/drawSpectrum with CPU data.
+         virtual bool drawLiveWaveform(float x, float y, float w, float h, const Color& traceColor)
+         {
+            (void)x;
+            (void)y;
+            (void)w;
+            (void)h;
+            (void)traceColor;
+            return false;
+         }
+         virtual bool drawLiveSpectrum(float x, float y, float w, float h)
+         {
+            (void)x;
+            (void)y;
+            (void)w;
+            (void)h;
+            return false;
+         }
 
-   virtual void setDebugMode(WebGLDebugMode mode) { (void)mode; }
-   virtual WebGLDebugMode getDebugMode() const { return WebGLDebugMode::Normal; }
-};
+         virtual void setDebugMode(WebGLDebugMode mode) { (void)mode; }
+         virtual WebGLDebugMode getDebugMode() const { return WebGLDebugMode::Normal; }
+      };
 
-// Small factories (declared inside the namespace for the return/usage style of the rest of the
-// wasm code, but the parameter types refer to the global-namespace forwards above).
-std::unique_ptr<Renderer2D> createWebGPURenderer(WebGPUContext& context);
-std::unique_ptr<Renderer2D> createWebGL2Renderer(WebGL2Context& context);
+      // Small factories (declared inside the namespace for the return/usage style of the rest of the
+      // wasm code, but the parameter types refer to the global-namespace forwards above).
+      std::unique_ptr<Renderer2D> createWebGPURenderer(WebGPUContext& context);
+      std::unique_ptr<Renderer2D> createWebGL2Renderer(WebGL2Context& context);
 
-} // namespace wasm
+   } // namespace wasm
 } // namespace bespoke

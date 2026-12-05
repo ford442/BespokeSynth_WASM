@@ -5,7 +5,8 @@ void test_dsp_simd_kernels()
 {
    printf("\n=== DSP SIMD Kernel Tests (simd=%d) ===\n", dsp::kSimdEnabled ? 1 : 0);
 
-   auto maxDiff = [](const std::vector<float>& a, const std::vector<float>& b) {
+   auto maxDiff = [](const std::vector<float>& a, const std::vector<float>& b)
+   {
       float worst = 0.0f;
       for (size_t i = 0; i < a.size() && i < b.size(); ++i)
          worst = std::max(worst, std::fabs(a[i] - b[i]));

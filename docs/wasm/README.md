@@ -10,7 +10,7 @@ Start here for the browser port. The WASM build is a distinct implementation fro
 
 Build with `npm run build:wasm` (Release) or `npm run build:wasm:debug`; run `npm run dev` for the browser UI.
 
-**Emscripten:** install and activate the version in [`.emscripten-version`](../../.emscripten-version) (currently **6.0.3**). The WASM target requires the `emdawnwebgpu` port; older 3.1.x SDKs fail at compile time. See [`wasm/README.md`](../../wasm/README.md) for install steps.
+**Emscripten:** install and activate the version in [`.emscripten-version`](../../.emscripten-version) (currently **6.0.12**). The WASM target requires the `emdawnwebgpu` port; older 3.1.x SDKs fail at compile time. See [`wasm/README.md`](../../wasm/README.md) for install steps.
 
 Historical reports are summarized in [changelog.md](changelog.md), not used as current implementation guidance.
 

@@ -221,6 +221,8 @@ The issue calls this "catalogue wave 3"; the code and tests call it wave 4 (`tes
 
 Resolution order: `?audio=` (persisted to `localStorage` `bespokesynth.audio`) → stored preference → auto. A worklet or ring request on a page that is not cross-origin isolated resolves to the message-port player; the header shows *Audio: Worklet port (fallback)* with the reason in its tooltip. Play tries the engine, then the ring, then the port player, then SDL2, so a worklet that fails to load only costs a step. `window.__bespoke.getAudioBackendChoice()` returns `{ backend, requested, source, fallbackReason? }`.
 
+Once SDL2 opens, an `EM_JS` accessor exposes its current context to the host without depending on Closure-renamed SDL internals. The host uses it for status and attempts to resume a suspended context on Play.
+
 ### Audio status (what the browser really says)
 
 Neither SDL2 nor a connected `AudioWorkletNode` proves a device is playing: SDL2's driver reports success without a device, and an `AudioContext` runs with nothing behind it. `src/audio/audioStatus.ts` combines what is observable, and the header shows it (*Audio idle / on / suspended / No audio output*; the tooltip lists the details) plus a dismissible banner when sound cannot come out:

@@ -16,6 +16,16 @@ test.describe('WebGPU → WebGL2 fallback', () => {
     await expect(page.locator('#status.error')).toBeVisible({ timeout: 90000 });
     await expect(page.locator('#status .status-header')).toHaveText('WebGPU Unavailable');
     await expect(page.locator('.init-retry-btn')).toHaveText('Enable WebGL2 fallback');
+    const pointerEvents = await page.evaluate(() => {
+      const status = document.querySelector<HTMLElement>('#status')!;
+      const recovery = status.querySelector<HTMLElement>('.init-recovery')!;
+      const visible = getComputedStyle(recovery).pointerEvents;
+      status.classList.add('hidden');
+      const hidden = getComputedStyle(recovery).pointerEvents;
+      status.classList.remove('hidden');
+      return { visible, hidden };
+    });
+    expect(pointerEvents).toEqual({ visible: 'auto', hidden: 'none' });
     // No renderer is running, so nothing may claim WebGPU (or WebGL2) acceleration.
     await expect(page.locator('#footer-info')).not.toContainText('WebGPU-accelerated');
     await expect(page.locator('#footer-info')).toContainText('WebGPU unavailable');

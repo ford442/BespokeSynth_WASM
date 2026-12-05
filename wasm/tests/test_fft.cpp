@@ -128,7 +128,11 @@ void test_fft_benchmark()
    printf("  forward real FFT: PFFFT %.2f us, Source/FFT.cpp (Mayer) %.2f us, ratio %.2fx (sink %.1f)\n", pffftUs,
           mayerUs, mayerUs / std::max(1e-6, pffftUs), sink);
    // The decision record (docs/wasm/module-porting.md) relies on this staying true; timing noise gets 25% slack.
+#if defined(BESPOKE_WASM_INSTRUMENTED_TESTS)
+   printf("  Timing threshold skipped for instrumented build\n");
+#else
    TEST("PFFFT is at least as fast as Source/FFT.cpp at N = 1024", pffftUs <= mayerUs * 1.25);
+#endif
 
    // Same real parts. FFT::Forward reads the imaginary part of bin k from mFft_data[N - 1 - k], which
    // is bin k + 1's (an off-by-one in the desktop wrapper); match that so the check stays meaningful.

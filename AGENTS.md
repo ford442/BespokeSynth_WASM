@@ -4,7 +4,7 @@ This file contains instructions for AI agents working on the BespokeSynth WASM p
 
 ## 1. Project Overview
 
-**BespokeSynth** is a software modular synthesizer designed for live-patching and personalized workflow construction. This repository specifically focuses on the **WebAssembly (WASM) port** of Bespoke Synth, which runs in web browsers using **WebGPU** for rendering and **SDL2** for audio.
+**BespokeSynth** is a software modular synthesizer designed for live-patching and personalized workflow construction. This repository focuses on the browser **WebAssembly (WASM) port**, using WebGPU or WebGL2 for rendering and AudioWorklet backends with SDL2 fallback for audio.
 
 ### Dual Build Architecture
 
@@ -13,22 +13,22 @@ This project maintains TWO distinct build targets:
 | Aspect | Desktop Build | WASM Build |
 |--------|--------------|------------|
 | **Framework** | JUCE | Emscripten |
-| **Graphics** | OpenGL via NanoVG | WebGPU (custom renderer) |
-| **Audio** | JUCE Audio | SDL2 Audio Backend |
+| **Graphics** | OpenGL via NanoVG | WebGPU or WebGL2 (custom renderers) |
+| **Audio** | JUCE Audio | AudioWorklet, with SDL2 fallback |
 | **Build System** | CMake + Ninja | Emscripten + CMake |
 | **Entry Point** | `Source/MainComponent.cpp` | `wasm/src/WasmMain.cpp` |
 | **Module Count** | 370+ modules | Subset (demo architecture) |
 
-**Important**: The WASM build is architecturally distinct from the Desktop build. Changes to `Source/` do not automatically apply to WASM - always verify WASM compatibility.
+**Important**: The WASM build has its own modules and host, but compiles a subset of shared `Source/` DSP and utility files. Verify WASM compatibility when changing shared code.
 
 ## 2. Technology Stack
 
 ### Core Technologies
 - **Language**: C++20 (WASM build; `std::span`, designated initializers, `[[nodiscard]]`)
 - **Build System**: CMake 3.16+
-- **WASM Toolchain**: Emscripten SDK 6.0.3+ (pinned in `.emscripten-version`) with `emdawnwebgpu` port
-- **Graphics API**: WebGPU (via WGSL shaders)
-- **Audio**: SDL2
+- **WASM Toolchain**: Emscripten SDK 6.0.12+ (pinned in `.emscripten-version`) with `emdawnwebgpu` port
+- **Graphics API**: WebGPU (WGSL) and WebGL2 (GLSL)
+- **Audio**: AudioWorklet, with SDL2 fallback
 - **Frontend**: TypeScript 5.3+, Webpack 5
 - **Shaders**: WGSL (WebGPU Shading Language)
 
@@ -60,7 +60,7 @@ BespokeSynth_WASM/
 │   ├── shell.html               # Emscripten HTML template
 │   ├── src/                     # WASM C++ sources
 │   │   ├── WasmMain.cpp         # Entry point
-│   │   ├── WasmBridge.cpp       # JS/C++ bridge (main API)
+│   │   ├── WasmBridge*.cpp      # JS/C++ bridge (split by subsystem)
 │   │   ├── WebGPUContext.cpp    # WebGPU device management
 │   │   ├── WebGPURenderer.cpp   # 2D rendering implementation
 │   │   ├── SDL2AudioBackend.cpp # Audio callback handling
@@ -103,9 +103,9 @@ BespokeSynth_WASM/
 ### Prerequisites
 
 **For WASM Build:**
-- Emscripten SDK 6.0.3+ (pinned in `.emscripten-version`) with `emdawnwebgpu` port
+- Emscripten SDK 6.0.12+ (pinned in `.emscripten-version`) with `emdawnwebgpu` port
 - CMake 3.16+
-- Node.js 22.6+ and npm 9+
+- Node.js 22.15+ and npm 9+
 
 **For Desktop Build:**
 - CMake 3.16+
@@ -221,7 +221,7 @@ namespace bespoke {
 
 ### WASM Bridge API (C/C++ → JavaScript)
 
-The `WasmBridge.cpp` exposes a C API using `EMSCRIPTEN_KEEPALIVE`:
+The `WasmBridge*.cpp` files expose a C API using `EMSCRIPTEN_KEEPALIVE`; declarations are in `wasm/include/BespokeWasm/WasmBridge.h`:
 
 ```cpp
 // Initialization
@@ -296,7 +296,7 @@ Module._bespoke_set_renderer_backend(1); // 0=WebGPU, 1=WebGL2
 
 Or from the browser: `?renderer=webgl`, header dropdown, `localStorage.bespokesynth.renderer`, or **Ctrl+Shift+R** (reloads with the other backend).
 
-If WebGPU init fails and the user did not force `?renderer=webgpu`, `BespokeSynthApp` automatically retries with WebGL2. That includes a shader/pipeline error, which error scopes catch. A WebGPU device lost after init, or a lost WebGL2 context, moves the renderer to WebGL2 on a fresh canvas and keeps the patch (`bespoke_reinit_renderer`).
+If WebGPU initialization fails, the recovery notice offers an explicit WebGL2 fallback. A WebGPU device lost after init, or a lost WebGL2 context, moves the renderer to WebGL2 on a fresh canvas and keeps the patch (`bespoke_reinit_renderer`).
 
 ### Screenshots for agents & CI
 
@@ -354,11 +354,10 @@ Shaders are written in WGSL (WebGPU Shading Language) and located in `wasm/shade
 
 ### Audio System
 
-- **Backend**: SDL2 Audio
-- **Callback**: Thread-safe audio callback with atomic flags
+- **Backend**: The AudioWorklet engine runs a separate DSP-only WASM module; ring and port worklet backends and SDL2 provide fallbacks. See [docs/wasm-audio.md](docs/wasm-audio.md).
+- **Threading**: The worklet engine receives graph snapshots and events from the UI; avoid allocations and locks in audio processing.
 - **Sample Rate**: Typically 44100 Hz
 - **Buffer Size**: Configurable (default 512 samples)
-- **Thread Safety**: Use `std::atomic<bool>` flags for synchronization
 
 ## 7. Testing Strategy
 
@@ -386,9 +385,10 @@ WasmBridge: starting async WebGPU initialization
 WebGPUContext: Adapter found, requesting device
 WebGPUContext: Device acquired
 WebGPURenderer: Initialization complete
-SDL2AudioBackend: Initializing SDL audio...
 BespokeSynth WASM: Initialization complete
 ```
+
+SDL2 is initialized only if selected as the audio fallback during playback.
 
 ## 8. Security Considerations
 
@@ -416,7 +416,8 @@ BespokeSynth WASM: Initialization complete
 - **emdawnwebgpu port**: Use Emscripten 6.0.3+ (see `.emscripten-version`)
 
 ### Callback Signature Warning
-The `emdawnwebgpu` implementation requires **5-argument callbacks** for `WGPURequestAdapterCallback` and `WGPURequestDeviceCallback`. Do not revert to 4-argument versions.
+The `emdawnwebgpu` port uses Dawn's callback-info structs and `WGPUStringView`.
+Match callback signatures to the headers shipped with the pinned Emscripten SDK.
 
 ### depthSlice Usage
 Always use `WGPU_DEPTH_SLICE_UNDEFINED` for 2D rendering operations.
@@ -435,18 +436,18 @@ Always use `WGPU_DEPTH_SLICE_UNDEFINED` for 2D rendering operations.
 1. Add control class in `wasm/src/` (follow `Knob.cpp` pattern)
 2. Add rendering methods to `WebGPURenderer`
 3. Add shader variants in `wasm/shaders/render2d.wgsl` if needed
-4. Expose to JavaScript via `WasmBridge`
+4. Expose to JavaScript via the appropriate `WasmBridge*.cpp` file
 
 ### Adding Shaders
 
 1. Edit `wasm/shaders/render2d.wgsl`
-2. Embed shader string in `WebGPURenderer.cpp`
+2. The build embeds shader sources using `scripts/embed_shaders.cmake`
 3. Create pipeline in `createPipelines()`
 4. Add rendering method that uses the pipeline
 
 ## 11. CI/CD
 
-The project uses Azure Pipelines (`azure-pipelines.yml`) with build matrices for:
+The WASM checks run in `.github/workflows/wasm-ci.yml`. The desktop project also uses Azure Pipelines (`azure-pipelines.yml`) with build matrices for:
 - macOS (x64/arm64 universal binary)
 - Windows (x64)
 - Linux (x64)
@@ -458,7 +459,7 @@ Before submitting changes:
 
 - [ ] Read relevant sections of `CONTRIBUTING.md` and `DEVELOPER_CONTEXT.md`
 - [ ] Run `./wasm/build.sh` - build completes successfully
-- [ ] Check WebGPU callback signatures (5-argument format)
+- [ ] Check WebGPU callback signatures against the pinned Emscripten/Dawn API
 - [ ] Verify depthSlice usage: `WGPU_DEPTH_SLICE_UNDEFINED` for 2D
 - [ ] Run `clang-format` on modified C++ files
 - [ ] Test in a WebGPU-capable browser
@@ -487,7 +488,7 @@ GNU General Public License v3.0 - See `LICENSE` file.
 These notes cover non-obvious gotchas discovered while setting up this environment. Standard commands live in `package.json` scripts and section 4 above.
 
 ### Emscripten toolchain (important)
-- The pinned `.emscripten-version` is **6.0.3**. WASM sources require `--use-port=emdawnwebgpu` and the modern Dawn WebGPU API (`WGPUStringView`, `WGPURequest*CallbackInfo`, `userdata1/2`). Emscripten 3.1.50 and older fail at compile with `clang++: error: unknown argument: '--use-port=emdawnwebgpu'`.
+- The pinned `.emscripten-version` is **6.0.12**. WASM sources require `--use-port=emdawnwebgpu` and the modern Dawn WebGPU API (`WGPUStringView`, `WGPURequest*CallbackInfo`, `userdata1/2`). Emscripten 3.1.50 and older fail at compile with `clang++: error: unknown argument: '--use-port=emdawnwebgpu'`.
 - `wasm/build.sh` discovers emsdk via `EMSDK`, repo-local `emsdk/`, `$HOME/emsdk`, or an activated `emcc` on `PATH`. If `emcc` is missing, install/activate the pinned version and `source emsdk_env.sh`.
 - `npm run build:wasm` replaces `wasm/dist/` with `BespokeSynthWASM.{js,wasm,data}`, `BespokeSynthWASM_audio.{js,wasm}` and the bare `index.html` shell. It is required before the web app can initialize (no WASM artifacts are committed). The `.data` preload bundle is the minimal `wasm/resource-pack/` (~200 KB, [docs/wasm/resources.md](docs/wasm/resources.md)).
 

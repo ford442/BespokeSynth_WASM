@@ -5,7 +5,6 @@
       "name": "wasm-base",
       "hidden": true,
       "generator": "Unix Makefiles",
-      "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "BESPOKE_WASM_ASYNCIFY": "OFF"
       }
@@ -13,6 +12,7 @@
     {
       "name": "wasm-release",
       "inherits": "wasm-base",
+      "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BESPOKE_WASM_BUILD_FLAVOR": "Release"
@@ -21,6 +21,7 @@
     {
       "name": "wasm-debug",
       "inherits": "wasm-base",
+      "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BESPOKE_WASM_BUILD_FLAVOR": "Debug"
@@ -29,6 +30,7 @@
     {
       "name": "wasm-profile",
       "inherits": "wasm-base",
+      "binaryDir": "${sourceDir}/build/profile",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Profile",
         "BESPOKE_WASM_BUILD_FLAVOR": "Profile"

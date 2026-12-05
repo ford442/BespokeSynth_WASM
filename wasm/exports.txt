@@ -73,6 +73,7 @@ bespoke_set_theme_color
 bespoke_reset_theme
 bespoke_set_renderer_backend
 bespoke_get_renderer_backend
+bespoke_get_gpu_uncaptured_error_count
 bespoke_set_font_mode
 bespoke_get_font_mode
 bespoke_is_webgl2_supported

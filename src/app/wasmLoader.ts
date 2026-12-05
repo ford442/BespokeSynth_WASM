@@ -3,18 +3,21 @@ import {
   bespokeWindow,
   type BespokeSynthFactoryConfig,
 } from './browserWindow';
+import { versionedAssetUrl } from './assetUrl';
 
 export const WASM_SCRIPT_PATH = 'wasm/BespokeSynthWASM.js';
 
 /** Resolve Emscripten companion assets (.wasm, .data) next to the injected script. */
-export const resolveWasmAssetUrl = (scriptElement: HTMLScriptElement, file: string): string =>
-  new URL(file, new URL(scriptElement.src, document.baseURI)).href;
+export const resolveWasmAssetUrl = (scriptElement: HTMLScriptElement, file: string): string => {
+  const scriptUrl = new URL(scriptElement.src, document.baseURI);
+  return versionedAssetUrl(file, scriptUrl.href, scriptUrl.searchParams.get('v') ?? undefined);
+};
 
 /** Load WASM module script dynamically. */
 export const loadWasmModule = async (canvas?: HTMLCanvasElement): Promise<BespokeSynthModule> => {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = WASM_SCRIPT_PATH;
+    script.src = versionedAssetUrl(WASM_SCRIPT_PATH, document.baseURI);
     script.onload = async () => {
       console.log('loadWasmModule: script loaded');
       const locateWasmAsset = (path: string) => resolveWasmAssetUrl(script, path);

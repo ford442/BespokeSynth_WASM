@@ -262,7 +262,7 @@ Potential improvements that could be added:
 ## Troubleshooting
 
 ### Build Fails
-- Check Node.js version: `node --version` (should be 18+)
+- Check Node.js version: `node --version` (should be 22.15+)
 - Clear node_modules: `npm run clean && npm install`
 - Check for TypeScript errors: `npm run type-check`
 

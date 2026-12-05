@@ -89,12 +89,14 @@ void test_pixel_font()
    TEST("textWidth matches per-glyph advance", std::fabs(helloWidth - approxFiveLetters) < 0.01f);
 
    const float spacedWidth = pixelFontTextWidth("a b", fontSize);
-   TEST("textWidth includes narrower space", spacedWidth > helloWidth && spacedWidth < pixelFontTextWidth("abc", fontSize));
+   TEST("textWidth includes narrower space",
+        spacedWidth > pixelFontTextWidth("ab", fontSize) && spacedWidth < pixelFontTextWidth("abc", fontSize));
 
    const uint32_t* cols = getPixelFontColumns();
    TEST("Font column table populated", cols != nullptr && cols[kPixelFontGlyphCount * 5 - 1] >= 0);
    TEST("Lowercase 'b' differs from uppercase 'B'",
-        cols[pixelFontCharIndex('b') * 5] != cols[pixelFontCharIndex('B') * 5]);
+        !std::equal(cols + pixelFontCharIndex('b') * 5, cols + pixelFontCharIndex('b') * 5 + 5,
+                    cols + pixelFontCharIndex('B') * 5));
 }
 
 // Builds a minimal .bsdf blob (see bake_sdf_font.cpp): 2x2 atlas, glyphs
@@ -102,20 +104,30 @@ void test_pixel_font()
 static std::vector<uint8_t> makeTestSdfAtlas()
 {
    std::vector<uint8_t> out;
-   auto put = [&out](const void* data, size_t n) {
+   auto put = [&out](const void* data, size_t n)
+   {
       const uint8_t* b = static_cast<const uint8_t*>(data);
       out.insert(out.end(), b, b + n);
    };
-   auto u16 = [&put](uint16_t v) { put(&v, 2); };
-   auto u32 = [&put](uint32_t v) { put(&v, 4); };
-   auto f32 = [&put](float v) { put(&v, 4); };
+   auto u16 = [&put](uint16_t v)
+   {
+      put(&v, 2);
+   };
+   auto u32 = [&put](uint32_t v)
+   {
+      put(&v, 4);
+   };
+   auto f32 = [&put](float v)
+   {
+      put(&v, 4);
+   };
 
    put("BSDF", 4);
    u32(1);
    u16(2);
    u16(2);
    f32(32.0f); // em texels
-   f32(8.0f);  // px range
+   f32(8.0f); // px range
    f32(0.9f);
    f32(0.2f);
    f32(0.0f);
@@ -175,11 +187,12 @@ void test_sdf_font()
 
    int quads = 0;
    float lastX0 = -1.0f;
-   font.layout("A V", 5.0f, 20.0f, fontSize, [&](const SdfGlyphQuad& q) {
-      ++quads;
-      lastX0 = q.x0;
-      TEST("SDF quad sits on the baseline", std::fabs(q.y1 - 20.0f) < 1e-4f);
-   });
+   font.layout("A V", 5.0f, 20.0f, fontSize, [&](const SdfGlyphQuad& q)
+               {
+                  ++quads;
+                  lastX0 = q.x0;
+                  TEST("SDF quad sits on the baseline", std::fabs(q.y1 - 20.0f) < 1e-4f);
+               });
    TEST("SDF layout skips whitespace quads", quads == 2);
    TEST("SDF layout pen matches textWidth", std::fabs(lastX0 - (5.0f + font.textWidth("A ", fontSize))) < 1e-4f);
 

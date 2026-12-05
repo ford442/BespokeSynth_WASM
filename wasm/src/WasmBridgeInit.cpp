@@ -58,6 +58,13 @@ EM_JS(void, bespoke_js_on_samples_missing, (), {
    if (typeof window !== 'undefined' && window['__bespoke_on_samples_missing'])
       queueMicrotask(function() { window['__bespoke_on_samples_missing'](); });
 });
+
+// Closure can rename SDL2.audioContext, so expose a stable host-facing accessor.
+EM_JS(void, bespoke_js_install_sdl_context_accessor, (), {
+   Module['bespokeGetSdlAudioContext'] = function() {
+      return Module['SDL2'] ? Module['SDL2'].audioContext || null : null;
+   };
+});
 // clang-format on
 
 namespace bespoke
@@ -95,6 +102,7 @@ namespace bespoke
          }
          backend->setCallback(wasmAudioCallback);
          state.audioBackend = std::move(backend);
+         bespoke_js_install_sdl_context_accessor();
          // The device may run at another rate than the one asked for; samples follow it.
          syncSampleStoreRate();
          return true;
@@ -328,6 +336,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
 
    WebGPUContext* context = state.context.get();
+   context->resize(width, height);
    bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, context](bool success)
                                                  {
                                                     auto& rt = runtimeState();
@@ -521,6 +530,12 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_webgl_preserve_drawing_buffer(int enabled)
 EMSCRIPTEN_KEEPALIVE int bespoke_get_renderer_backend(void)
 {
    return static_cast<int>(runtimeState().rendererBackend);
+}
+
+EMSCRIPTEN_KEEPALIVE double bespoke_get_gpu_uncaptured_error_count(void)
+{
+   const auto& context = runtimeState().context;
+   return context ? static_cast<double>(context->getUncapturedErrorCount()) : 0.0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_webgl_debug_mode(int mode)

@@ -12,6 +12,7 @@ import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import type { GraphNoteSource } from '../app/graphMidiOut';
 import type { AudioHealth } from './audioHealth';
 import { wasmMalloc } from '../app/wasmStrings';
+import { versionedAssetUrl } from '../app/assetUrl';
 import { workletSupport } from './audioMode';
 import {
   ANALYSIS_RING_FRAMES,
@@ -68,7 +69,7 @@ export const AUDIO_BACKEND_WORKLET_WASM = 3;
 const QUANTUM_FRAMES = 128;
 const READY_TIMEOUT_MS = 15000;
 
-const assetUrl = (file: string) => new URL(`wasm/${file}`, window.location.href).toString();
+const assetUrl = (file: string) => versionedAssetUrl(`wasm/${file}`, window.location.href);
 
 export interface WorkletEngineBackend extends ScriptEngineLink {
   start(): Promise<void>;

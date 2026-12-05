@@ -2,7 +2,7 @@
 
 # BespokeSynth WASM Build Script
 # This script builds the WASM version of BespokeSynth using Emscripten.
-# The required SDK version is pinned in ../.emscripten-version (used by CI).
+# The SDK version used by CI is pinned in ../.emscripten-version.
 
 set -euo pipefail
 
@@ -21,6 +21,9 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BUILD_FLAVOR_DIR="$(printf '%s' "$BUILD_FLAVOR" | tr '[:upper:]' '[:lower:]')"
 BUILD_DIR="$SCRIPT_DIR/build/$BUILD_FLAVOR_DIR"
 EMSCRIPTEN_VERSION_FILE="$PROJECT_ROOT/.emscripten-version"
+# Older SDKs can still build supported non-optimized configurations; the pin is
+# the version verified for the default Release build and used by CI.
+MINIMUM_EMSCRIPTEN_VERSION="6.0.3"
 
 # Colors for output
 RED='\033[0;31m'
@@ -45,7 +48,7 @@ read_required_emscripten_version() {
     echo "$version"
 }
 
-REQUIRED_EMSCRIPTEN_VERSION="$(read_required_emscripten_version)"
+PINNED_EMSCRIPTEN_VERSION="$(read_required_emscripten_version)"
 
 version_ge() {
     # True when $1 >= $2 (semantic version).
@@ -98,19 +101,24 @@ fi
 EMCC_VERSION="$(emcc --version | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
 echo -e "${GREEN}Using Emscripten:${NC} $(emcc --version | head -n 1)"
 
-if ! version_ge "$EMCC_VERSION" "$REQUIRED_EMSCRIPTEN_VERSION"; then
+if ! version_ge "$EMCC_VERSION" "$MINIMUM_EMSCRIPTEN_VERSION"; then
     echo -e "${RED}Error: Emscripten $EMCC_VERSION is too old for this repository${NC}"
-    echo "Required: Emscripten $REQUIRED_EMSCRIPTEN_VERSION or newer (emdawnwebgpu / modern WebGPU API)."
+    echo "Required: Emscripten $MINIMUM_EMSCRIPTEN_VERSION or newer (emdawnwebgpu / modern WebGPU API)."
     echo "Install and activate the pinned SDK:"
-    echo "  ./emsdk install $REQUIRED_EMSCRIPTEN_VERSION"
-    echo "  ./emsdk activate $REQUIRED_EMSCRIPTEN_VERSION"
+    echo "  ./emsdk install $PINNED_EMSCRIPTEN_VERSION"
+    echo "  ./emsdk activate $PINNED_EMSCRIPTEN_VERSION"
     echo "  source ./emsdk_env.sh"
     exit 1
 fi
 
+if ! version_ge "$EMCC_VERSION" "$PINNED_EMSCRIPTEN_VERSION"; then
+    echo -e "${YELLOW}Warning: Emscripten $EMCC_VERSION is older than the CI pin $PINNED_EMSCRIPTEN_VERSION.${NC}"
+    echo "Emscripten 6.0.3 can crash compiling the SIMD-enabled Release build; use the pinned SDK for Release."
+fi
+
 if ! emcc --use-port=emdawnwebgpu:help >/dev/null 2>&1; then
     echo -e "${RED}Error: this Emscripten build does not provide the emdawnwebgpu port${NC}"
-    echo "Upgrade to Emscripten $REQUIRED_EMSCRIPTEN_VERSION or newer."
+    echo "Upgrade to Emscripten $PINNED_EMSCRIPTEN_VERSION or newer."
     exit 1
 fi
 

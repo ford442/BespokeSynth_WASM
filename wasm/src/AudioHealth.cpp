@@ -144,38 +144,38 @@ namespace bespoke::wasm
       const AudioRtViolations rt = audioRtViolations();
       const auto* h = snap.blockTimeHistogram;
       std::snprintf(
-         gHealthJson, sizeof(gHealthJson),
-         "{\"backend\":%d,\"callbackCount\":%llu,\"underrunCount\":%llu,"
-         "\"externalUnderrunCount\":%llu,\"noteDropCount\":%llu,\"lastCallbackIntervalMs\":%.3f,"
-         "\"lastProcessTimeMs\":%.3f,\"maxProcessTimeMs\":%.3f,\"cpuLoad\":%.4f,"
-         "\"queueDepthFrames\":%d,\"maxQueueDepthFrames\":%d,\"capacityFrames\":%d,"
-         "\"heapBytes\":%llu,\"blockTimeHistogram\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu],"
-         "\"rtAllocations\":%llu,\"rtFrees\":%llu,\"rtLocks\":%llu,\"rtCountsAllocations\":%s}",
-         snap.backend,
-         static_cast<unsigned long long>(snap.callbackCount),
-         static_cast<unsigned long long>(snap.underrunCount),
-         static_cast<unsigned long long>(snap.externalUnderrunCount),
-         static_cast<unsigned long long>(snap.noteDropCount),
-         snap.lastCallbackIntervalMs,
-         snap.lastProcessTimeMs,
-         snap.maxProcessTimeMs,
-         snap.cpuLoad,
-         snap.queueDepthFrames,
-         snap.maxQueueDepthFrames,
-         snap.capacityFrames,
-         static_cast<unsigned long long>(snap.heapBytes),
-         static_cast<unsigned long long>(h[0]),
-         static_cast<unsigned long long>(h[1]),
-         static_cast<unsigned long long>(h[2]),
-         static_cast<unsigned long long>(h[3]),
-         static_cast<unsigned long long>(h[4]),
-         static_cast<unsigned long long>(h[5]),
-         static_cast<unsigned long long>(h[6]),
-         static_cast<unsigned long long>(h[7]),
-         static_cast<unsigned long long>(rt.allocations),
-         static_cast<unsigned long long>(rt.frees),
-         static_cast<unsigned long long>(rt.locks),
-         rt.countsAllocations ? "true" : "false");
+      gHealthJson, sizeof(gHealthJson),
+      "{\"backend\":%d,\"callbackCount\":%llu,\"underrunCount\":%llu,"
+      "\"externalUnderrunCount\":%llu,\"noteDropCount\":%llu,\"lastCallbackIntervalMs\":%.3f,"
+      "\"lastProcessTimeMs\":%.3f,\"maxProcessTimeMs\":%.3f,\"cpuLoad\":%.4f,"
+      "\"queueDepthFrames\":%d,\"maxQueueDepthFrames\":%d,\"capacityFrames\":%d,"
+      "\"heapBytes\":%llu,\"blockTimeHistogram\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu],"
+      "\"rtAllocations\":%llu,\"rtFrees\":%llu,\"rtLocks\":%llu,\"rtCountsAllocations\":%s}",
+      snap.backend,
+      static_cast<unsigned long long>(snap.callbackCount),
+      static_cast<unsigned long long>(snap.underrunCount),
+      static_cast<unsigned long long>(snap.externalUnderrunCount),
+      static_cast<unsigned long long>(snap.noteDropCount),
+      snap.lastCallbackIntervalMs,
+      snap.lastProcessTimeMs,
+      snap.maxProcessTimeMs,
+      snap.cpuLoad,
+      snap.queueDepthFrames,
+      snap.maxQueueDepthFrames,
+      snap.capacityFrames,
+      static_cast<unsigned long long>(snap.heapBytes),
+      static_cast<unsigned long long>(h[0]),
+      static_cast<unsigned long long>(h[1]),
+      static_cast<unsigned long long>(h[2]),
+      static_cast<unsigned long long>(h[3]),
+      static_cast<unsigned long long>(h[4]),
+      static_cast<unsigned long long>(h[5]),
+      static_cast<unsigned long long>(h[6]),
+      static_cast<unsigned long long>(h[7]),
+      static_cast<unsigned long long>(rt.allocations),
+      static_cast<unsigned long long>(rt.frees),
+      static_cast<unsigned long long>(rt.locks),
+      rt.countsAllocations ? "true" : "false");
       return gHealthJson;
    }
 }

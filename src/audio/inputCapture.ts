@@ -1,4 +1,5 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import { versionedAssetUrl } from '../app/assetUrl';
 
 export interface InputCaptureHandle {
   stop: () => void;
@@ -31,7 +32,7 @@ export const MIC_CONSTRAINTS: MediaTrackConstraints = {
 const CHUNK_FRAMES = 512;
 
 function micCaptureUrl(): string {
-  return new URL('audio/micCapture.worklet.js', window.location.href).toString();
+  return versionedAssetUrl('audio/micCapture.worklet.js', window.location.href);
 }
 
 /**

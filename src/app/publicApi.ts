@@ -109,6 +109,10 @@ export function createPublicApi(app: BespokeSynthApp) {
         gpuFftCount: mod?._bespoke_get_analyzer_gpu_fft_count() ?? 0,
       };
     },
+    /** Uncaptured WebGPU errors on the current context (zero for WebGL2). */
+    getGpuHealth: () => ({
+      uncapturedErrorCount: app.getModule()?._bespoke_get_gpu_uncaptured_error_count() ?? 0,
+    }),
     setRendererBackend: (backend: RendererBackend) => switchRendererPreference(backend),
     getRendererBackend: () => {
       const mod = app.getModule();

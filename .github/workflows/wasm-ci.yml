@@ -2,24 +2,44 @@ name: WASM CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: wasm-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  actionlint:
+    name: Validate workflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - name: Check workflow
+        run: '"$(go env GOPATH)/bin/actionlint"'
+
   wasm:
     name: Build and test WASM
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      EMSDK: ${{ runner.temp }}/emsdk
-
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Set SDK and compiler cache paths
+        run: |
+          {
+            echo "EMSDK=$RUNNER_TEMP/emsdk"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "EM_COMPILER_WRAPPER=ccache"
+          } >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -59,8 +79,18 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
-      - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: Install clang-format and ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18 ccache
+          clang-format-18 --version | grep -F '18.1.3'
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-${{ github.sha }}
+          restore-keys: ccache-release-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-
 
       - name: Build WASM
         shell: bash
@@ -83,7 +113,15 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           npm run test:unit
 
+      - name: Run native GPU context tests
+        run: |
+          mkdir -p wasm/build
+          clang++ -std=c++20 -Iwasm/include wasm/tests/test_gpu_context_utils.cpp -o wasm/build/gpu-context-test
+          wasm/build/gpu-context-test
+
       - name: Check C/C++ formatting
+        env:
+          CLANG_FORMAT: clang-format-18
         run: npm run test:clang-format
 
       - name: Build web bundle
@@ -118,3 +156,66 @@ jobs:
             test-results/
           if-no-files-found: warn
           retention-days: 7
+
+  instrumented-tests:
+    name: ${{ matrix.name }} unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debug SAFE_HEAP
+            cache: safe-heap
+            sanitizers: "OFF"
+          - name: Address and undefined sanitizers
+            cache: sanitizers
+            sanitizers: "ON"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set SDK and compiler cache paths
+        run: |
+          {
+            echo "EMSDK=$RUNNER_TEMP/emsdk"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "EM_COMPILER_WRAPPER=ccache"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore Emscripten SDK
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/emsdk
+          key: emsdk-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-v2
+      - name: Install Emscripten and ccache
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ccache
+          EMSCRIPTEN_VERSION="$(tr -d '[:space:]' < .emscripten-version)"
+          if [ ! -d "$EMSDK/.git" ]; then
+            git clone https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          fi
+          "$EMSDK/emsdk" install "$EMSCRIPTEN_VERSION"
+          "$EMSDK/emsdk" activate "$EMSCRIPTEN_VERSION"
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-
+      - name: Build and run instrumented tests
+        shell: bash
+        env:
+          SANITIZERS: ${{ matrix.sanitizers }}
+        run: |
+          set -euo pipefail
+          source "$EMSDK/emsdk_env.sh"
+          emcmake cmake -S wasm -B wasm/build/instrumented \
+            -DCMAKE_BUILD_TYPE=Debug -DBESPOKE_WASM_BUILD_FLAVOR=Debug \
+            -DBESPOKE_WASM_SANITIZERS="$SANITIZERS"
+          cmake --build wasm/build/instrumented --target BespokeSynthWASM_test --parallel 2
+          node wasm/build/instrumented/BespokeSynthWASM_test.js

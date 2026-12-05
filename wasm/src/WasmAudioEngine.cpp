@@ -60,8 +60,8 @@ namespace bespoke::wasm
       {
          const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
          const float bufferDuration = (sampleRate > 0.0f && frames > 0)
-            ? static_cast<float>(frames) / sampleRate
-            : 0.0f;
+                                      ? static_cast<float>(frames) / sampleRate
+                                      : 0.0f;
          const float instantaneous = bufferDuration > 0.0f ? elapsed / bufferDuration : 0.0f;
          state.audioCpuLoad.store(state.audioCpuLoad.load() * 0.9f + instantaneous * 0.1f);
          audioHealthOnCallback(elapsed, bufferDuration, intervalSeconds);

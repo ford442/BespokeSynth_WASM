@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "BespokeSynth WebAssembly - A modular synthesizer for the web",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "npm run build:wasm && npm run build:webpack",
     "build:wasm": "cd wasm && ./build.sh",
@@ -21,7 +22,7 @@
     "type-check:tests": "tsc -p tsconfig.tests.json",
     "test:e2e": "playwright test",
     "test:unit": "node wasm/build/release/BespokeSynthWASM_test.js",
-    "test:unit:js": "node --experimental-strip-types tests/unit/keyMapping.test.ts && node --experimental-strip-types tests/unit/audioMode.test.ts && node --experimental-strip-types tests/unit/audioStatus.test.ts && node --experimental-strip-types tests/unit/deviceProbe.test.ts && node --experimental-strip-types tests/unit/portPlayer.test.ts && node --experimental-strip-types tests/unit/qwertyPiano.test.ts && node --experimental-strip-types tests/unit/scriptSandbox.test.ts && node --experimental-strip-types tests/unit/micCaptureWorklet.test.ts && node --experimental-strip-types tests/unit/engineProcessor.test.ts && node --experimental-strip-types tests/unit/graphMidiOut.test.ts && node --experimental-strip-types tests/unit/noteClock.test.ts && node --experimental-strip-types tests/unit/demoGallery.test.ts && node --experimental-strip-types tests/unit/rendererMode.test.ts",
+    "test:unit:js": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "test:exports": "bash scripts/check-wasm-exports.sh",
     "test:size": "python3 scripts/check_wasm_size.py",
     "test:clang-format": "bash scripts/check-clang-format.sh",
@@ -49,7 +50,7 @@
     "@playwright/test": "^1.40.0",
     "@types/emscripten": "^1.39.10",
     "@types/node": "^22.10.0",
-    "copy-webpack-plugin": "^11.0.0",
+    "copy-webpack-plugin": "^14.0.0",
     "css-loader": "^6.8.1",
     "eslint": "^9.39.5",
     "globals": "^17.13.0",
@@ -57,13 +58,13 @@
     "style-loader": "^3.3.3",
     "ts-loader": "^9.5.1",
     "typescript": "^5.3.3",
-    "typescript-eslint": "^8.71.2",
-    "webpack": "^5.89.0",
+    "typescript-eslint": "^8.74.0",
+    "webpack": "^5.113.0",
     "webpack-cli": "^5.1.4",
-    "webpack-dev-server": "^5.2.7"
+    "webpack-dev-server": "^6.1.0"
   },
   "engines": {
-    "node": ">=22.6.0",
+    "node": ">=22.15.0",
     "npm": ">=9.0.0"
   }
 }

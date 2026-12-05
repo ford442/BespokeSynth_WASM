@@ -156,7 +156,9 @@ void test_graph_contract_pulse_voices_midi_scale()
    std::vector<MidiCcBinding> emptyMap;
    int hits = 0;
    forEachMatchingMidiCc(emptyMap, 0, 7, 1.0f, [&](int, const std::string&, float)
-                         { ++hits; });
+                         {
+                            ++hits;
+                         });
    TEST("Empty CC map is a no-op", hits == 0);
 
    ModuleCanvas::StateSnapshot midiSnap;
@@ -175,8 +177,8 @@ void test_graph_contract_pulse_voices_midi_scale()
    std::string error;
    TEST("MIDI map deserializes", deserializePatchState(midiJson, midiLoaded, viewMode, error));
    TEST("MIDI map round-trips module id", midiLoaded.midiCcMap.size() == 1 &&
-                                            midiLoaded.midiCcMap[0].moduleId == 20 &&
-                                            midiLoaded.midiCcMap[0].cc == 7);
+                                          midiLoaded.midiCcMap[0].moduleId == 20 &&
+                                          midiLoaded.midiCcMap[0].cc == 7);
 
    const char* v3Json =
    "{\n"
@@ -192,7 +194,7 @@ void test_graph_contract_pulse_voices_midi_scale()
    ModuleCanvas::StateSnapshot v3Loaded;
    TEST("V3 patch deserializes", deserializePatchState(v3Json, v3Loaded, viewMode, error));
    TEST("V3 patch seeds default CC7→gain", !v3Loaded.midiCcMap.empty() && v3Loaded.midiCcMap[0].cc == 7 &&
-                                              v3Loaded.midiCcMap[0].moduleId == 20);
+                                           v3Loaded.midiCcMap[0].moduleId == 20);
 
    const char* emptyMapJson =
    "{\n"

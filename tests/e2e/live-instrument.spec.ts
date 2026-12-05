@@ -136,6 +136,17 @@ test.describe('Live instrument', () => {
       const major = await measuredOutputHz(page);
       await page.keyboard.up('s');
 
+      // Wait until the released note has left the analyzer before changing the scale.
+      await expect
+        .poll(
+          () => page.evaluate(() => {
+            const samples = window.__bespoke!.getOutputWaveform(2048);
+            return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+          }),
+          { timeout: 5000 },
+        )
+        .toBeLessThan(0.005);
+
       // Chromatic: the same key is C#4.
       await page.evaluate((id) => {
         const api = window.__bespoke!;
