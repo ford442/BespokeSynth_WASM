@@ -628,6 +628,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave4.cpp
     ${BESPOKE_WASM_DIR}/tests/test_module_help.cpp
     ${BESPOKE_WASM_DIR}/tests/test_desktop_import.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_patch_robustness.cpp
     ${BESPOKE_WASM_DIR}/tests/synth_globals_stub.cpp
     ${BESPOKE_WASM_DIR}/src/AudioProcessPlan.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp

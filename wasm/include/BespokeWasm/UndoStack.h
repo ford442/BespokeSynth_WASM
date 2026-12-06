@@ -16,6 +16,7 @@
 #include <deque>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bespoke
@@ -51,6 +52,8 @@ namespace bespoke
             Connect,
             Disconnect,
             SetControl,
+            /** A string property (Script code, a sample hash): `control` names it, beforeText/afterText hold it. */
+            SetString,
             MoveModule,
             Group,
          };
@@ -66,11 +69,13 @@ namespace bespoke
          // Connect / Disconnect
          UndoConnection connection;
 
-         // SetControl / MoveModule
+         // SetControl / SetString / MoveModule
          int moduleId = -1;
          std::string control;
          float before = 0.0f;
          float after = 0.0f;
+         std::string beforeText;
+         std::string afterText;
          float fromX = 0.0f;
          float fromY = 0.0f;
          float toX = 0.0f;
@@ -90,6 +95,17 @@ namespace bespoke
             command.control = name;
             command.before = before;
             command.after = after;
+            return command;
+         }
+
+         static UndoCommand setString(int moduleId, const std::string& name, std::string before, std::string after)
+         {
+            UndoCommand command;
+            command.kind = Kind::SetString;
+            command.moduleId = moduleId;
+            command.control = name;
+            command.beforeText = std::move(before);
+            command.afterText = std::move(after);
             return command;
          }
 

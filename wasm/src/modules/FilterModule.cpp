@@ -8,6 +8,7 @@
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WasmParams.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -93,7 +94,7 @@ namespace bespoke
          else if (name == "resonance")
             mResonance = value;
          else if (name == "type")
-            mType = static_cast<int>(value);
+            mType = choiceIndex(value, 3);
       }
 
       float FilterModule::getControlValue(const std::string& name) const

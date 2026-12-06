@@ -1,5 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { getSampleBlob, putSampleBlob, sha256Hex } from './opfsStore';
+import { describeStorageError } from '../patchStorage';
 import { importTuningFile, tuningKindForFile } from './tuningIo';
 import { wasmMalloc } from '../app/wasmStrings';
 
@@ -18,6 +19,7 @@ export function loadSampleIntoWasm(
   const namePtr = module.stringToNewUTF8(name);
   try {
     const sampleId = module._bespoke_load_sample(dataPtr, bytes.byteLength, namePtr);
+    if (sampleId < 0) return { sampleId, hash: '' };
     const hashPtr = module._bespoke_get_sample_hash(sampleId);
     const hash = hashPtr ? module.UTF8ToString(hashPtr) : '';
     return { sampleId, hash };
@@ -49,25 +51,85 @@ export function findOrCreateSampler(module: BespokeSynthModule, x = 220, y = 220
   }
 }
 
-export async function importAudioFile(module: BespokeSynthModule, file: File): Promise<number> {
+export interface SampleImportResult {
+  /** The loaded sample's id; negative when the bytes did not decode. */
+  sampleId: number;
+  /** Whether the bytes reached the Origin Private File System (a patch reload can find them there). */
+  persisted: boolean;
+  /** Why persisting failed, when it did. The sample still plays this session. */
+  persistError?: string;
+}
+
+/** What import needs from the browser, so it can be exercised without one. */
+export interface SampleImportDeps {
+  hash(buffer: ArrayBuffer): Promise<string>;
+  put(hash: string, buffer: ArrayBuffer, name: string): Promise<void>;
+}
+
+const defaultImportDeps: SampleImportDeps = { hash: sha256Hex, put: putSampleBlob };
+
+/**
+ * Loads a sample into the graph first, then keeps a copy for later sessions. Persisting is best
+ * effort: a full disk, private mode or a missing OPFS must not stop a sample that decoded fine
+ * from playing now. Undecodable bytes are never persisted.
+ */
+export async function importAudioFileDetailed(
+  module: BespokeSynthModule,
+  file: Pick<File, 'name' | 'arrayBuffer'>,
+  deps: SampleImportDeps = defaultImportDeps,
+): Promise<SampleImportResult> {
   const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  const hash = await sha256Hex(buffer);
-  await putSampleBlob(hash, buffer, file.name);
-  const loaded = loadSampleIntoWasm(module, bytes, file.name);
+  const loaded = loadSampleIntoWasm(module, new Uint8Array(buffer), file.name);
+  if (loaded.sampleId < 0) return { sampleId: loaded.sampleId, persisted: false };
+
   const samplerId = findOrCreateSampler(module);
   if (samplerId >= 0 && loaded.hash) {
     assignSampleToModule(module, samplerId, loaded.hash);
   }
-  return loaded.sampleId;
+
+  try {
+    await deps.put(loaded.hash || (await deps.hash(buffer)), buffer, file.name);
+    return { sampleId: loaded.sampleId, persisted: true };
+  } catch (error) {
+    console.warn('Sample loaded but could not be saved for later sessions:', error);
+    return {
+      sampleId: loaded.sampleId,
+      persisted: false,
+      persistError: describeStorageError(error),
+    };
+  }
 }
 
-export async function restorePatchSamples(module: BespokeSynthModule, hashes: string[]): Promise<void> {
+export async function importAudioFile(module: BespokeSynthModule, file: File): Promise<number> {
+  return (await importAudioFileDetailed(module, file)).sampleId;
+}
+
+export interface SampleRestoreResult {
+  restored: string[];
+  /** Hashes the store does not have (never saved on this device, evicted, or truncated). */
+  missing: string[];
+}
+
+/** Loads each hash from the store into the module; one bad sample never stops the others. */
+export async function restorePatchSamples(
+  module: BespokeSynthModule,
+  hashes: string[],
+  get: typeof getSampleBlob = getSampleBlob,
+): Promise<SampleRestoreResult> {
+  const result: SampleRestoreResult = { restored: [], missing: [] };
   for (const hash of hashes) {
-    const stored = await getSampleBlob(hash);
-    if (!stored) continue;
-    loadSampleIntoWasm(module, new Uint8Array(stored.bytes), stored.name);
+    try {
+      const stored = await get(hash);
+      if (stored && loadSampleIntoWasm(module, new Uint8Array(stored.bytes), stored.name).sampleId >= 0) {
+        result.restored.push(hash);
+        continue;
+      }
+    } catch (error) {
+      console.warn(`Sample ${hash.slice(0, 8)} could not be restored:`, error);
+    }
+    result.missing.push(hash);
   }
+  return result;
 }
 
 export function installSampleDropTarget(
@@ -94,8 +156,8 @@ export function installSampleDropTarget(
       );
       return;
     }
-    void importAudioFile(module, file)
-      .then((id) => onStatus?.(id >= 0 ? `Loaded ${file.name}` : `Could not decode ${file.name}`))
+    void importAudioFileDetailed(module, file)
+      .then((result) => onStatus?.(importStatusMessage(file.name, result)))
       .catch((error: unknown) => {
         console.error('Sample import failed', error);
         onStatus?.('Sample import failed');
@@ -106,24 +168,37 @@ export function installSampleDropTarget(
   canvas.addEventListener('drop', onDrop);
 }
 
-export function promptForAudioFile(module: BespokeSynthModule): Promise<number> {
+/** The toast text for an import: decoded or not, and whether it will survive a reload. */
+export function importStatusMessage(name: string, result: SampleImportResult): string {
+  if (result.sampleId < 0) return `Could not decode ${name}`;
+  if (!result.persisted) return `Loaded ${name} (not saved for later sessions: ${result.persistError ?? 'storage failed'})`;
+  return `Loaded ${name}`;
+}
+
+/** Picks a file and imports it: a sample, or a .scl/.kbm tuning (reported as sampleId 0 on success). */
+export function promptForAudioFile(module: BespokeSynthModule): Promise<SampleImportResult & { name?: string }> {
   return new Promise((resolve) => {
+    const failed: SampleImportResult = { sampleId: -1, persisted: false };
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'audio/wav,audio/flac,audio/mpeg,audio/mp3,.wav,.flac,.mp3,.scl,.kbm';
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       if (!file) {
-        resolve(-1);
+        resolve(failed);
         return;
       }
       if (tuningKindForFile(file.name)) {
-        void importTuningFile(module, file).then((result) => resolve(result.ok ? 0 : -1));
+        void importTuningFile(module, file).then((result) =>
+          resolve({ sampleId: result.ok ? 0 : -1, persisted: true, name: file.name }),
+        );
         return;
       }
-      void importAudioFile(module, file).then(resolve).catch(() => resolve(-1));
+      void importAudioFileDetailed(module, file)
+        .then((result) => resolve({ ...result, name: file.name }))
+        .catch(() => resolve({ ...failed, name: file.name }));
     });
-    input.addEventListener('cancel', () => resolve(-1), { once: true });
+    input.addEventListener('cancel', () => resolve(failed), { once: true });
     input.click();
   });
 }

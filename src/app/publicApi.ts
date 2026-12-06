@@ -5,9 +5,8 @@ import {
   downloadPatchState,
   getPatchStateJson,
   getPlaceholderCount,
-  loadBundledLayout,
   loadPatchStateJson,
-  promptForPatchStateFile,
+  pickPatchFile,
 } from '../patchState';
 import {
   onScreenshotCaptured,
@@ -19,9 +18,8 @@ import {
 import { switchAudioPreference, type AudioBackendId } from '../audio/audioMode';
 import { readEngineStats } from '../audio/engineStats';
 import { downloadOfflineWav, renderOfflineWav } from '../samples/offlineExport';
-import { decodePatchFragment, writeShareUrl } from '../samples/patchShare';
+import { parsePatchFragment, writeShareUrl } from '../samples/patchShare';
 import { importAudioFile } from '../samples/sampleIo';
-import { collectSampleHashes } from '../samples/opfsStore';
 import { getLastKeyCodes } from './inputBridge';
 import { readCString, readJson, withCStrings } from './wasmStrings';
 import { loadTuningText, type TuningKind } from '../samples/tuningIo';
@@ -67,7 +65,12 @@ export function createPublicApi(app: BespokeSynthApp) {
     downloadScreenshot,
     onScreenshotCaptured,
     getStateJson: () => getPatchStateJson(app.getModule()),
-    loadStateJson: (json: string) => loadPatchStateJson(app.getModule(), json),
+    loadStateJson: (json: string) => {
+      const loaded = loadPatchStateJson(app.getModule(), json);
+      // The session follows the module, so a later save or auto-save cannot write to the previous patch.
+      if (loaded) app.patches.adoptLoaded({ origin: 'api' });
+      return loaded;
+    },
     /** Modules in the loaded patch that this build only holds as placeholders. */
     getPlaceholderCount: () => getPlaceholderCount(app.getModule()),
     /** Tooltip for what the pointer rests on ("" for none); the canvas draws it after a short dwell. */
@@ -80,9 +83,26 @@ export function createPublicApi(app: BespokeSynthApp) {
       const mod = app.getModule();
       if (mod) withCStrings(mod, [tag], (ptr) => mod._bespoke_set_help_locale(ptr));
     },
-    downloadPatch: (filename?: string) => downloadPatchState(app.getModule(), filename),
-    loadPatchFile: () => promptForPatchStateFile(app.getModule()),
-    loadBundledLayout: (path: string) => loadBundledLayout(app.getModule(), path),
+    downloadPatch: (filename?: string) => {
+      downloadPatchState(app.getModule(), filename);
+      app.patches.noteExported();
+    },
+    loadPatchFile: async () => {
+      const file = await pickPatchFile();
+      return file ? app.patches.loadFile(file) : false;
+    },
+    loadBundledLayout: (path: string) => app.patches.loadBundled(path, path.split('/').pop() ?? path),
+    /** The working patch: its saved id and name, where it came from, and whether it has unsaved changes. */
+    getPatchSession: () => ({
+      ...app.patches.refreshState(),
+      recoverySavedAt: app.patches.getRecoverySavedAt(),
+    }),
+    /** Writes the recovery snapshot now (otherwise it follows edits within a couple of seconds). */
+    flushRecovery: () => app.patches.flush(),
+    discardRecovery: () => app.patches.discardRecovery(),
+    savePatch: async (name?: string) => (await app.patches.save(name))?.id ?? null,
+    saveAsPatch: async (name: string) => (await app.patches.saveAs(name))?.id ?? null,
+    newPatch: () => app.patches.newPatch(),
     getAudioHealth: () => app.getAudioHealth(),
     /**
      * What the browser reports about the output: AudioContext state, whether its clock advances,
@@ -230,13 +250,9 @@ export function createPublicApi(app: BespokeSynthApp) {
       return writeShareUrl(json);
     },
     loadSharedPatch: async (hash?: string) => {
-      const json = await decodePatchFragment(hash ?? window.location.hash);
-      if (!json) return false;
-      const mod = app.getModule();
-      if (!mod) return false;
-      const { restorePatchSamples } = await import('../samples/sampleIo');
-      await restorePatchSamples(mod, collectSampleHashes(json));
-      return loadPatchStateJson(mod, json);
+      const decoded = await parsePatchFragment(hash ?? window.location.hash);
+      if (decoded.status !== 'ok') return false;
+      return (await app.patches.loadJson(decoded.json, { origin: 'share', name: 'Shared patch' })).ok;
     },
   };
 }

@@ -10,6 +10,7 @@ const base: AudioStatusInput = {
   playRequested: false,
   startError: null,
   deviceError: null,
+  processorError: null,
   contextState: null,
   clockAdvancing: null,
   outputDevices: null,
@@ -62,6 +63,12 @@ const verdict = (patch: Partial<AudioStatusInput>) => evaluateAudioStatus({ ...b
   assert.match(s.message, /boom/);
   s = verdict({ deviceError: 'device lost' });
   assert.equal(s.state, 'failed');
+
+  // A crashed worklet processor leaves a running context that outputs silence: that is an error.
+  s = verdict({ contextState: 'running', clockAdvancing: true, processorError: 'engine threw' });
+  assert.deepEqual([s.level, s.state], ['error', 'failed'], 'a dead processor is not "Audio running"');
+  assert.match(s.message, /engine threw/);
+  assert.match(s.message, /press Play/i);
 }
 
 // --- Monitor against a fake AudioContext ------------------------------------
@@ -139,6 +146,16 @@ class FakeContext extends EventTarget {
   assert.equal(monitor.getStatus().state, 'failed');
   monitor.noteStartError(null);
   assert.equal(monitor.getStatus().state, 'running');
+
+  // onprocessorerror: shown until the next Play (or a new context) clears it.
+  monitor.noteProcessorError('worklet threw');
+  assert.equal(monitor.getStatus().state, 'failed');
+  assert.match(monitor.getStatus().message, /worklet threw/);
+  monitor.noteStartError(null);
+  assert.equal(monitor.getStatus().state, 'running', 'the next Play clears a processor error');
+  monitor.noteProcessorError('again');
+  current = new FakeContext();
+  assert.equal(monitor.poll(t + 12000).state, 'running', 'a recreated backend supersedes the processor error');
   monitor.dispose();
 }
 

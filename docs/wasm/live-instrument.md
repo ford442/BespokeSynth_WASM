@@ -128,4 +128,4 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - TS (`npm run test:unit:js`): `qwertyPiano.test.ts`, `scriptSandbox.test.ts` (including the direct channel), `noteClock.test.ts`, `demoGallery.test.ts` (index, `.bsk` detection).
 - C++ (#127): `test_module_help_*`, `test_desktop_import_*`, `test_golden_demos`.
 - Playwright (`tests/e2e/audio-engine-timing.spec.ts`): Script notes during a 2 s main-thread stall; QWERTY notes carry start frames.
-- Playwright (`tests/e2e/live-instrument.spec.ts`): learn → reload; QWERTY pitch under Scale quantization; MIDI out to a stubbed loopback port; 20 undos while playing; `.scl` drop; touch drag/pinch/long-press through CDP (Chromium); script beat-1 control and blocked `fetch`; hung-script restart.
+- Playwright (`tests/e2e/live-instrument.spec.ts`): learn → reload (opened with `?recover=0`, see [patches-and-sessions.md](patches-and-sessions.md)); QWERTY pitch under Scale quantization; MIDI out to a stubbed loopback port; 20 undos while playing; `.scl` drop; touch drag/pinch/long-press through CDP (Chromium); script beat-1 control and blocked `fetch`; hung-script restart.

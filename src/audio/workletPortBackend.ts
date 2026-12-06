@@ -40,6 +40,7 @@ interface PlayerStats {
 }
 
 export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRingBackend {
+  let processorErrorHandler: ((message: string) => void) | null = null;
   let ctx: AudioContext | null = null;
   let node: AudioWorkletNode | null = null;
   let running = false;
@@ -109,6 +110,11 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
         outputChannelCount: [2],
       });
       newNode.port.onmessage = onPlayerMessage;
+      newNode.onprocessorerror = () => {
+        const message = 'port player processor threw; output is silent';
+        console.error(message);
+        processorErrorHandler?.(message);
+      };
       newNode.connect(context.destination);
       ctx = context;
       node = newNode;
@@ -194,6 +200,10 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
 
     isRunning() {
       return running;
+    },
+
+    setProcessorErrorHandler(handler) {
+      processorErrorHandler = handler;
     },
 
     getContext() {

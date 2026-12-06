@@ -404,6 +404,15 @@ See [docs/wasm/live-instrument.md](docs/wasm/live-instrument.md). In short:
 - **Demo gallery** (`src/ui/demoGallery.ts`) lists `resource-pack/demos/`, written by `scripts/gen_demos.py`. Each demo is a golden render in `wasm/tests/golden/demos.json` (`test_golden_demos`).
 - **Desktop `.bsk` import** (`DesktopSavestate.cpp`, `bespoke_import_desktop_savestate`) maps desktop types and params through `kTypeMap`; everything else loads as a labelled placeholder that round-trips.
 
+### 6c. Patch loading, sessions and recovery
+
+See [docs/wasm/patches-and-sessions.md](docs/wasm/patches-and-sessions.md). In short:
+- **No C++ exceptions in the WASM build**, so a `try/catch` around `std::stod` and friends protects nothing. `WasmJson.h` validates the grammar and uses `strtod`; every load path ends in `ModuleCanvas::applyStateSnapshot`, which clamps controls against their `ParamDescriptor` (`sanitizeParamValue`). Anything a user can hand the app as a file is a fuzz input (`wasm/tests/fuzz/`, CI `fuzz` job).
+- **One `PatchSession`** (`src/patch/patchSession.ts`) says which patch is open, whether it is dirty and whether it is unsaved. Every way of replacing the patch goes through `PatchSessionController` (it prompts before discarding unsaved work); save and auto-save only write to `session.id`. Don't call `bespoke_load_state_json` directly from UI code.
+- **Recovery is always on**: a snapshot every 1.5 s plus a flush on hide, restored at startup. A test that reloads and expects a fresh patch must use `gotoApp(page, 'recover=0')`. `?recover=0` also turns writing off.
+- **IndexedDB promises resolve on transaction `oncomplete`**, not request `onsuccess` (a quota failure aborts the transaction afterwards).
+- App shutdown is on `pagehide` (skipped when `persisted`), not `beforeunload`.
+
 ### 7. VST Plugin Hosting Unavailable
 
 The WASM build does not support VST2/VST3 plugin hosting (desktop-only feature).
@@ -432,6 +441,16 @@ Configured in `eslint.config.mjs` (ESLint 9 flat config + `typescript-eslint` 8,
 ### WASM size budget
 
 `npm run test:size` (`scripts/check_wasm_size.py`) gzips the release `.wasm` files in `wasm/dist` against `wasm/size-budget.json`. It warns over budget and fails more than 10% over. Record a raised allowance in `docs/wasm/module-porting.md`.
+
+### Tests
+
+```bash
+npm run test:unit:js    # Node unit tests (strip-types; tests/unit/support/ts-resolve.mjs resolves extensionless imports)
+npm run test:unit       # C++ unit tests (runs the Emscripten-built wasm/build/release/BespokeSynthWASM_test.js)
+npm run test:e2e        # Playwright; needs a built dist/ including the WASM modules
+```
+
+Node's strip-only TypeScript mode rejects parameter properties and enums; declare fields explicitly. Browser storage is faked in `tests/unit/support/` (`fakeIndexedDb.ts`, `memoryHost.ts`, `fakeModule.ts`), so storage and session logic is unit-tested without a browser.
 
 ### TypeScript
 

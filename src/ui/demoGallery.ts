@@ -1,6 +1,5 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { withCStrings } from '../app/wasmStrings';
-import { loadPatchStateJson, placeholderNotice } from '../patchState';
 import { writeShareUrl } from '../samples/patchShare';
 import { parseDemoIndex, type DemoEntry } from './demoIndex';
 
@@ -24,6 +23,8 @@ export function readDemoPatch(module: BespokeSynthModule, demo: DemoEntry): stri
 
 export interface DemoGalleryCallbacks {
   showPatchStatus: (message: string, durationMs?: number) => void;
+  /** Loads the demo as the working patch (asks about unsaved work, restores samples, resets the session). */
+  loadDemo: (title: string, json: string) => Promise<boolean>;
 }
 
 /** Header "Demos" button: a popover listing the bundled demos; a click loads one, Share copies its link. */
@@ -55,14 +56,13 @@ export function setupDemoGallery(
     button.setAttribute('aria-expanded', String(open));
   };
 
-  const load = (module: BespokeSynthModule, demo: DemoEntry): void => {
+  const load = async (module: BespokeSynthModule, demo: DemoEntry): Promise<void> => {
     const json = readDemoPatch(module, demo);
-    if (json && loadPatchStateJson(module, json)) {
-      callbacks.showPatchStatus(`Loaded demo "${demo.title}" - Space plays${placeholderNotice(module)}`);
-      setOpen(false);
-    } else {
+    if (!json) {
       callbacks.showPatchStatus(`Demo "${demo.title}" failed to load`);
+      return;
     }
+    if (await callbacks.loadDemo(demo.title, json)) setOpen(false);
   };
 
   const share = async (module: BespokeSynthModule, demo: DemoEntry): Promise<void> => {
@@ -103,7 +103,7 @@ export function setupDemoGallery(
       modules.className = 'demo-gallery-modules';
       modules.textContent = demo.modules.join(' · ');
       open.append(title, description, modules);
-      open.addEventListener('click', () => load(module, demo));
+      open.addEventListener('click', () => void load(module, demo));
 
       const shareButton = document.createElement('button');
       shareButton.type = 'button';
