@@ -97,7 +97,8 @@ void test_json_reader_robustness()
    }
    {
       JsonValue out;
-      JsonParser shallow("[[1]]", 1);
+      const std::string nested = "[[1]]";
+      JsonParser shallow(nested, 1);
       TEST("The depth limit is a parameter", !shallow.parse(out, error));
    }
 

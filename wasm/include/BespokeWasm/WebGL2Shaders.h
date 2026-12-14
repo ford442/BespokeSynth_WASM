@@ -15,6 +15,8 @@ namespace bespoke
       const char* gl2VertexShaderSrc();
 
       const char* gl2SolidFragmentSrc();
+      const char* gl2SdfShapeFragmentSrc();
+      const char* gl2DotGridFragmentSrc();
       const char* gl2KnobHighlightFragmentSrc();
       const char* gl2DialTicksFragmentSrc();
       const char* gl2WireGlowFragmentSrc();

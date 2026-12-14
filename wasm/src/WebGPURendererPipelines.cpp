@@ -73,6 +73,8 @@ namespace bespoke
             { &Pipelines::sdf_text, "fs_sdf_text" },
             { &Pipelines::live_waveform, "fs_live_waveform" },
             { &Pipelines::live_spectrum, "fs_live_spectrum" },
+            { &Pipelines::sdf_shape, "fs_sdf_shape" },
+            { &Pipelines::dot_grid, "fs_dot_grid" },
          };
 
          WGPUShaderModule createWgslModule(WGPUDevice device, const char* source, const char* label)
@@ -127,8 +129,6 @@ namespace bespoke
          if (mAnalysisSpectrumBuffer)
             wgpuBufferRelease(mAnalysisSpectrumBuffer);
 
-         if (mStrokePipeline)
-            wgpuRenderPipelineRelease(mStrokePipeline);
          for (const PipelineEntry& entry : kPipelineEntries)
             if (mPipelines.*entry.slot)
                wgpuRenderPipelineRelease(mPipelines.*entry.slot);
@@ -143,9 +143,7 @@ namespace bespoke
          createTextAtlas();
          createAnalyzer();
          createBuffers();
-
-         mCurrentPipeline = mPipelines.solid;
-         return true;
+         return mPipelines.solid != nullptr;
       }
 
       void WebGPURenderer::createPipelines()
@@ -153,7 +151,7 @@ namespace bespoke
          WGPUDevice device = mContext.getDevice();
          WGPUShaderModule shaderModule = createWgslModule(device, kRender2DWgsl, "render2d.wgsl");
 
-         WGPUVertexAttribute attributes[3] = {};
+         WGPUVertexAttribute attributes[4] = {};
          attributes[0].format = WGPUVertexFormat_Float32x2; // position
          attributes[0].offset = offsetof(Vertex2D, x);
          attributes[0].shaderLocation = 0;
@@ -163,11 +161,14 @@ namespace bespoke
          attributes[2].format = WGPUVertexFormat_Float32x4; // color
          attributes[2].offset = offsetof(Vertex2D, color);
          attributes[2].shaderLocation = 2;
+         attributes[3].format = WGPUVertexFormat_Float32x4; // SDF shape params
+         attributes[3].offset = offsetof(Vertex2D, shape);
+         attributes[3].shaderLocation = 3;
 
          WGPUVertexBufferLayout vertexBufferLayout = {};
          vertexBufferLayout.arrayStride = sizeof(Vertex2D);
          vertexBufferLayout.stepMode = WGPUVertexStepMode_Vertex;
-         vertexBufferLayout.attributeCount = 3;
+         vertexBufferLayout.attributeCount = 4;
          vertexBufferLayout.attributes = attributes;
 
          // One bind group shared by every render pipeline (see Uniforms in render2d.wgsl):
@@ -239,11 +240,6 @@ namespace bespoke
             mPipelines.*entry.slot = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
          }
 
-         // Stroke pipeline (lines) - solid color shader on a line list.
-         pipelineDesc.primitive.topology = WGPUPrimitiveTopology_LineList;
-         fragmentState.entryPoint = s("fs_solid");
-         mStrokePipeline = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
-
          wgpuShaderModuleRelease(shaderModule);
          wgpuPipelineLayoutRelease(pipelineLayout);
       }
@@ -292,6 +288,7 @@ namespace bespoke
          mUniforms.atlasSize[0] = static_cast<float>(width);
          mUniforms.atlasSize[1] = static_cast<float>(height);
          mUniforms.sdfPxRange = hasAtlas ? font.pxRange() : 1.0f;
+         mHasAtlas = hasAtlas;
       }
 
       void WebGPURenderer::createAnalyzer()
@@ -364,8 +361,9 @@ namespace bespoke
 
          mUniformBuffer = createBuffer(device, sizeof(FrameUniforms), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
                                        "frame-uniforms");
-         mVertexBuffer = createBuffer(device, sizeof(Vertex2D) * 65536, WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst,
-                                      "vertices");
+         mVertexCapacity = kInitialBufferVertices;
+         mVertexBuffer = createBuffer(device, sizeof(Vertex2D) * mVertexCapacity,
+                                      WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst, "vertices");
 
          WGPUBindGroupEntry entries[5] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                            WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT };
@@ -385,6 +383,19 @@ namespace bespoke
          bindGroupDesc.entryCount = 5;
          bindGroupDesc.entries = entries;
          mBindGroup = wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+      }
+
+      void WebGPURenderer::ensureVertexCapacity(uint32_t vertices)
+      {
+         if (vertices <= mVertexCapacity && mVertexBuffer)
+            return;
+         // The vertex buffer is not in the bind group, so replacing it needs nothing else rebuilt.
+         // Earlier submissions that still use the old buffer keep it alive until they finish.
+         if (mVertexBuffer)
+            wgpuBufferRelease(mVertexBuffer);
+         mVertexCapacity = bufferCapacityFor(vertices);
+         mVertexBuffer = createBuffer(mContext.getDevice(), sizeof(Vertex2D) * mVertexCapacity,
+                                      WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst, "vertices");
       }
 
       void WebGPURenderer::dispatchAnalyzer()

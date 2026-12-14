@@ -77,6 +77,8 @@ namespace bespoke
             , mMaxNodes(maxNodes)
             {
             }
+            /** The parser keeps a reference to the text: a temporary would dangle before parse(). */
+            JsonParser(std::string&&, int = kMaxJsonDepth, size_t = kMaxJsonNodes) = delete;
 
             bool parse(JsonValue& out, std::string& error)
             {

@@ -51,7 +51,7 @@ namespace bespoke
       bool Module::hitTest(float worldX, float worldY) const
       {
          return worldX >= mX && worldX <= mX + mWidth &&
-                worldY >= mY && worldY <= mY + mHeight;
+                worldY >= mY && worldY <= mY + visualHeight();
       }
 
       bool Module::hitTitleBar(float worldX, float worldY) const
@@ -102,7 +102,7 @@ namespace bespoke
          const float titleRightPad = (mEnabled ? 16.0f : 8.0f) * scale;
          char titleBuf[64];
          renderer.fontSize(titleFont);
-         truncateWithEllipsis(renderer, mName.c_str(), w - titlePad - titleRightPad,
+         truncateWithEllipsis(renderer, displayName().c_str(), w - titlePad - titleRightPad,
                               titleBuf, sizeof(titleBuf));
          drawText(renderer, screenX + titlePad,
                   textBaselineFromTop(renderer, screenY + 2 * scale),
@@ -129,7 +129,7 @@ namespace bespoke
          for (size_t i = 0; i < mInputs.size(); i++)
          {
             float px = screenX;
-            float py = screenY + (kTitleBarHeight + 10) * scale + static_cast<float>(i) * portStep;
+            float py = screenY + (kTitleBarHeight + kPortTopOffset) * scale + static_cast<float>(i) * portStep;
 
             Color portColor;
             switch (mInputs[i].type)
@@ -168,7 +168,7 @@ namespace bespoke
          for (size_t i = 0; i < mOutputs.size(); i++)
          {
             float px = moduleRight;
-            float py = screenY + (kTitleBarHeight + 10) * scale + static_cast<float>(i) * portStep;
+            float py = screenY + (kTitleBarHeight + kPortTopOffset) * scale + static_cast<float>(i) * portStep;
 
             Color portColor;
             switch (mOutputs[i].type)
@@ -226,6 +226,30 @@ namespace bespoke
          renderPorts(renderer, screenX, screenY, scale);
       }
 
+
+      void Module::renderMinimized(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      {
+         const float screenX = (mX + offsetX) * scale;
+         const float screenY = (mY + offsetY) * scale;
+         renderTitleBar(renderer, screenX, screenY, scale);
+         renderer.strokeColor(Color(0.35f, 0.35f, 0.4f, 1.0f));
+         renderer.strokeWidth(1.0f);
+         renderer.roundedRect(screenX, screenY, mWidth * scale, kTitleBarHeight * scale, 4.0f * scale);
+         renderer.stroke();
+         // Every port sits on the bar's ends, so cables still meet the module.
+         const float py = (portWorldY(0) + offsetY) * scale;
+         renderer.fillColor(Color(0.55f, 0.55f, 0.6f, 1.0f));
+         if (!mInputs.empty())
+         {
+            renderer.circle(screenX, py, kPortRadius * 0.8f * scale);
+            renderer.fill();
+         }
+         if (!mOutputs.empty())
+         {
+            renderer.circle(screenX + mWidth * scale, py, kPortRadius * 0.8f * scale);
+            renderer.fill();
+         }
+      }
 
       std::string Module::textLineControlAt(float worldX, float worldY, float contentTop, float lineFont,
                                             std::initializer_list<const char*> names) const

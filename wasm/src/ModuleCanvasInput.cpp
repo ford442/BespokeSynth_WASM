@@ -1,5 +1,10 @@
 /**
- * BespokeSynth WASM
+ * BespokeSynth WASM - Canvas pointer, wheel and keyboard input
+ *
+ * Hit tests walk the z-order top first (ModuleCanvas::mZOrder), so on overlap the module drawn
+ * on top gets the click. Clicking a module raises it and selects it; Shift-click on a title bar
+ * toggles it in the selection; Shift-drag on empty canvas draws a selection marquee; dragging a
+ * selected title bar moves the whole selection (one undo step).
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -8,30 +13,80 @@
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/ModuleHelp.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
-#include "BespokeWasm/ModuleFactory.h"
-#include "BespokeWasm/WasmModuleAdapter.h"
-#include "BespokeWasm/AudioAnalysis.h"
-#include "BespokeWasm/Theme.h"
-#include "BespokeWasm/PixelFont.h"
 #include <algorithm>
-#include <array>
-#include <atomic>
 #include <cmath>
-#include <cstdio>
 
 namespace bespoke
 {
    namespace wasm
    {
+      namespace
+      {
+         constexpr int kModShift = 1;
+         constexpr int kModAlt = 2;
+         constexpr int kModCtrl = 4;
+         constexpr int kModMeta = 8;
+
+         constexpr int kKeyBackspace = 8;
+         constexpr int kKeyEnter = 13;
+         constexpr int kKeyEscape = 27;
+         constexpr int kKeySpace = 32;
+         constexpr int kKeyDelete = 46;
+         constexpr int kKeyZero = 48;
+         constexpr int kKeyOne = 49;
+         constexpr int kKeyA = 65;
+         constexpr int kKeyD = 68;
+         constexpr int kKeyF = 70;
+         constexpr int kKeyK = 75;
+         constexpr int kKeyY = 89;
+         constexpr int kKeyZ = 90;
+         constexpr int kKeyF2 = 113;
+         constexpr int kKeySlash = 191;
+      }
+
+      int ModuleCanvas::moduleAtWorldLocked(float worldX, float worldY) const
+      {
+         for (auto it = mZOrder.rbegin(); it != mZOrder.rend(); ++it)
+         {
+            const auto found = mModules.find(*it);
+            if (found != mModules.end() && found->second->hitTest(worldX, worldY))
+               return *it;
+         }
+         return -1;
+      }
+
+      int ModuleCanvas::moduleAtScreen(float screenX, float screenY) const
+      {
+         Lock lock(mMutex);
+         if (screenY < kTitleBarHeight)
+            return -1;
+         return moduleAtWorldLocked(canvasToWorldX(screenX), canvasToWorldY(screenY));
+      }
+
       void ModuleCanvas::onMouseDown(float x, float y, int button, int modifiers)
       {
          Lock lock(mMutex);
          mLastMouseX = x;
          mLastMouseY = y;
          mHoverModuleId = -1; // a click dismisses the tooltip until the pointer moves
+         const bool shift = (modifiers & kModShift) != 0;
 
-         // Shift-click a control arms MIDI learn; any other click disarms it.
-         if (button == 0 && (modifiers & 1) != 0 && y >= kTitleBarHeight && !mSpawnMenuOpen)
+         // A click anywhere ends in-place text editing (and keeps what was typed).
+         if (mTextEditKind != TextEditKind::None)
+            commitTextEditLocked();
+
+         if (mContextMenuModuleId >= 0)
+         {
+            if (handleContextMenuClickLocked(x, y))
+               return;
+            closeContextMenu();
+            if (button != 0)
+               return;
+         }
+
+         // Shift-click a control arms MIDI learn; any other click disarms it. A Shift-click on a
+         // title bar or empty canvas is a selection gesture instead.
+         if (button == 0 && shift && y >= kTitleBarHeight && !mSpawnMenuOpen)
          {
             if (armMidiLearnAt(x, y))
                return;
@@ -39,14 +94,14 @@ namespace bespoke
          if (mMidiLearnModuleId >= 0)
             cancelMidiLearn();
 
-         // The title-bar button is a convenient discoverable alternative to right-click.
+         // The title-bar buttons are discoverable alternatives to right-click and keys.
          if (y < kTitleBarHeight)
          {
-            float btnX = spawnButtonX();
-            float btnW = 112.0f;
-            float btnH = 24.0f;
-            float btnTop = 8.0f;
-            if (button == 0 && x >= btnX && x <= btnX + btnW && y >= btnTop && y <= btnTop + btnH)
+            const float btnW = 112.0f;
+            const float btnH = 24.0f;
+            const float btnTop = 8.0f;
+            const bool inRow = y >= btnTop && y <= btnTop + btnH;
+            if (button == 0 && inRow && x >= spawnButtonX() && x <= spawnButtonX() + btnW)
             {
                if (mSpawnMenuOpen)
                   closeSpawnMenu();
@@ -54,11 +109,16 @@ namespace bespoke
                   openSpawnMenu(x, kTitleBarHeight + 4.0f);
                return;
             }
-            if (button == 0 && x >= analyzerButtonX() && x <= analyzerButtonX() + kAnalyzerButtonWidth &&
-                y >= btnTop && y <= btnTop + btnH)
+            if (button == 0 && inRow && x >= analyzerButtonX() && x <= analyzerButtonX() + kAnalyzerButtonWidth)
             {
                mShowAnalyzer = !mShowAnalyzer;
                closeSpawnMenu();
+               return;
+            }
+            if (button == 0 && inRow && x >= fitButtonX() && x <= fitButtonX() + kFitButtonWidth)
+            {
+               closeSpawnMenu();
+               zoomToFit();
                return;
             }
             if (mSpawnMenuOpen)
@@ -72,9 +132,9 @@ namespace bespoke
             return;
          }
 
-         // Convert to world coordinates for module hit testing
-         float worldX = screenToWorldX(x);
-         float worldY = screenToWorldY(y - kTitleBarHeight);
+         const float worldX = canvasToWorldX(x);
+         const float worldY = canvasToWorldY(y);
+         const int hitModule = moduleAtWorldLocked(worldX, worldY);
 
          if (button == 2)
          {
@@ -83,14 +143,21 @@ namespace bespoke
                publishAudioGraphSnapshotLocked();
                return;
             }
-            bool moduleAtCursor = false;
-            for (const auto& [id, module] : mModules)
-               moduleAtCursor = moduleAtCursor || module->hitTest(worldX, worldY);
-            if (!moduleAtCursor)
+            if (hitModule >= 0)
             {
-               openSpawnMenu(x, y);
+               openContextMenu(hitModule, x, y);
                return;
             }
+            openSpawnMenu(x, y);
+            return;
+         }
+         if (button == 1)
+         {
+            // Middle-drag pans from anywhere.
+            mIsPanning = true;
+            mPanStartX = x;
+            mPanStartY = y;
+            return;
          }
 
          if (button == 0)
@@ -100,6 +167,7 @@ namespace bespoke
             if (findPortAt(worldX, worldY, true, sourceId, sourcePort))
             {
                mIsConnecting = true;
+               mRedragActive = false;
                mConnectSourceId = sourceId;
                mConnectSourcePort = sourcePort;
                mConnectEndX = x;
@@ -107,61 +175,88 @@ namespace bespoke
                mConnectTargetCompatible = true;
                return;
             }
-         }
-
-         // Transport play/stop button
-         if (mTransport && mTransport->hitTest(worldX, worldY))
-         {
-            const float localX = worldX - mTransport->getX();
-            const float localY = worldY - mTransport->getY();
-            if (localX >= 10.0f && localX <= 30.0f && localY >= 15.0f && localY <= 29.0f)
+            if (beginCableRedragLocked(worldX, worldY))
             {
-               toggleTransportPlaying();
+               mConnectEndX = x;
+               mConnectEndY = y;
                return;
             }
          }
 
-         // In-module controls (sliders, etc.) take priority over dragging
-         if (button == 0)
+         if (hitModule >= 0)
          {
-            for (auto& [id, module] : mModules)
+            Module* module = mModules[hitModule].get();
+            bringToFront(hitModule);
+
+            // Transport play/stop button.
+            if (button == 0 && module == mTransport && !module->isMinimized())
             {
-               if (!module->hitTest(worldX, worldY))
-                  continue;
+               const float localX = worldX - mTransport->getX();
+               const float localY = worldY - mTransport->getY();
+               if (localX >= 10.0f && localX <= 30.0f && localY >= 15.0f && localY <= 29.0f)
+               {
+                  toggleTransportPlaying();
+                  return;
+               }
+            }
+
+            const bool onTitleBar = module->hitTitleBar(worldX, worldY);
+            if (button == 0 && shift && onTitleBar)
+            {
+               // Shift-click toggles membership; no drag starts.
+               const auto it = std::find(mSelection.begin(), mSelection.end(), hitModule);
+               if (it != mSelection.end())
+                  mSelection.erase(it);
+               else
+                  mSelection.push_back(hitModule);
+               return;
+            }
+
+            // In-module controls take priority over dragging.
+            if (button == 0 && !onTitleBar && !module->isMinimized())
+            {
                // Snapshot before handleMouseDown: clicks (step toggles) change values immediately.
                auto before = moduleControlMap(*module);
                if (module->handleMouseDown(worldX, worldY))
                {
-                  mControlModuleId = id;
+                  mControlModuleId = hitModule;
                   mGestureControls = std::move(before);
-                  syncModuleParamsLocked(id);
+                  syncModuleParamsLocked(hitModule);
                   return;
                }
             }
-         }
 
-         // Check module title bar for dragging
-         for (auto& [id, module] : mModules)
-         {
-            if (module->hitTitleBar(worldX, worldY))
+            if (!isSelected(hitModule))
+               selectOnlyLocked(hitModule);
+
+            if (onTitleBar)
             {
-               mDraggedModuleId = id;
-               mGestureStartX = module->getX();
-               mGestureStartY = module->getY();
+               // Drag the whole selection; the release records one undo step.
+               mDraggedModuleId = hitModule;
+               mGroupDragStart.clear();
+               for (const int id : mSelection)
+               {
+                  if (const Module* selected = getModule(id))
+                     mGroupDragStart[id] = { selected->getX(), selected->getY() };
+               }
                return;
             }
+            if (button == 0)
+               return; // a body click selects
          }
 
-         // Right-click for context menu, middle-click for pan
-         if (button == 1 || button == 2)
+         // Empty canvas: Shift-drag draws a selection marquee; any other drag pans.
+         if (button == 0 && shift)
          {
-            mIsPanning = true;
-            mPanStartX = x;
-            mPanStartY = y;
+            mIsMarquee = true;
+            mMarqueeStartX = mMarqueeEndX = x;
+            mMarqueeStartY = mMarqueeEndY = y;
+            mMarqueeBaseSelection = mSelection;
             return;
          }
+         if (button == 0)
+            mSelection.clear();
 
-         // Nothing hit - start panning with left click on empty space
          mIsPanning = true;
          mPanStartX = x;
          mPanStartY = y;
@@ -172,13 +267,46 @@ namespace bespoke
          Lock lock(mMutex);
          if (mIsConnecting && button == 0)
          {
-            const float worldX = screenToWorldX(x);
-            const float worldY = screenToWorldY(y - kTitleBarHeight);
+            const float worldX = canvasToWorldX(x);
+            const float worldY = canvasToWorldY(y);
             int destId = -1;
             int destPort = -1;
-            if (findPortAt(worldX, worldY, false, destId, destPort) &&
-                portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort))
+            const bool landed = findPortAt(worldX, worldY, false, destId, destPort) &&
+                                portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort);
+            if (mRedragActive)
+            {
+               // The lifted cable is already gone (unrecorded). Dropping it on a port rewires it;
+               // anywhere else deletes it. Either way it is one undo step.
+               const UndoConnection& original = mRedragOriginal;
+               const bool same = landed && destId == original.destModuleId && destPort == original.destPortIndex;
+               if (same)
+               {
+                  connectLocked(original.sourceModuleId, original.sourcePortIndex, destId, destPort);
+               }
+               else
+               {
+                  UndoCommand group;
+                  group.kind = UndoCommand::Kind::Group;
+                  group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Disconnect, original));
+                  if (landed && connectLocked(mConnectSourceId, mConnectSourcePort, destId, destPort))
+                     group.children.push_back(
+                     UndoCommand::cable(UndoCommand::Kind::Connect, { mConnectSourceId, mConnectSourcePort, destId, destPort }));
+                  if (group.children.size() == 1)
+                     recordLocked(std::move(group.children.front()));
+                  else
+                     recordLocked(std::move(group));
+               }
+            }
+            else if (landed)
+            {
                connectModules(mConnectSourceId, mConnectSourcePort, destId, destPort);
+            }
+         }
+         else if (mRedragActive)
+         {
+            // Released by another button or cancelled: put the cable back.
+            connectLocked(mRedragOriginal.sourceModuleId, mRedragOriginal.sourcePortIndex,
+                          mRedragOriginal.destModuleId, mRedragOriginal.destPortIndex);
          }
          if (mControlModuleId >= 0)
          {
@@ -191,7 +319,9 @@ namespace bespoke
          mControlModuleId = -1;
          mDraggedModuleId = -1;
          mIsPanning = false;
+         mIsMarquee = false;
          mIsConnecting = false;
+         mRedragActive = false;
          mConnectSourceId = -1;
          mConnectSourcePort = -1;
       }
@@ -205,11 +335,18 @@ namespace bespoke
                mod->handleMouseUp();
             syncModuleParamsLocked(mControlModuleId);
          }
+         if (mRedragActive)
+         {
+            connectLocked(mRedragOriginal.sourceModuleId, mRedragOriginal.sourcePortIndex,
+                          mRedragOriginal.destModuleId, mRedragOriginal.destPortIndex);
+            mRedragActive = false;
+         }
          // Value/position changes already happened; keep them undoable.
          commitGestureLocked();
          mControlModuleId = -1;
          mDraggedModuleId = -1;
          mIsPanning = false;
+         mIsMarquee = false;
          mIsConnecting = false;
          mConnectSourceId = -1;
          mConnectSourcePort = -1;
@@ -218,17 +355,16 @@ namespace bespoke
       void ModuleCanvas::onLongPress(float x, float y)
       {
          Lock lock(mMutex);
-         if (y < kTitleBarHeight || mSpawnMenuOpen)
+         if (y < kTitleBarHeight || mSpawnMenuOpen || mContextMenuModuleId >= 0)
             return;
-         const float worldX = screenToWorldX(x);
-         const float worldY = screenToWorldY(y - kTitleBarHeight);
-         for (const auto& [id, module] : mModules)
-         {
-            if (module->hitTest(worldX, worldY))
-               return;
-         }
+         const int hitModule = moduleAtWorldLocked(canvasToWorldX(x), canvasToWorldY(y));
          cancelPointerInteraction();
-         openSpawnMenu(x, y);
+         // Touch has no right button: a long press is the context menu on a module (delete,
+         // duplicate, ...) and the spawn menu on empty canvas.
+         if (hitModule >= 0)
+            openContextMenu(hitModule, x, y);
+         else
+            openSpawnMenu(x, y);
       }
 
       void ModuleCanvas::onMouseMove(float x, float y, float prevX, float prevY)
@@ -241,46 +377,67 @@ namespace bespoke
             Module* mod = getModule(mControlModuleId);
             if (mod)
             {
-               float worldX = screenToWorldX(x);
-               float worldY = screenToWorldY(y - kTitleBarHeight);
-               float dx = (x - prevX) / mScale;
-               float dy = (y - prevY) / mScale;
-               mod->handleMouseDrag(worldX, worldY, dx, dy);
+               const float dx = (x - prevX) / mScale;
+               const float dy = (y - prevY) / mScale;
+               mod->handleMouseDrag(canvasToWorldX(x), canvasToWorldY(y), dx, dy);
                syncModuleParamsLocked(mControlModuleId);
             }
          }
          else if (mDraggedModuleId >= 0)
          {
-            Module* mod = getModule(mDraggedModuleId);
-            if (mod)
+            const float dx = (x - prevX) / mScale;
+            const float dy = (y - prevY) / mScale;
+            for (const auto& [id, start] : mGroupDragStart)
             {
-               float dx = (x - prevX) / mScale;
-               float dy = (y - prevY) / mScale;
-               mod->setPosition(mod->getX() + dx, mod->getY() + dy);
+               if (Module* mod = getModule(id))
+                  mod->setPosition(mod->getX() + dx, mod->getY() + dy);
+            }
+         }
+         else if (mIsMarquee)
+         {
+            mMarqueeEndX = x;
+            mMarqueeEndY = y;
+            // Live selection: everything the rectangle touches, added to what was selected before.
+            const float x0 = canvasToWorldX(std::min(mMarqueeStartX, x));
+            const float x1 = canvasToWorldX(std::max(mMarqueeStartX, x));
+            const float y0 = canvasToWorldY(std::min(mMarqueeStartY, y));
+            const float y1 = canvasToWorldY(std::max(mMarqueeStartY, y));
+            mSelection = mMarqueeBaseSelection;
+            for (const int id : mZOrder)
+            {
+               const Module& module = *mModules[id];
+               const bool touches = module.getX() <= x1 && module.getX() + module.getWidth() >= x0 &&
+                                    module.getY() <= y1 && module.getY() + module.visualHeight() >= y0;
+               if (touches && std::find(mSelection.begin(), mSelection.end(), id) == mSelection.end())
+                  mSelection.push_back(id);
             }
          }
          else if (mIsPanning)
          {
-            float dx = (x - prevX) / mScale;
-            float dy = (y - prevY) / mScale;
-            mOffsetX += dx;
-            mOffsetY += dy;
+            mOffsetX += (x - prevX) / mScale;
+            mOffsetY += (y - prevY) / mScale;
          }
 
          if (mIsConnecting)
          {
             mConnectEndX = x;
             mConnectEndY = y;
-            const float worldX = screenToWorldX(x);
-            const float worldY = screenToWorldY(y - kTitleBarHeight);
             int destId = -1;
             int destPort = -1;
-            mConnectTargetCompatible = !findPortAt(worldX, worldY, false, destId, destPort) ||
+            mConnectTargetCompatible = !findPortAt(canvasToWorldX(x), canvasToWorldY(y), false, destId, destPort) ||
                                        portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort);
          }
 
          if (mSpawnMenuOpen)
             handleSpawnMenuHoverLocked(x, y);
+         if (mContextMenuModuleId >= 0)
+         {
+            const float rowY = y - mContextMenuRenderY - kContextMenuPad;
+            const int row = rowY >= 0.0f ? static_cast<int>(rowY / kContextMenuRowHeight) : -1;
+            if (x >= mContextMenuRenderX && x <= mContextMenuRenderX + kContextMenuWidth && row >= 0 &&
+                row < static_cast<int>(contextMenuItems().size()))
+               mContextMenuSelected = row;
+         }
          updateHoverLocked(x, y);
       }
 
@@ -300,22 +457,20 @@ namespace bespoke
          mHoverModuleId = -1;
          mHoverControl.clear();
          mHoverTitleBar = false;
-         // No tooltip while a gesture or the spawn menu owns the pointer.
-         if (mSpawnMenuOpen || mControlModuleId >= 0 || mDraggedModuleId >= 0 || mIsPanning || mIsConnecting ||
-             y < kTitleBarHeight)
+         // No tooltip while a gesture, a menu or a text field owns the pointer.
+         if (mSpawnMenuOpen || mContextMenuModuleId >= 0 || mTextEditKind != TextEditKind::None || mControlModuleId >= 0 ||
+             mDraggedModuleId >= 0 || mIsPanning || mIsMarquee || mIsConnecting || y < kTitleBarHeight)
             return;
-         const float worldX = screenToWorldX(x);
-         const float worldY = screenToWorldY(y - kTitleBarHeight);
-         for (auto& [id, module] : mModules)
-         {
-            if (!module->hitTest(worldX, worldY))
-               continue;
-            mHoverModuleId = id;
-            mHoverTitleBar = worldY < module->getY() + Module::kTitleBarHeight;
-            if (!mHoverTitleBar)
-               mHoverControl = module->controlNameAt(worldX, worldY);
+         const float worldX = canvasToWorldX(x);
+         const float worldY = canvasToWorldY(y);
+         const int id = moduleAtWorldLocked(worldX, worldY);
+         if (id < 0)
             return;
-         }
+         const Module& module = *mModules[id];
+         mHoverModuleId = id;
+         mHoverTitleBar = worldY < module.getY() + Module::kTitleBarHeight;
+         if (!mHoverTitleBar)
+            mHoverControl = module.controlNameAt(worldX, worldY);
       }
 
       std::string ModuleCanvas::hoverHelpText() const
@@ -335,22 +490,30 @@ namespace bespoke
       {
          Lock lock(mMutex);
          (void)deltaX;
-         float zoomFactor = 1.0f - deltaY * 0.001f;
+         // Over the spawn / find menu the wheel scrolls its rows.
+         if (scrollSpawnMenuLocked(deltaY, mouseX, mouseY))
+            return;
+         const float zoomFactor = std::max(0.1f, 1.0f - deltaY * 0.001f);
          zoom(zoomFactor, mouseX, mouseY);
       }
 
       void ModuleCanvas::onKeyDown(int keyCode, int modifiers)
       {
          Lock lock(mMutex);
-         static const int kKeyDelete = 46;
-         static const int kKeyBackspace = 8;
-         static const int kKeySpace = 32;
-         static const int kKeyEscape = 27;
-         static const int kKeySlash = 191;
-         static const int kKeyK = 75;
+         const bool command = (modifiers & (kModCtrl | kModMeta)) != 0;
+         const bool shift = (modifiers & kModShift) != 0;
 
-         static const int kKeyY = 89;
-         static const int kKeyZ = 90;
+         if (mTextEditKind != TextEditKind::None)
+         {
+            handleTextEditKeyLocked(keyCode, modifiers);
+            return;
+         }
+
+         if (mContextMenuModuleId >= 0)
+         {
+            handleContextMenuKeyLocked(keyCode);
+            return;
+         }
 
          if (mMidiLearnModuleId >= 0)
          {
@@ -369,18 +532,23 @@ namespace bespoke
          }
 
          // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo.
-         if (!mSpawnMenuOpen && (modifiers & (4 | 8)) != 0 && (keyCode == kKeyZ || keyCode == kKeyY))
+         if (!mSpawnMenuOpen && command && (keyCode == kKeyZ || keyCode == kKeyY))
          {
-            if (keyCode == kKeyY || (modifiers & 1) != 0)
+            if (keyCode == kKeyY || shift)
                redo();
             else
                undo();
             return;
          }
 
-         if (!mSpawnMenuOpen && ((keyCode == kKeySlash || keyCode == '/') || ((modifiers & 4) != 0 && keyCode == kKeyK)))
+         if (!mSpawnMenuOpen && ((keyCode == kKeySlash || keyCode == '/') || (command && keyCode == kKeyK)))
          {
             openSpawnMenu(mLastMouseX, std::max(mLastMouseY, kTitleBarHeight + 4.0f));
+            return;
+         }
+         if (!mSpawnMenuOpen && command && keyCode == kKeyF)
+         {
+            openFindMenu();
             return;
          }
 
@@ -390,21 +558,50 @@ namespace bespoke
             return;
          }
 
-         if (keyCode == kKeySpace && mTransport)
+         if (command && keyCode == kKeyA)
+         {
+            selectAll();
+            return;
+         }
+         if (command && keyCode == kKeyD)
+         {
+            duplicateSelection();
+            return;
+         }
+         // Shift+1 frames everything (or the selection), Shift+0 is 100%.
+         if (shift && !command && keyCode == kKeyOne)
+         {
+            zoomToFit();
+            return;
+         }
+         if (shift && !command && keyCode == kKeyZero)
+         {
+            resetZoom();
+            return;
+         }
+         if (keyCode == kKeyF2 && mSelection.size() == 1)
+         {
+            beginRename(mSelection.front());
+            return;
+         }
+         if (keyCode == kKeyEscape)
+         {
+            mSelection.clear();
+            return;
+         }
+
+         if (keyCode == kKeySpace && mTransport && (modifiers & kModAlt) == 0)
          {
             toggleTransportPlaying();
             return;
          }
 
-         // Delete key removes selected module
          if (keyCode == kKeyDelete || keyCode == kKeyBackspace)
          {
-            if (mDraggedModuleId >= 0)
-            {
-               deleteModule(mDraggedModuleId);
-               mDraggedModuleId = -1;
-            }
+            deleteSelection();
+            return;
          }
+         (void)kKeyEnter;
       }
 
    } // namespace wasm

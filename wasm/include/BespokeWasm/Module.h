@@ -27,12 +27,28 @@ namespace bespoke
          int getId() const { return mId; }
          const std::string& getType() const { return mType; }
          const std::string& getName() const { return mName; }
+         /** What the title bar shows: the user's title (context menu > Rename), else getName(). */
+         const std::string& displayName() const { return mTitle.empty() ? mName : mTitle; }
+         const std::string& getTitle() const { return mTitle; }
+         void setTitle(const std::string& title) { mTitle = title; }
          ModuleCategory getCategory() const { return mCategory; }
 
          float getX() const { return mX; }
          float getY() const { return mY; }
          float getWidth() const { return mWidth; }
          float getHeight() const { return mHeight; }
+         /** Drawn and hit-tested height: just the title bar while minimized. */
+         float visualHeight() const { return mMinimized ? kTitleBarHeight : mHeight; }
+         /**
+          * World position of a port: inputs on the left edge, outputs on the right, one row each below
+          * the title bar (all on the title bar while minimized). Drawing, cables and hit tests use this.
+          */
+         float portWorldX(bool output) const { return output ? mX + mWidth : mX; }
+         float portWorldY(int index) const
+         {
+            return mMinimized ? mY + kTitleBarHeight * 0.5f
+                              : mY + kTitleBarHeight + kPortTopOffset + static_cast<float>(index) * kPortSpacing;
+         }
          void setPosition(float x, float y)
          {
             mX = x;
@@ -53,6 +69,8 @@ namespace bespoke
          const std::vector<Port>& getOutputs() const { return mOutputs; }
 
          virtual void render(Renderer2D& renderer, float canvasOffsetX, float canvasOffsetY, float scale);
+         /** A minimized module: its title bar with every port on it (the canvas draws this instead of render()). */
+         void renderMinimized(Renderer2D& renderer, float canvasOffsetX, float canvasOffsetY, float scale);
 
          bool hitTest(float worldX, float worldY) const;
          bool hitTitleBar(float worldX, float worldY) const;
@@ -126,10 +144,13 @@ namespace bespoke
          bool mMinimized;
          std::vector<Port> mInputs;
          std::vector<Port> mOutputs;
+         std::string mTitle;
 
       public:
          static constexpr float kTitleBarHeight = 18.0f;
          static constexpr float kPortRadius = 5.0f;
+         static constexpr float kPortTopOffset = 10.0f;
+         static constexpr float kPortSpacing = 15.0f;
       };
 
    } // namespace wasm

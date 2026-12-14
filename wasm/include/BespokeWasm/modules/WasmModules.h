@@ -251,6 +251,20 @@ namespace bespoke
          float mGate = 0.75f;
       };
 
+      /** A text note on the canvas ("comment"); no ports, no audio. */
+      class CommentModule : public Module
+      {
+      public:
+         CommentModule(int id);
+         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         void setStringProperty(const std::string& name, const std::string& value) override;
+         std::string getStringProperty(const std::string& name) const override;
+         std::vector<std::string> stringPropertyNames() const override;
+
+      private:
+         std::string mText;
+      };
+
       class ScriptModule : public Module
       {
       public:

@@ -19,15 +19,68 @@ precision highp float;
 layout(location = 0) in vec2 aPosition;
 layout(location = 1) in vec2 aTexcoord;
 layout(location = 2) in vec4 aColor;
+layout(location = 3) in vec4 aShape;
 uniform vec2 uViewSize;
 out vec2 vTexcoord;
 out vec4 vColor;
+out vec4 vShape;
 void main() {
     float clipX = (aPosition.x / uViewSize.x) * 2.0 - 1.0;
     float clipY = 1.0 - (aPosition.y / uViewSize.y) * 2.0;
     gl_Position = vec4(clipX, clipY, 0.0, 1.0);
     vTexcoord = aTexcoord;
     vColor = aColor;
+    vShape = aShape;
+}
+)";
+      }
+
+      // Rounded rect / circle: vTexcoord is the offset from the center in px, vShape is
+      // (half width, half height, corner radius, stroke width; 0 = fill). Mirrors fs_sdf_shape.
+      const char* gl2SdfShapeFragmentSrc()
+      {
+         return R"(#version 300 es
+precision highp float;
+in vec2 vTexcoord;
+in vec4 vColor;
+in vec4 vShape;
+out vec4 fragColor;
+void main() {
+    vec2 halfSize = vShape.xy;
+    float radius = vShape.z;
+    vec2 q = abs(vTexcoord) - halfSize + vec2(radius);
+    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    if (vShape.w > 0.0) {
+        d = abs(d) - vShape.w * 0.5;
+    }
+    float aa = max(fwidth(vTexcoord.x), 1e-4);
+    float coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    fragColor = vec4(vColor.rgb, vColor.a * coverage);
+}
+)";
+      }
+
+      // Canvas dot grid: vTexcoord counts cells from a dot, vShape is (cell w px, cell h px, dot radius px, 0).
+      const char* gl2DotGridFragmentSrc()
+      {
+         return R"(#version 300 es
+precision highp float;
+in vec2 vTexcoord;
+in vec4 vColor;
+in vec4 vShape;
+out vec4 fragColor;
+void main() {
+    vec2 cell = vTexcoord - floor(vTexcoord + 0.5);
+    float d = length(cell * vShape.xy) - vShape.z;
+    float aa = max(fwidth(vTexcoord.x) * vShape.x, 1e-4);
+    float coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    fragColor = vec4(vColor.rgb, vColor.a * coverage);
 }
 )";
       }

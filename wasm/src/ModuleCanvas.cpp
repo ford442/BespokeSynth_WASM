@@ -15,6 +15,7 @@
 #include "BespokeWasm/AudioProcessPlan.h"
 #include "BespokeWasm/AudioAnalysis.h"
 #include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WidgetPainter.h"
 #include "BespokeWasm/PixelFont.h"
 #include <algorithm>
 #include <array>
@@ -33,12 +34,14 @@ namespace bespoke
          auto transport = std::make_unique<TransportModule>(mNextModuleId++);
          transport->setPosition(20, 50);
          mTransport = transport.get();
+         mZOrder.push_back(mTransport->getId());
          mModules[mTransport->getId()] = std::move(transport);
 
          // Create persistent Scale module
          auto scaleModule = std::make_unique<ScaleModule>(mNextModuleId++);
          scaleModule->setPosition(290, 50);
          mScaleModule = scaleModule.get();
+         mZOrder.push_back(mScaleModule->getId());
          mModules[mScaleModule->getId()] = std::move(scaleModule);
 
          Lock lock(mMutex);
@@ -81,6 +84,8 @@ namespace bespoke
          printf("ModuleCanvas: Created module '%s' (id=%d) at (%.1f, %.1f)\n",
                 module->serializedType().c_str(), id, x, y);
          mModules[id] = std::move(module);
+         mZOrder.erase(std::remove(mZOrder.begin(), mZOrder.end(), id), mZOrder.end());
+         mZOrder.push_back(id);
          if (!mMidiMapFromPatch)
             seedDefaultMidiCcMapLocked();
          publishAudioGraphSnapshotLocked();
@@ -139,29 +144,7 @@ namespace bespoke
             return;
 
          if (mUndoSuppressDepth == 0)
-         {
-            UndoCommand command;
-            command.kind = UndoCommand::Kind::RemoveModule;
-            command.module = captureModuleLocked(*it->second);
-            for (const auto& conn : mConnections)
-            {
-               if (conn.sourceModuleId == moduleId || conn.destModuleId == moduleId)
-                  command.connections.push_back({ conn.sourceModuleId, conn.sourcePortIndex,
-                                                  conn.destModuleId, conn.destPortIndex });
-            }
-            for (const auto& cable : mDanglingConnections)
-            {
-               if (cable.sourceModuleId == moduleId || cable.destModuleId == moduleId)
-                  command.connections.push_back({ cable.sourceModuleId, cable.sourcePortIndex,
-                                                  cable.destModuleId, cable.destPortIndex });
-            }
-            for (const auto& binding : mMidiCcMap)
-            {
-               if (binding.moduleId == moduleId)
-                  command.bindings.push_back(binding);
-            }
-            recordLocked(std::move(command));
-         }
+            recordLocked(removeModuleCommandLocked(moduleId));
          deleteModuleLocked(moduleId);
       }
 
@@ -194,6 +177,18 @@ namespace bespoke
             mDraggedModuleId = -1;
          if (mControlModuleId == moduleId)
             mControlModuleId = -1;
+         if (mContextMenuModuleId == moduleId)
+            mContextMenuModuleId = -1;
+         if (mTextEditModuleId == moduleId)
+         {
+            mTextEditKind = TextEditKind::None;
+            mTextEditModuleId = -1;
+         }
+         if (mHoverModuleId == moduleId)
+            mHoverModuleId = -1;
+         mGroupDragStart.erase(moduleId);
+         mSelection.erase(std::remove(mSelection.begin(), mSelection.end(), moduleId), mSelection.end());
+         mZOrder.erase(std::remove(mZOrder.begin(), mZOrder.end(), moduleId), mZOrder.end());
 
          mModules.erase(moduleId);
          refreshPlaceholderBadgesLocked();
@@ -416,18 +411,24 @@ namespace bespoke
       bool ModuleCanvas::findPortAt(float worldX, float worldY, bool output, int& moduleId, int& portIndex) const
       {
          const float hitRadius = Module::kPortRadius + 4.0f;
-         for (const auto& [id, module] : mModules)
+         // Topmost module first, as for every other hit test.
+         for (auto zit = mZOrder.rbegin(); zit != mZOrder.rend(); ++zit)
          {
-            const auto& ports = output ? module->getOutputs() : module->getInputs();
-            const float portX = module->getX() + (output ? module->getWidth() : 0.0f);
-            for (size_t index = 0; index < ports.size(); ++index)
+            const auto it = mModules.find(*zit);
+            if (it == mModules.end())
+               continue;
+            const Module& module = *it->second;
+            const auto& ports = output ? module.getOutputs() : module.getInputs();
+            const float portX = module.portWorldX(output);
+            // A minimized module's ports share one point: it stands for the first port.
+            const size_t count = module.isMinimized() ? std::min<size_t>(ports.size(), 1) : ports.size();
+            for (size_t index = 0; index < count; ++index)
             {
-               const float portY = module->getY() + Module::kTitleBarHeight + 10.0f + static_cast<float>(index) * 15.0f;
                const float dx = worldX - portX;
-               const float dy = worldY - portY;
+               const float dy = worldY - module.portWorldY(static_cast<int>(index));
                if (dx * dx + dy * dy <= hitRadius * hitRadius)
                {
-                  moduleId = id;
+                  moduleId = module.getId();
                   portIndex = static_cast<int>(index);
                   return true;
                }
@@ -436,42 +437,46 @@ namespace bespoke
          return false;
       }
 
+      bool ModuleCanvas::cableScreenEnds(const Connection& conn, float& x1, float& y1, float& x2, float& y2) const
+      {
+         const auto sourceIt = mModules.find(conn.sourceModuleId);
+         const auto destIt = mModules.find(conn.destModuleId);
+         if (sourceIt == mModules.end() || destIt == mModules.end())
+            return false;
+         const Module& source = *sourceIt->second;
+         const Module& dest = *destIt->second;
+         x1 = worldToScreenX(source.portWorldX(true));
+         y1 = worldToScreenY(source.portWorldY(conn.sourcePortIndex));
+         x2 = worldToScreenX(dest.portWorldX(false));
+         y2 = worldToScreenY(dest.portWorldY(conn.destPortIndex));
+         return true;
+      }
+
+      int ModuleCanvas::connectionAtScreenLocked(float screenX, float screenY) const
+      {
+         // The curve as drawn (CableCurve), within a few pixels of its centre line; newest cable on top.
+         const float threshold = std::max(6.0f, 3.0f * mScale);
+         for (int i = static_cast<int>(mConnections.size()) - 1; i >= 0; --i)
+         {
+            float x1 = 0.0f, y1 = 0.0f, x2 = 0.0f, y2 = 0.0f;
+            if (!cableScreenEnds(mConnections[static_cast<size_t>(i)], x1, y1, x2, y2))
+               continue;
+            if (CableCurve(x1, y1, x2, y2, kCableSag).distanceTo(screenX, screenY) <= threshold)
+               return i;
+         }
+         return -1;
+      }
+
       bool ModuleCanvas::removeConnectionAt(float screenX, float screenY)
       {
-         const float canvasTop = kTitleBarHeight;
-         const float threshold = 8.0f;
-         for (auto it = mConnections.begin(); it != mConnections.end(); ++it)
-         {
-            auto sourceIt = mModules.find(it->sourceModuleId);
-            auto destIt = mModules.find(it->destModuleId);
-            if (sourceIt == mModules.end() || destIt == mModules.end())
-               continue;
-            const Module& source = *sourceIt->second;
-            const Module& dest = *destIt->second;
-            const float x1 = (source.getX() + source.getWidth() + mOffsetX) * mScale;
-            const float y1 = (source.getY() + Module::kTitleBarHeight + 10.0f + static_cast<float>(it->sourcePortIndex) * 15.0f + mOffsetY) * mScale + canvasTop;
-            const float x2 = (dest.getX() + mOffsetX) * mScale;
-            const float y2 = (dest.getY() + Module::kTitleBarHeight + 10.0f + static_cast<float>(it->destPortIndex) * 15.0f + mOffsetY) * mScale + canvasTop;
-            const float dx = x2 - x1;
-            const float dy = y2 - y1;
-            const float lengthSquared = dx * dx + dy * dy;
-            const float t = lengthSquared > 0.0f
-                            ? std::max(0.0f, std::min(1.0f, ((screenX - x1) * dx + (screenY - y1) * dy) / lengthSquared))
-                            : 0.0f;
-            const float px = x1 + t * dx;
-            const float py = y1 + t * dy;
-            const float distanceX = screenX - px;
-            const float distanceY = screenY - py;
-            if (distanceX * distanceX + distanceY * distanceY <= threshold * threshold)
-            {
-               recordLocked(UndoCommand::cable(
-               UndoCommand::Kind::Disconnect,
-               { it->sourceModuleId, it->sourcePortIndex, it->destModuleId, it->destPortIndex }));
-               mConnections.erase(it);
-               return true;
-            }
-         }
-         return false;
+         const int index = connectionAtScreenLocked(screenX, screenY);
+         if (index < 0)
+            return false;
+         const Connection& conn = mConnections[static_cast<size_t>(index)];
+         recordLocked(UndoCommand::cable(UndoCommand::Kind::Disconnect,
+                                         { conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex }));
+         mConnections.erase(mConnections.begin() + index);
+         return true;
       }
 
       ModuleCanvas::StateSnapshot ModuleCanvas::createStateSnapshot() const
@@ -490,8 +495,13 @@ namespace bespoke
          snapshot.modules.reserve(mModules.size());
          snapshot.connections.reserve(mConnections.size());
 
-         for (const auto& [id, module] : mModules)
+         // Modules in drawing order, so a reload stacks them the same way.
+         for (const int id : mZOrder)
          {
+            const auto found = mModules.find(id);
+            if (found == mModules.end())
+               continue;
+            const auto& module = found->second;
             StateModule stateModule;
             stateModule.id = id;
             stateModule.type = module->serializedType();
@@ -499,6 +509,7 @@ namespace bespoke
             stateModule.y = module->getY();
             stateModule.minimized = module->isMinimized();
             stateModule.enabled = module->isEnabled();
+            stateModule.title = module->getTitle();
             stateModule.controls = moduleControlMap(*module);
             stateModule.extras = moduleStringMap(*module);
             snapshot.modules.push_back(stateModule);
@@ -524,7 +535,11 @@ namespace bespoke
          Lock lock(mMutex);
          UndoSuppressor suppress(mUndoSuppressDepth);
          std::unordered_map<int, int> idMap;
+         std::vector<int> loadOrder;
          mMidiMapFromPatch = true;
+         mSelection.clear();
+         closeContextMenu();
+         mTextEditKind = TextEditKind::None;
          cancelMidiLearn();
 
          clearUserModules();
@@ -574,24 +589,8 @@ namespace bespoke
                continue;
 
             idMap[stateModule.id] = newId;
-            module->setPosition(stateModule.x, stateModule.y);
-            module->setMinimized(stateModule.minimized);
-            module->setEnabled(stateModule.enabled);
-
-            // A loaded control is untrusted: bring it into its descriptor's range before any module
-            // code (index math, DSP setup) sees it. Controls without a descriptor (a placeholder's
-            // preserved ones) only have to be finite.
-            const WasmModuleAdapter* adapter = registry.find(stateModule.type);
-            for (const auto& [name, value] : stateModule.controls)
-            {
-               const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
-               if (param)
-                  module->setControlValue(name, sanitizeParamValue(*param, value));
-               else if (std::isfinite(value))
-                  module->setControlValue(name, value);
-            }
-            for (const auto& [name, value] : stateModule.extras)
-               module->setStringProperty(name, value);
+            applyStateModuleLocked(*module, stateModule);
+            loadOrder.push_back(newId);
          }
 
          for (const auto& stateConn : snapshot.connections)
@@ -610,6 +609,21 @@ namespace bespoke
          }
          refreshPlaceholderBadgesLocked();
 
+         // Stack modules in the order the patch lists them (its saved z-order); anything it does
+         // not mention (Transport / Scale in an old patch) stays underneath.
+         std::vector<int> zOrder;
+         for (const int id : mZOrder)
+         {
+            if (std::find(loadOrder.begin(), loadOrder.end(), id) == loadOrder.end())
+               zOrder.push_back(id);
+         }
+         for (const int id : loadOrder)
+         {
+            if (mModules.count(id) && std::find(zOrder.begin(), zOrder.end(), id) == zOrder.end())
+               zOrder.push_back(id);
+         }
+         mZOrder = std::move(zOrder);
+
          mMidiNoteChannel = snapshot.midiNoteChannel;
          mMidiCcMap.clear();
          for (auto binding : snapshot.midiCcMap)
@@ -626,18 +640,46 @@ namespace bespoke
          return true;
       }
 
+      void ModuleCanvas::applyStateModuleLocked(Module& module, const StateModule& stateModule)
+      {
+         module.setPosition(stateModule.x, stateModule.y);
+         module.setMinimized(stateModule.minimized);
+         module.setEnabled(stateModule.enabled);
+         std::string title = stateModule.title;
+         truncateUtf8(title, kMaxModuleTitleLength);
+         module.setTitle(title);
+
+         // A loaded control is untrusted: bring it into its descriptor's range before any module
+         // code (index math, DSP setup) sees it. Controls without a descriptor (a placeholder's
+         // preserved ones) only have to be finite.
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(stateModule.type);
+         for (const auto& [name, value] : stateModule.controls)
+         {
+            const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
+            if (param)
+               module.setControlValue(name, sanitizeParamValue(*param, value));
+            else if (std::isfinite(value))
+               module.setControlValue(name, value);
+         }
+         for (const auto& [name, value] : stateModule.extras)
+            module.setStringProperty(name, value);
+      }
+
       void ModuleCanvas::zoom(float factor, float centerX, float centerY)
       {
          Lock lock(mMutex);
-         float worldCenterX = screenToWorldX(centerX);
-         float worldCenterY = screenToWorldY(centerY);
+         if (!(factor > 0.0f) || !std::isfinite(factor))
+            return;
+         // The anchor is a screen point; the world starts below the canvas title bar.
+         const float anchorY = centerY - kTitleBarHeight;
+         const float worldCenterX = screenToWorldX(centerX);
+         const float worldCenterY = screenToWorldY(anchorY);
 
-         mScale *= factor;
-         mScale = std::max(0.25f, std::min(4.0f, mScale));
+         mScale = std::max(kMinScale, std::min(kMaxScale, mScale * factor));
 
-         // Adjust offset to keep the zoom centered
+         // Keep the world point under the anchor where it was.
          mOffsetX = centerX / mScale - worldCenterX;
-         mOffsetY = centerY / mScale - worldCenterY;
+         mOffsetY = anchorY / mScale - worldCenterY;
       }
 
       float ModuleCanvas::screenToWorldX(float screenX) const
@@ -686,7 +728,7 @@ namespace bespoke
          Lock lock(mMutex);
          mOffsetX = offsetX;
          mOffsetY = offsetY;
-         mScale = std::max(0.25f, std::min(4.0f, scale));
+         mScale = std::isfinite(scale) ? std::max(kMinScale, std::min(kMaxScale, scale)) : 1.0f;
       }
 
    } // namespace wasm

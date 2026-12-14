@@ -156,15 +156,13 @@ namespace bespoke
       bool ModuleCanvas::armMidiLearnAt(float screenX, float screenY)
       {
          Lock lock(mMutex);
-         const float worldX = screenToWorldX(screenX);
-         const float worldY = screenToWorldY(screenY - kTitleBarHeight);
-         for (const auto& [id, module] : mModules)
-         {
-            if (!module->hitTest(worldX, worldY))
-               continue;
-            return armMidiLearn(id, module->controlNameAt(worldX, worldY));
-         }
-         return false;
+         const float worldX = canvasToWorldX(screenX);
+         const float worldY = canvasToWorldY(screenY);
+         const int id = moduleAtWorldLocked(worldX, worldY);
+         // The title bar is for selection (Shift-click toggles it); learn arms from the body.
+         if (id < 0 || mModules[id]->hitTitleBar(worldX, worldY) || mModules[id]->isMinimized())
+            return false;
+         return armMidiLearn(id, mModules[id]->controlNameAt(worldX, worldY));
       }
 
       void ModuleCanvas::cancelMidiLearn()

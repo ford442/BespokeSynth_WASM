@@ -45,6 +45,7 @@ namespace bespoke
             float y = 0.0f;
             bool minimized = false;
             bool enabled = true;
+            std::string title; ///< user title from Rename ("" = the type's display name)
             std::map<std::string, float> controls;
             std::map<std::string, std::string> extras;
          };
@@ -195,6 +196,77 @@ namespace bespoke
          void renderSpawnMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
          void renderHoverHelp(Renderer2D& renderer, int viewWidth, int viewHeight);
 
+         /** What the last render() drew: modules and cables after culling. */
+         struct RenderStats
+         {
+            int modulesDrawn = 0;
+            int modulesCulled = 0;
+            int cablesDrawn = 0;
+            int cablesCulled = 0;
+         };
+         RenderStats lastRenderStats() const;
+
+         // --- Selection and z-order (ModuleCanvasEdit.cpp) ---------------------------------------
+         /** Selected module ids, in the order they were selected. */
+         std::vector<int> selection() const;
+         bool isSelected(int moduleId) const;
+         void setSelection(const std::vector<int>& moduleIds);
+         void selectAll();
+         void clearSelection();
+         /** Deletes every selected module that can be deleted (not Transport / Scale) as one undo step. */
+         void deleteSelection();
+         /** Drawing order, bottom first. Hit tests walk it top first; clicking a module raises it. */
+         std::vector<int> zOrder() const;
+         void bringToFront(int moduleId);
+         /** Topmost module under a screen point, or -1. */
+         int moduleAtScreen(float screenX, float screenY) const;
+
+         // --- Clipboard (patch JSON, so it also works across tabs) --------------------------------
+         /** The selected modules, the cables between them and their CC bindings as patch JSON ("" if none). */
+         std::string copySelectionJson() const;
+         /**
+          * Adds the modules of a patch JSON (a copySelectionJson() result or any saved patch) with
+          * fresh ids, centred on the screen point, as one undo step, and selects them. Transport and
+          * Scale are skipped. Returns the new ids (empty when the text is not a patch).
+          */
+         std::vector<int> pasteJson(const std::string& json, float screenX, float screenY);
+         /** Copy + paste of the selection, offset by a grid step. */
+         std::vector<int> duplicateSelection();
+
+         // --- Module attributes (undoable) --------------------------------------------------------
+         bool setModuleEnabled(int moduleId, bool enabled);
+         bool setModuleMinimized(int moduleId, bool minimized);
+         bool setModuleTitle(int moduleId, const std::string& title);
+
+         // --- View --------------------------------------------------------------------------------
+         /** Frames every module (or the selection, when there is one) in the last rendered view. */
+         void zoomToFit();
+         /** 100% zoom, keeping the view's centre. */
+         void resetZoom();
+         /** Centres the view on a module and selects it ("find module"). */
+         bool focusModule(int moduleId);
+
+         // --- Menus and text entry ----------------------------------------------------------------
+         /** The module context menu (right-click / long-press on a module). */
+         void openContextMenu(int moduleId, float screenX, float screenY);
+         bool isContextMenuOpen() const;
+         void closeContextMenu();
+         /** Labels of the open context menu's items ([] when closed). */
+         std::vector<std::string> contextMenuItems() const;
+         /** Runs a context menu item by label (as a click would). */
+         bool runContextMenuItem(const std::string& label);
+         /** "Find module": the spawn menu's search over modules already on the canvas. */
+         void openFindMenu();
+         bool isFindMenuOpen() const;
+         /** Rename (title) or comment text editing in place; Enter commits, Escape cancels. */
+         void beginRename(int moduleId);
+         void beginCommentEdit(int moduleId);
+         bool isEditingText() const;
+         /** Any canvas text field has the keyboard: spawn / find search, rename, comment text. */
+         bool isTextEntryActive() const;
+         /** Typed text (UTF-8) for the active text field; the host sends it instead of key codes. */
+         void onTextInput(const std::string& text);
+
          void onMouseDown(float x, float y, int button) { onMouseDown(x, y, button, 0); }
          /** modifiers: 1 shift, 2 alt, 4 ctrl, 8 meta (same bits as key events). */
          void onMouseDown(float x, float y, int button, int modifiers);
@@ -262,6 +334,10 @@ namespace bespoke
          void restoreCableLocked(const UndoConnection& cable);
          void deleteModuleLocked(int moduleId);
          UndoModuleState captureModuleLocked(const Module& module) const;
+         /** RemoveModule command for a module: its state, cables and CC bindings (for undo). */
+         UndoCommand removeModuleCommandLocked(int moduleId) const;
+         /** Position, flags, title and (clamped) controls / extras of a loaded or pasted module. */
+         void applyStateModuleLocked(Module& module, const StateModule& state);
          void restoreModuleLocked(const UndoModuleState& state);
          void recordLocked(UndoCommand command, bool coalesce = false);
          void applyCommandLocked(const UndoCommand& command, bool forward);
@@ -275,6 +351,10 @@ namespace bespoke
          bool findPortAt(float worldX, float worldY, bool output, int& moduleId, int& portIndex) const;
          bool portsAreCompatible(int sourceId, int sourcePort, int destId, int destPort) const;
          bool removeConnectionAt(float screenX, float screenY);
+         /** Screen positions of a cable's ends (false if a module is missing). */
+         bool cableScreenEnds(const Connection& conn, float& x1, float& y1, float& x2, float& y2) const;
+         /** Index into mConnections of the cable drawn under a screen point, or -1. */
+         int connectionAtScreenLocked(float screenX, float screenY) const;
          void buildAudioGraphSnapshotLocked(AudioGraphSnapshot& snapshot) const;
          void publishAudioGraphSnapshotLocked();
          /**
@@ -291,12 +371,77 @@ namespace bespoke
          /** Spawn-menu row under the pointer becomes the selection (its help shows). */
          void handleSpawnMenuHoverLocked(float x, float y);
          void updateHoverLocked(float x, float y);
+         /** Screen point (below the canvas title bar) to world. */
+         float canvasToWorldX(float screenX) const { return screenToWorldX(screenX); }
+         float canvasToWorldY(float screenY) const { return screenToWorldY(screenY - kTitleBarHeight); }
+         float worldToScreenX(float worldX) const { return (worldX + mOffsetX) * mScale; }
+         float worldToScreenY(float worldY) const { return (worldY + mOffsetY) * mScale + kTitleBarHeight; }
+         int moduleAtWorldLocked(float worldX, float worldY) const;
+         bool isPermanentLocked(int moduleId) const;
+         void selectOnlyLocked(int moduleId);
+         void deleteModulesLocked(const std::vector<int>& moduleIds);
+         std::string copyModulesJsonLocked(const std::vector<int>& moduleIds) const;
+         std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY);
+         void renderSelectionOverlay(Renderer2D& renderer);
+         void renderContextMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
+         void renderTextEdit(Renderer2D& renderer);
+         bool handleContextMenuClickLocked(float x, float y);
+         void handleContextMenuKeyLocked(int keyCode);
+         void runContextMenuItemLocked(int index);
+         void handleTextEditKeyLocked(int keyCode, int modifiers);
+         void commitTextEditLocked();
+         /** Mouse-down on an input port with cables: lift the newest one and drag it from its source. */
+         bool beginCableRedragLocked(float worldX, float worldY);
+         void fitWorldRectLocked(float minX, float minY, float maxX, float maxY);
+         /** Spawn menu rows in Find mode: modules matching the search, by display name. */
+         std::vector<int> findMenuModulesLocked() const;
+         int spawnMenuRowCountLocked() const;
+         void ensureSpawnSelectionVisibleLocked();
+         /** Wheel over the open spawn / find menu: scrolls its rows (true if the pointer was over it). */
+         bool scrollSpawnMenuLocked(float deltaY, float mouseX, float mouseY);
          void updateHoverTargetLocked(float x, float y);
          std::map<std::string, float> moduleControlMap(const Module& module) const;
          std::map<std::string, std::string> moduleStringMap(const Module& module) const;
          void seedDefaultMidiCcMapLocked();
 
          std::unordered_map<int, std::unique_ptr<Module>> mModules;
+         /** Drawing order of mModules' ids, bottom first. */
+         std::vector<int> mZOrder;
+         std::vector<int> mSelection;
+         bool mIsMarquee = false;
+         float mMarqueeStartX = 0.0f, mMarqueeStartY = 0.0f; // screen
+         float mMarqueeEndX = 0.0f, mMarqueeEndY = 0.0f;
+         std::vector<int> mMarqueeBaseSelection; // shift-marquee adds to this
+         /** Group drag: every selected module's start position (one undo step on release). */
+         std::map<int, std::pair<float, float>> mGroupDragStart;
+         /** Cable lifted from an input (re-drag): restored as one undo group with its new end. */
+         bool mRedragActive = false;
+         UndoConnection mRedragOriginal;
+         RenderStats mRenderStats;
+         int mViewHeight = 0;
+
+         enum class MenuMode
+         {
+            Spawn,
+            Find
+         };
+         MenuMode mMenuMode = MenuMode::Spawn;
+         int mSpawnMenuScroll = 0; // first visible row
+
+         int mContextMenuModuleId = -1;
+         float mContextMenuX = 0.0f, mContextMenuY = 0.0f;
+         float mContextMenuRenderX = 0.0f, mContextMenuRenderY = 0.0f;
+         int mContextMenuSelected = 0;
+
+         enum class TextEditKind
+         {
+            None,
+            Title,
+            Comment
+         };
+         TextEditKind mTextEditKind = TextEditKind::None;
+         int mTextEditModuleId = -1;
+         std::string mTextEditBuffer;
          std::vector<Connection> mConnections;
          /** Cables that touch a placeholder: not wired into the graph, but saved back unchanged. */
          std::vector<StateConnection> mDanglingConnections;
@@ -341,7 +486,6 @@ namespace bespoke
          int mUndoSuppressDepth = 0;
          // Gesture capture (committed as one undo step on mouse-up).
          std::map<std::string, float> mGestureControls;
-         float mGestureStartX = 0.0f, mGestureStartY = 0.0f;
 
          int mMidiLearnModuleId = -1;
          std::string mMidiLearnControl;
@@ -366,6 +510,17 @@ namespace bespoke
 
          float spawnButtonX() const { return mViewWidth < 360 ? 8.0f : 140.0f; }
          float analyzerButtonX() const { return spawnButtonX() + 120.0f; }
+         float fitButtonX() const { return analyzerButtonX() + kAnalyzerButtonWidth + 8.0f; }
+         static constexpr float kFitButtonWidth = 44.0f;
+         static constexpr float kContextMenuWidth = 170.0f;
+         static constexpr float kContextMenuRowHeight = 22.0f;
+         static constexpr float kContextMenuPad = 4.0f;
+
+      public:
+         static constexpr float kMinScale = 0.25f;
+         /** Cable sag (fraction of length), shared by drawing and the cable hit test. */
+         static constexpr float kCableSag = 0.2f;
+         static constexpr float kMaxScale = 4.0f;
          static Color getCategoryColor(ModuleCategory cat);
       };
 

@@ -56,6 +56,8 @@ namespace bespoke
          float x, y;
          float u, v;
          Color color;
+         /** SDF shapes and the dot grid: (half width, half height, corner radius, stroke width) in px. */
+         float shape[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
       };
 
       /** The widget fragment shaders both backends implement (render2d.wgsl and its GLSL port). */
@@ -167,6 +169,30 @@ namespace bespoke
     */
          virtual void drawQuad(ShaderKind kind, float x, float y, float w, float h) = 0;
          virtual Color currentFillColor() const = 0;
+
+         /**
+          * Dots of radius `dotRadius` every `spacing` px, one of them at (originX, originY), clipped to
+          * the rect, in the current fill color. The GPU backends draw this as a single shader quad; this
+          * fallback (CPU / recording renderers) draws the circles and stops at 20,000 of them.
+          */
+         virtual void drawDotGrid(float x, float y, float w, float h, float spacing, float originX, float originY,
+                                  float dotRadius)
+         {
+            if (!(spacing > 0.5f) || !(w > 0.0f) || !(h > 0.0f))
+               return;
+            const float startX = originX - spacing * static_cast<float>(static_cast<long>((originX - x) / spacing));
+            const float startY = originY - spacing * static_cast<float>(static_cast<long>((originY - y) / spacing));
+            int budget = 20000;
+            for (float gx = startX < x ? startX + spacing : startX; gx <= x + w && budget > 0; gx += spacing)
+            {
+               for (float gy = startY < y ? startY + spacing : startY; gy <= y + h && budget > 0; gy += spacing)
+               {
+                  circle(gx, gy, dotRadius);
+                  fill();
+                  --budget;
+               }
+            }
+         }
 
          // Live output analyzer (AudioAnalysis ring). A backend that analyses on the GPU
          // draws straight from its own buffers and returns true; otherwise it returns

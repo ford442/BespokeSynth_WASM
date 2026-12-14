@@ -78,6 +78,7 @@ int main()
    test_module_help_table();
    test_module_help_wrap_text();
    test_module_help_canvas();
+   test_canvas_editor();
    test_desktop_import_header();
    test_desktop_import_layout();
    test_desktop_import_cables_and_collisions();
