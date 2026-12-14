@@ -49,12 +49,6 @@ EMSCRIPTEN_KEEPALIVE void bespoke_key_up(int keyCode, int modifiers);
 EMSCRIPTEN_KEEPALIVE int bespoke_create_module(const char* type, float x, float y);
 EMSCRIPTEN_KEEPALIVE void bespoke_delete_module(int moduleId);
 EMSCRIPTEN_KEEPALIVE void bespoke_connect_modules(int sourceId, int destId);
-EMSCRIPTEN_KEEPALIVE int bespoke_get_view_mode(void);
-EMSCRIPTEN_KEEPALIVE void bespoke_set_view_mode(int mode);
-// Enable Mixer/Effects/Sequencer demo tabs (call before or after init).
-// Default product surface is ModuleCanvas; pass 1 for ?legacyPanels=1.
-EMSCRIPTEN_KEEPALIVE void bespoke_set_legacy_panels(int enabled);
-EMSCRIPTEN_KEEPALIVE int bespoke_get_legacy_panels(void);
 
 // Control access
 EMSCRIPTEN_KEEPALIVE void bespoke_set_control_value(int moduleId, const char* controlName, float value);
@@ -95,30 +89,10 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_audio_health_json(void);
 EMSCRIPTEN_KEEPALIVE void bespoke_reset_audio_health(void);
 EMSCRIPTEN_KEEPALIVE void bespoke_set_audio_queue_stats(int depthFrames, int capacityFrames, double externalUnderruns);
 
-// Panel management
-EMSCRIPTEN_KEEPALIVE void bespoke_set_panel(int panelIndex);
-EMSCRIPTEN_KEEPALIVE int bespoke_get_panel(void);
-EMSCRIPTEN_KEEPALIVE int bespoke_get_panel_count(void);
-EMSCRIPTEN_KEEPALIVE const char* bespoke_get_panel_name(int panelIndex);
-EMSCRIPTEN_KEEPALIVE int bespoke_is_panel_loaded(int panelIndex);
-EMSCRIPTEN_KEEPALIVE int bespoke_is_panel_running(int panelIndex);
-EMSCRIPTEN_KEEPALIVE int bespoke_get_panel_frame_count(int panelIndex);
-EMSCRIPTEN_KEEPALIVE void bespoke_log_all_panels_status(void);
-
 // Initialization state queries
 EMSCRIPTEN_KEEPALIVE int bespoke_get_init_state(void);
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_init_error(void);
 EMSCRIPTEN_KEEPALIVE int bespoke_is_fully_initialized(void);
-
-// Control enumeration / inspection API
-// Returns the total number of enumerable controls (knobs, sliders, etc.)
-EMSCRIPTEN_KEEPALIVE int bespoke_get_control_count(void);
-// Returns a JSON string describing the control at the given index:
-//   { "id": <int>, "type": "knob", "label": <str>, "value": <float>,
-//     "min": <float>, "max": <float>, "unit": <str>,
-//     "x": <float>, "y": <float>, "size": <float> }
-// Returns an empty object "{}" for out-of-range indices.
-EMSCRIPTEN_KEEPALIVE const char* bespoke_get_control_info(int index);
 
 // Theming API – runtime color overrides
 // colorId selects the theme slot (see BespokeWasm/Theme.h ThemeColorId enum).
@@ -201,8 +175,17 @@ EMSCRIPTEN_KEEPALIVE void bespoke_pointer_cancel(int pointerId);
 EMSCRIPTEN_KEEPALIVE void bespoke_long_press(int x, int y);
 EMSCRIPTEN_KEEPALIVE void bespoke_canvas_zoom(float factor, float centerX, float centerY);
 EMSCRIPTEN_KEEPALIVE void bespoke_canvas_pan(float dx, float dy);
-// 1 while the canvas owns typing (spawn-menu search); QWERTY piano stays off then.
+// 1 while the canvas owns typing (spawn / find search, rename, comment text); QWERTY piano stays off then.
 EMSCRIPTEN_KEEPALIVE int bespoke_is_text_entry_active(void);
+// Typed text (UTF-8, from KeyboardEvent.key) for the active canvas text field.
+EMSCRIPTEN_KEEPALIVE void bespoke_text_input(const char* utf8);
+EMSCRIPTEN_KEEPALIVE int bespoke_get_selection_count(void);
+// The selection as patch JSON ("" when nothing copyable is selected); valid until the next live JSON call.
+EMSCRIPTEN_KEEPALIVE const char* bespoke_copy_selection_json(void);
+// Pastes patch JSON centred on a canvas point (one undo step); returns how many modules were added.
+EMSCRIPTEN_KEEPALIVE int bespoke_paste_json(const char* json, float x, float y);
+EMSCRIPTEN_KEEPALIVE void bespoke_delete_selection(void);
+EMSCRIPTEN_KEEPALIVE void bespoke_zoom_to_fit(void);
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId);
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_modules_json(void);
 

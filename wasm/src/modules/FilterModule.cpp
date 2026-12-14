@@ -20,7 +20,14 @@ namespace bespoke
       FilterModule::FilterModule(int id)
       : Module(id, "filter", "Filter", ModuleCategory::AudioEffect)
       {
-         setSize(150, 110);
+         setSize(150, 128);
+      }
+
+      float FilterModule::contentOffset() const
+      {
+         // Below the port rows, so the type line does not sit on the CV input's label.
+         const size_t rows = std::max<size_t>(std::max(mInputs.size(), mOutputs.size()), 1);
+         return kTitleBarHeight + kPortTopOffset + kPortSpacing * static_cast<float>(rows - 1) + 8.0f;
       }
 
       void FilterModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
@@ -30,7 +37,7 @@ namespace bespoke
          float screenX = (mX + offsetX) * scale;
          float screenY = (mY + offsetY) * scale;
 
-         const float contentTop = screenY + (kTitleBarHeight + 18) * scale;
+         const float contentTop = screenY + contentOffset() * scale;
          const float valueFont = UITheme::kValueFontSize * scale;
          const float labelFont = UITheme::kLabelFontSize * scale;
          const float lineFont = std::max(valueFont, labelFont);
@@ -74,10 +81,10 @@ namespace bespoke
 
       std::string FilterModule::controlNameAt(float worldX, float worldY) const
       {
-         // Mirrors render(): type, cutoff, resonance text lines under the title bar.
+         // Mirrors render(): type, cutoff, resonance text lines under the ports.
          const float lineFont = std::max(UITheme::kValueFontSize, UITheme::kLabelFontSize);
          const float lineH = textLineSpacing(lineFont, 1.0f);
-         const float localY = worldY - mY - (kTitleBarHeight + 18.0f);
+         const float localY = worldY - mY - contentOffset();
          if (worldX < mX || worldX > mX + mWidth || localY < 0.0f)
             return {};
          const int line = static_cast<int>(localY / lineH);

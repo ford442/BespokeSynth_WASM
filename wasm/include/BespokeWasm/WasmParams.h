@@ -46,6 +46,26 @@ namespace bespoke
          kParamClamp = 1 << 0,
       };
 
+      /**
+       * How the generated panel shows a control (SliderPanelModule rows; see slidersFromParams).
+       * Auto picks Choice for a control with choices, Integer for integer kinds, Percent for a 0..1
+       * float and Decimal otherwise. Hidden keeps it out of the panel (still saved, learnable).
+       */
+      enum class ParamDisplay : uint8_t
+      {
+         Auto,
+         Percent,
+         Decimal,
+         Integer,
+         Decibels,
+         Hertz,
+         Millis,
+         Ratio,
+         Choice,
+         Pan,
+         Hidden,
+      };
+
       /** Offset of a serialized control the audio side never reads (transport bpm, scale root). */
       constexpr uint32_t kUiOnlyParam = 0xFFFFFFFFu;
 
@@ -62,7 +82,17 @@ namespace bespoke
          float smoothingMs = 0.0f;
          uint8_t flags = kParamNoFlags;
 
+         // --- Presentation: what the generated panel, tooltips and MIDI learn show ----------------
+         /** Row label ("" = the name). */
+         const char* label = "";
+         ParamDisplay display = ParamDisplay::Auto;
+         /** Labels of a choice control's values minValue, minValue + 1, ... */
+         std::span<const char* const> choices = {};
+         /** Equal drag distance per octave / decade (frequencies). Requires minValue > 0. */
+         bool logarithmic = false;
+
          constexpr bool isAudio() const { return offset != kUiOnlyParam; }
+         constexpr const char* displayLabel() const { return label && *label ? label : name; }
       };
 
       using ParamTable = std::span<const ParamDescriptor>;

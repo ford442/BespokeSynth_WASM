@@ -47,6 +47,70 @@ namespace bespoke
          return specs;
       }
 
+      namespace
+      {
+         SliderFormat formatFor(const ParamDescriptor& param)
+         {
+            switch (param.display)
+            {
+               case ParamDisplay::Percent:
+                  return SliderFormat::Percent;
+               case ParamDisplay::Decimal:
+                  return SliderFormat::Decimal;
+               case ParamDisplay::Integer:
+                  return SliderFormat::Integer;
+               case ParamDisplay::Decibels:
+                  return SliderFormat::Decibels;
+               case ParamDisplay::Hertz:
+                  return SliderFormat::Hertz;
+               case ParamDisplay::Millis:
+                  return SliderFormat::Millis;
+               case ParamDisplay::Ratio:
+                  return SliderFormat::Ratio;
+               case ParamDisplay::Choice:
+                  return SliderFormat::Choice;
+               case ParamDisplay::Pan:
+                  return SliderFormat::Pan;
+               case ParamDisplay::Auto:
+               case ParamDisplay::Hidden:
+                  break;
+            }
+            if (!param.choices.empty())
+               return SliderFormat::Choice;
+            if (param.kind != ParamKind::Float)
+               return SliderFormat::Integer;
+            return param.minValue == 0.0f && param.maxValue == 1.0f ? SliderFormat::Percent : SliderFormat::Decimal;
+         }
+      }
+
+      std::vector<SliderSpec> slidersFromParams(ParamTable params)
+      {
+         std::vector<SliderSpec> specs;
+         specs.reserve(params.size());
+         for (const ParamDescriptor& param : params)
+         {
+            if (param.display == ParamDisplay::Hidden)
+               continue;
+            SliderSpec spec;
+            spec.name = param.name;
+            spec.label = param.displayLabel();
+            spec.minValue = param.minValue;
+            spec.maxValue = param.maxValue;
+            spec.defaultValue = param.defaultValue;
+            spec.format = formatFor(param);
+            spec.choices.assign(param.choices.begin(), param.choices.end());
+            spec.logarithmic = param.logarithmic && param.minValue > 0.0f;
+            specs.push_back(std::move(spec));
+         }
+         return specs;
+      }
+
+      std::unique_ptr<Module> WasmModuleAdapter::createUiModule(int id) const
+      {
+         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(),
+                                                    slidersFromParams(paramTable()));
+      }
+
       SliderPanelModule::SliderPanelModule(int id,
                                            const std::string& type,
                                            const std::string& name,

@@ -82,6 +82,8 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       private:
+         float contentOffset() const;
+
          float mCutoff = 1000.0f;
          float mResonance = 0.5f;
          int mType = 0;

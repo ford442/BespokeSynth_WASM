@@ -127,9 +127,6 @@ namespace bespoke
          state.initState = InitState::AudioReady;
          reportInitProgress("audio_ready", "Audio engine ready - output opens on Play");
 
-         if (state.legacyPanelsEnabled)
-            ensureLegacyDemoKnobs();
-
          printf("WasmBridge: Creating modular canvas...\n");
          reportInitProgress("controls_init", "Creating modular canvas...");
          state.canvas = std::make_unique<ModuleCanvas>();
@@ -451,7 +448,6 @@ EMSCRIPTEN_KEEPALIVE void bespoke_shutdown(void)
    {
    }
 
-   state.knobs.clear();
    state.canvas.reset();
    state.audioGraphEngine.reset();
    resetScriptNoteQueues();

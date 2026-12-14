@@ -524,8 +524,74 @@ static void test_canvas_view_and_menus()
    TEST("Enter adds the searched module", canvas.getModuleCount() == before + 1 && !canvas.isSpawnMenuOpen());
 }
 
+static void test_filter_labels_do_not_overlap()
+{
+   printf("\n=== Filter panel layout ===\n");
+   ModuleCanvas canvas;
+   canvas.setViewTransform(0, 0, 1.0f);
+   canvas.createModule("filter", 100, 200);
+   RecordingRenderer recorder;
+   recorder.beginFrame(1280, 720, 1.0f, 0.0f);
+   canvas.render(recorder, 1280, 720);
+   float typeY = -1.0f, cvY = -1.0f;
+   for (const auto& call : recorder.calls)
+   {
+      if (call.op == "text" && call.text == "Low-pass")
+         typeY = call.y;
+      if (call.op == "text" && call.text == "CV")
+         cvY = call.y;
+   }
+   // Baselines a full line apart (the type line is 10 px, port labels 9 px).
+   TEST("The Filter's type line sits below its CV port label", typeY > 0.0f && cvY > 0.0f && typeY - cvY >= 10.0f);
+}
+
+static void test_descriptor_driven_panels()
+{
+   printf("\n=== Descriptor-driven panels and learn ranges ===\n");
+   ModuleCanvas canvas;
+   float minValue = 0.0f, maxValue = 0.0f;
+   canvas.controlRangeFor(canvas.findFirstModuleOfType("scale"), "type", minValue, maxValue);
+   TEST("MIDI learn reaches every Scale type", minValue == 0.0f && maxValue == 6.0f);
+   const int sampler = canvas.createModule("sampler", 100, 200);
+   canvas.controlRangeFor(sampler, "mode", minValue, maxValue);
+   TEST("MIDI learn reaches every Sampler mode", minValue == 0.0f && maxValue == 2.0f);
+
+   // A knob-only adapter with no createUiModule override gets its panel from the descriptors.
+   const int crush = canvas.createModule("bitcrush", 300, 200);
+   const auto* panel = dynamic_cast<const SliderPanelModule*>(canvas.getModule(crush));
+   TEST("Bitcrush's panel is generated from its param table", panel != nullptr);
+   canvas.controlRangeFor(crush, "downsamp", minValue, maxValue);
+   TEST("The generated panel reports descriptor ranges", minValue == 1.0f && maxValue == 40.0f);
+   canvas.setModuleControlValue(crush, "downsamp", 12.6f);
+   float value = 0.0f;
+   canvas.getModuleControlValue(crush, "downsamp", value);
+   TEST("An Integer display snaps", value == 13.0f);
+   RecordingRenderer recorder;
+   recorder.beginFrame(1280, 720, 1.0f, 0.0f);
+   canvas.setViewTransform(0, 0, 1.0f);
+   canvas.render(recorder, 1280, 720);
+   TEST("Rows use the descriptor labels", drewText(recorder, "Downsample") && drewText(recorder, "Mix"));
+
+   static constexpr const char* kModes[] = { "One", "Two" };
+   static constexpr ParamDescriptor kTable[] = {
+      { .id = 0, .name = "level" },
+      { .id = 1, .name = "steps", .minValue = 1.0f, .maxValue = 16.0f, .kind = ParamKind::Int },
+      { .id = 2, .name = "mode", .maxValue = 1.0f, .kind = ParamKind::Int, .choices = kModes },
+      { .id = 3, .name = "secret", .display = ParamDisplay::Hidden },
+      { .id = 4, .name = "freq", .minValue = 20.0f, .maxValue = 20000.0f, .label = "Freq", .display = ParamDisplay::Hertz, .logarithmic = true },
+   };
+   const auto specs = slidersFromParams(kTable);
+   TEST("Auto formats follow kind, range and choices",
+        specs.size() == 4 && specs[0].format == SliderFormat::Percent && std::string(specs[0].label) == "level" &&
+        specs[1].format == SliderFormat::Integer && specs[2].format == SliderFormat::Choice &&
+        specs[2].choices.size() == 2 && specs[3].format == SliderFormat::Hertz && specs[3].logarithmic &&
+        std::string(specs[3].label) == "Freq");
+}
+
 void test_canvas_editor()
 {
+   test_descriptor_driven_panels();
+   test_filter_labels_do_not_overlap();
    test_batched_renderer_headroom();
    test_canvas_z_order_and_cables();
    test_canvas_selection_and_clipboard();

@@ -568,13 +568,14 @@ namespace bespoke
             duplicateSelection();
             return;
          }
-         // Shift+1 frames everything (or the selection), Shift+0 is 100%.
-         if (shift && !command && keyCode == kKeyOne)
+         // Shift+1 frames everything (or the selection), Shift+0 is 100%. The web host sends the
+         // shifted character ('!' / ')' on a US layout), native hosts the digit.
+         if (shift && !command && (keyCode == kKeyOne || keyCode == '!'))
          {
             zoomToFit();
             return;
          }
-         if (shift && !command && keyCode == kKeyZero)
+         if (shift && !command && (keyCode == kKeyZero || keyCode == ')'))
          {
             resetZoom();
             return;

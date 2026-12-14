@@ -42,6 +42,8 @@ clockdivider~passes every Nth incoming pulse
 ~divide~let one pulse through out of this many
 ~offset~which pulse in each group gets through
 
+comment~a note on the canvas: right-click it and choose Edit text to write, Shift+Enter for a new line; it makes no sound and saves with the patch
+
 compressor~try to keep volume at a certain level
 ~makeup~gain added after compression, in dB
 ~knee~width of the soft transition around the threshold, in dB

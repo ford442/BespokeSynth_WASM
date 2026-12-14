@@ -93,7 +93,7 @@ namespace bespoke
          if (!vertices.empty())
          {
             ensureVertexCapacity(static_cast<uint32_t>(vertices.size()));
-            const uint64_t bytes = vertices.size() * sizeof(Vertex2D);
+            const size_t bytes = vertices.size() * sizeof(Vertex2D);
             wgpuQueueWriteBuffer(mContext.getQueue(), mVertexBuffer, 0, vertices.data(), bytes);
 
             WGPURenderPassEncoder pass = mContext.getCurrentPass();

@@ -85,11 +85,6 @@ export function isPixelFontRequested(search: string = window.location.search): b
   return new URLSearchParams(search).get('debugFont')?.toLowerCase() === 'pixel';
 }
 
-export function isLegacyPanelsRequested(search: string = window.location.search): boolean {
-  const params = new URLSearchParams(search);
-  return params.get('legacyPanels') === '1' || params.has('legacyPanels');
-}
-
 export function publishRendererBreadcrumbs(
   backend: RendererBackend,
   fallbackReason: string | null = null,

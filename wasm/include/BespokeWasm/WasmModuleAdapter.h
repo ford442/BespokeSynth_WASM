@@ -245,7 +245,12 @@ namespace bespoke
          /** Static tables: the plan and canvas read these per cable without allocating. */
          virtual std::span<const PortDescriptor> inputPorts() const { return {}; }
          virtual std::span<const PortDescriptor> outputPorts() const { return {}; }
-         virtual std::unique_ptr<Module> createUiModule(int id) const = 0;
+         /**
+          * The canvas UI. The default is a SliderPanelModule generated from paramTable() (labels,
+          * display formats, choices: see ParamDisplay), so a module whose controls are all ranged
+          * values needs no UI class. Defined in SliderPanelModule.cpp.
+          */
+         virtual std::unique_ptr<Module> createUiModule(int id) const;
 
          virtual size_t paramsSize() const { return 0; }
          /** Default-construct a Params block (AdapterStorage does this). */

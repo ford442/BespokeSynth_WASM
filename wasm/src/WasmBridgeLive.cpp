@@ -120,7 +120,47 @@ EMSCRIPTEN_KEEPALIVE void bespoke_canvas_pan(float dx, float dy)
 EMSCRIPTEN_KEEPALIVE int bespoke_is_text_entry_active(void)
 {
    auto* c = canvas();
-   return c && runtimeState().viewMode == 0 && c->isSpawnMenuOpen() ? 1 : 0;
+   return c && runtimeState().viewMode == 0 && c->isTextEntryActive() ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_text_input(const char* utf8)
+{
+   if (auto* c = canvas(); c && utf8 && runtimeState().viewMode == 0)
+      c->onTextInput(utf8);
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_selection_count(void)
+{
+   auto* c = canvas();
+   return c ? static_cast<int>(c->selection().size()) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE const char* bespoke_copy_selection_json(void)
+{
+   auto& state = runtimeState();
+   auto* c = canvas();
+   state.liveJsonBuffer = c && state.viewMode == 0 ? c->copySelectionJson() : std::string();
+   return state.liveJsonBuffer.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_paste_json(const char* json, float x, float y)
+{
+   auto* c = canvas();
+   if (!c || !json || runtimeState().viewMode != 0)
+      return 0;
+   return static_cast<int>(c->pasteJson(json, x, y).size());
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_delete_selection(void)
+{
+   if (auto* c = canvas(); c && runtimeState().viewMode == 0)
+      c->deleteSelection();
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_zoom_to_fit(void)
+{
+   if (auto* c = canvas(); c && runtimeState().viewMode == 0)
+      c->zoomToFit();
 }
 
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId)

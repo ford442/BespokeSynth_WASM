@@ -178,8 +178,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
    state.renderer->rect(0, 0, static_cast<float>(state.width), static_cast<float>(state.height));
    state.renderer->fill();
 
-   const bool useLegacy = state.legacyPanelsEnabled && state.viewMode != 0;
-   if (!useLegacy && state.canvas)
+   if (state.canvas)
    {
       // A worklet backend owns the device then; bespoke_play makes the same check.
       if (!state.externalAudioActive)
@@ -205,10 +204,6 @@ EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
       // Engine-side peaks work for every backend (SDL, ring, worklet engine) and are measured pre-limit.
       state.canvas->setOutputMeter(takePlayingOutputPeak(0), takePlayingOutputPeak(1));
       state.canvas->render(*state.renderer, state.width, state.height);
-   }
-   else if (useLegacy)
-   {
-      renderDemoPanels();
    }
 
    if (state.fontTestVisible)
@@ -241,7 +236,6 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_render_test_mode(int scene)
    if (!state.canvas)
       return;
 
-   state.viewMode = 0;
 #if defined(BESPOKE_WASM_RENDER_TESTS)
    if (scene == 2)
       state.canvas->setupDrumRenderTestScene();

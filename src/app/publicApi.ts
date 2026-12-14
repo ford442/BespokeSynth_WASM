@@ -44,20 +44,7 @@ export function createPublicApi(app: BespokeSynthApp) {
       app.getModule()?._bespoke_midi_note_off(channel, pitch, time),
     midiCc: (channel: number, cc: number, value: number) =>
       app.getModule()?._bespoke_midi_cc(channel, cc, value),
-    setViewMode: (mode: number) => app.getModule()?._bespoke_set_view_mode(mode),
     getModuleCount: () => app.getModule()?._bespoke_get_module_count() ?? 0,
-    getControlCount: () => app.getModule()?._bespoke_get_control_count() ?? 0,
-    getControlInfo: (index: number) => {
-      const mod = app.getModule();
-      if (!mod) return null;
-      const ptr = mod._bespoke_get_control_info(index);
-      if (!ptr) return null;
-      try {
-        return JSON.parse(mod.UTF8ToString(ptr));
-      } catch {
-        return null;
-      }
-    },
     setThemeColor: (colorId: number, r: number, g: number, b: number, a = 1.0) =>
       app.getModule()?._bespoke_set_theme_color(colorId, r, g, b, a),
     resetTheme: () => app.getModule()?._bespoke_reset_theme(),

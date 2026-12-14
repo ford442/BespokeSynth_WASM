@@ -107,7 +107,7 @@ namespace bespoke
 
       /**
  * NanoVG-like immediate-mode 2D renderer interface: paths, text, transforms, scissor and
- * shader quads. ModuleCanvas, Knob, and demo panels render through this API; composite
+ * shader quads. ModuleCanvas renders through this API; composite
  * widgets (knobs, sliders, cables, meters) go through WidgetPainter on top of it.
  */
       class Renderer2D

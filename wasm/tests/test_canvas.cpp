@@ -248,7 +248,9 @@ void test_midi_learn_and_channel()
    const int clickFilter = clickCanvas.createModule("filter", 300, 155);
    const float lineH = std::max(UITheme::kValueFontSize, UITheme::kLabelFontSize) + 4.0f;
    const float screenX = 320.0f;
-   const float screenY = 155.0f + Module::kTitleBarHeight + 18.0f + lineH * 1.5f + 40.0f;
+   // The filter's text starts under its two port rows (FilterModule::contentOffset).
+   const float contentOffset = Module::kTitleBarHeight + Module::kPortTopOffset + Module::kPortSpacing + 8.0f;
+   const float screenY = 155.0f + contentOffset + lineH * 1.5f + 40.0f;
    clickCanvas.onMouseDown(screenX, screenY, 0, 1);
    TEST("Shift-click arms learn on the clicked control",
         clickCanvas.midiLearnModuleId() == clickFilter && clickCanvas.midiLearnControl() == "cutoff");

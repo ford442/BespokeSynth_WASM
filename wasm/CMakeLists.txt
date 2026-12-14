@@ -76,7 +76,6 @@ option(BESPOKE_WASM_ASYNCIFY "Enable Asyncify support (off unless an async C++ s
 option(BESPOKE_WASM_LTO "Link-time optimization for the Release flavor (slow link; disable for quick CI iteration)" ON)
 option(BESPOKE_WASM_CLOSURE "Minify the Release JS glue with Closure (--closure=1)" ON)
 option(BESPOKE_WASM_SIMD "Compile with -msimd128 and enable wasm_simd128.h DSP kernels (scalar fallback when OFF)" ON)
-option(BESPOKE_WASM_LEGACY_PANELS "Compile Mixer/Effects/Sequencer demo panels (runtime: ?legacyPanels=1)" OFF)
 option(BESPOKE_WASM_RENDER_TESTS "Compile the ?renderTest=1 / =2 regression scenes (src/test_scenes)" ON)
 option(BESPOKE_WASM_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 set(BESPOKE_WASM_BUILD_FLAVOR "Release" CACHE STRING "Release, Debug, or Profile WASM build")
@@ -255,8 +254,6 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeLegacyPanels.cpp
-    ${BESPOKE_WASM_DIR}/src/Knob.cpp
     ${BESPOKE_WASM_DIR}/src/Module.cpp
     ${BESPOKE_WASM_DIR}/src/PlaceholderModule.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvas.cpp
@@ -385,7 +382,6 @@ target_include_directories(BespokeSynthWASM PRIVATE
 # WASM compile definitions
 target_compile_definitions(BespokeSynthWASM PRIVATE
     BESPOKE_WASM=1
-    $<$<BOOL:${BESPOKE_WASM_LEGACY_PANELS}>:BESPOKE_WASM_LEGACY_PANELS=1>
     $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:BESPOKE_WASM_RENDER_TESTS=1>
 )
 

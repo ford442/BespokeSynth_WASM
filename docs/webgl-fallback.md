@@ -41,7 +41,6 @@ Both backends render the same `ModuleCanvas` graph:
 
 - Module positions, ports, and connections
 - Transport / scale singleton modules
-- Demo panel knobs and legacy view mode
 - Runtime theme overrides via `bespoke_set_theme_color()`
 
 All canvas code programs against the shared `Renderer2D` interface (`wasm/include/BespokeWasm/Renderer2D.h`).
