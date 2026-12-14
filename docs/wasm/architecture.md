@@ -19,7 +19,7 @@ flowchart LR
 - `wasm/src/WasmBridge.cpp` is the C ABI and owns runtime initialization.
 - `ModuleCanvas` owns the portable module graph and patch-state representation.
 - `WasmModuleAdapter` (`wasm/include/BespokeWasm/WasmModuleAdapter.h`) is the per-module boundary between canvas UI, serialization, and `AudioGraphEngine` processing. `FilterModuleAdapter` is the first end-to-end adapter using `Source/BiquadFilter`.
-- `Renderer2D` keeps WebGPU and WebGL2 drawing paths interchangeable.
+- `Renderer2D` keeps WebGPU and WebGL2 drawing paths interchangeable. Both backends derive from `BatchedRenderer2D`, which owns all geometry (paths, text, quads) once: a backend only maps `BatchPipeline`s to its programs, uploads the frame's vertices into a buffer that grows to fit (up to `kMaxFrameVertices`; past it geometry is dropped and counted in `frameStats().droppedVertices`, never written past the GPU buffer) and issues the draws. Filled or stroked rounded rects and circles under an axis-aligned transform are one SDF quad (`fs_sdf_shape`), and the canvas grid is one quad (`drawDotGrid`, `fs_dot_grid`).
 - `AudioGraphEngine` processes the supported graph subset; do not assume desktop audio modules are present.
 
 ## Module canvas file layout
@@ -32,8 +32,10 @@ flowchart LR
 | `wasm/include/BespokeWasm/adapters/FilterModuleAdapter.h` | Filter adapter (DSP + metadata) |
 | `wasm/include/BespokeWasm/modules/WasmModules.h` | Concrete canvas module classes |
 | `wasm/src/ModuleCanvas.cpp` | CRUD, graph snapshot publish, state apply |
-| `wasm/src/ModuleCanvasRender.cpp` | Canvas + spawn menu rendering |
+| `wasm/src/ModuleCanvasRender.cpp` | Canvas rendering: z-ordered modules, culling (`lastRenderStats`), selection overlay |
 | `wasm/src/ModuleCanvasInput.cpp` | Mouse/keyboard interaction |
+| `wasm/src/ModuleCanvasEdit.cpp` | Selection, z-order, clipboard (patch JSON), context menu, rename / comment text, zoom to fit, find |
+| `wasm/src/ModuleCanvasSpawnMenu.cpp` | Spawn menu and its "find module" mode (scrolling, search) |
 | `wasm/src/ModuleCanvasHelpers.cpp` | Shared text/layout helpers |
 | `wasm/src/Module.cpp` | Base `Module` UI chrome |
 | `wasm/src/modules/*.cpp` | Per-type canvas UI implementations |

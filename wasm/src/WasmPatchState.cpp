@@ -71,6 +71,8 @@ namespace bespoke
             out += ",\n";
             out += "      \"type\": \"" + escapeJson(module.type) + "\",\n";
             out += "      \"name\": \"" + escapeJson(module.type) + "\",\n";
+            if (!module.title.empty())
+               out += "      \"title\": \"" + escapeJson(module.title) + "\",\n";
             out += "      \"position\": { \"x\": ";
             appendFloat(out, module.x);
             out += ", \"y\": ";
@@ -202,6 +204,8 @@ namespace bespoke
             module.y = floatOr(objectChild(position, "y"), 0.0);
             module.minimized = boolOr(moduleValue.get("minimized"), false);
             module.enabled = boolOr(moduleValue.get("enabled"), true);
+            module.title = stringOr(moduleValue.get("title"), "");
+            truncateUtf8(module.title, kMaxModuleTitleLength);
 
             const JsonValue* controls = moduleValue.get("controls");
             if (controls && controls->type == JsonValue::Type::Object)

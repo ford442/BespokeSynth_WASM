@@ -18,6 +18,34 @@ namespace bespoke
    namespace wasm
    {
 
+      /**
+       * The sagging quadratic every cable is drawn as. Drawing and hit testing both sample it here, so
+       * a click lands on the cable the user sees, not on the straight chord between its ports.
+       */
+      struct CableCurve
+      {
+         static constexpr int kSegments = 20;
+
+         float x1, y1, x2, y2, sag;
+
+         CableCurve(float startX, float startY, float endX, float endY, float sagFraction)
+         : x1(startX)
+         , y1(startY)
+         , x2(endX)
+         , y2(endY)
+         , sag(sagFraction)
+         {
+         }
+
+         /** The control point: below the midpoint by `sag` of the cable's length. */
+         void control(float& cx, float& cy) const;
+         void point(float t, float& x, float& y) const;
+         /** Distance from (px, py) to the tessellated curve (the same kSegments segments that are drawn). */
+         float distanceTo(float px, float py) const;
+         /** Bounding box of the curve (its control polygon's hull). */
+         void bounds(float& minX, float& minY, float& maxX, float& maxY) const;
+      };
+
       class WidgetPainter
       {
       public:

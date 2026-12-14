@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/BitcrushModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -14,26 +13,16 @@ namespace bespoke
    {
       namespace
       {
+         // Labels and formats live here, so the generated panel (WasmModuleAdapter::createUiModule) is the UI.
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "crush", .minValue = 1.0f, .maxValue = 24.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, crush), .flags = kParamClamp },
-            { .id = 1, .name = "downsamp", .minValue = 1.0f, .maxValue = 40.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, downsample), .flags = kParamClamp },
-            { .id = 2, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 0, .name = "crush", .minValue = 1.0f, .maxValue = 24.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, crush), .flags = kParamClamp, .label = "Crush", .display = ParamDisplay::Decimal },
+            { .id = 1, .name = "downsamp", .minValue = 1.0f, .maxValue = 40.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, downsample), .flags = kParamClamp, .label = "Downsample", .display = ParamDisplay::Integer },
+            { .id = 2, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .label = "Mix" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
-
-         const std::vector<SliderSpec>& bitcrushSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "crush", "Crush", SliderFormat::Decimal },
-                                                                           { "downsamp", "Downsample", SliderFormat::Integer },
-                                                                           { "mix", "Mix", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
       }
 
       ParamTable BitcrushModuleAdapter::paramTable() const
@@ -49,11 +38,6 @@ namespace bespoke
       std::span<const PortDescriptor> BitcrushModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> BitcrushModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), bitcrushSpecs(), 160.0f);
       }
 
       void BitcrushModuleAdapter::processAudio(void* runtimeState,

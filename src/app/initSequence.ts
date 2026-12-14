@@ -1,7 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import {
   getRenderTestScene,
-  isLegacyPanelsRequested,
   isPixelFontRequested,
   publishRendererBreadcrumbs,
 } from '../rendererMode';
@@ -76,10 +75,6 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     // Spawn-menu descriptions and hover tooltips follow the browser language (English fallback).
     withCStrings(module, [navigator.language], (tag) => module._bespoke_set_help_locale(tag));
     module._bespoke_set_webgl_preserve_drawing_buffer(canvasHost.shouldPreserveWebGLDrawingBuffer() ? 1 : 0);
-    if (isLegacyPanelsRequested()) {
-      module._bespoke_set_legacy_panels(1);
-      console.log('Legacy demo panels enabled (?legacyPanels=1)');
-    }
     publishRendererBreadcrumbs(canvasHost.rendererBackend, canvasHost.rendererFallbackReason);
 
     // No audio device is open yet (output opens on Play). The probe gives the device's own rate so

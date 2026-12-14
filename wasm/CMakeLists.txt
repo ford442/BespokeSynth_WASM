@@ -76,7 +76,6 @@ option(BESPOKE_WASM_ASYNCIFY "Enable Asyncify support (off unless an async C++ s
 option(BESPOKE_WASM_LTO "Link-time optimization for the Release flavor (slow link; disable for quick CI iteration)" ON)
 option(BESPOKE_WASM_CLOSURE "Minify the Release JS glue with Closure (--closure=1)" ON)
 option(BESPOKE_WASM_SIMD "Compile with -msimd128 and enable wasm_simd128.h DSP kernels (scalar fallback when OFF)" ON)
-option(BESPOKE_WASM_LEGACY_PANELS "Compile Mixer/Effects/Sequencer demo panels (runtime: ?legacyPanels=1)" OFF)
 option(BESPOKE_WASM_RENDER_TESTS "Compile the ?renderTest=1 / =2 regression scenes (src/test_scenes)" ON)
 option(BESPOKE_WASM_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 set(BESPOKE_WASM_BUILD_FLAVOR "Release" CACHE STRING "Release, Debug, or Profile WASM build")
@@ -198,6 +197,7 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/FmSynthModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/KarplusStrongModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/SeaOfGrainModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/CommentModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/VocoderModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteSequencerModuleAdapter.cpp
     # The note sequencer's grid UI is built with its adapter (all three targets create UI modules).
@@ -224,7 +224,7 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WebGPURendererPipelines.cpp
     ${BESPOKE_WASM_DIR}/src/WebGL2Context.cpp
     ${BESPOKE_WASM_DIR}/src/WebGL2Renderer.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGL2RendererPath.cpp
+    ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/WebGL2Shaders.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
@@ -254,8 +254,6 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeLegacyPanels.cpp
-    ${BESPOKE_WASM_DIR}/src/Knob.cpp
     ${BESPOKE_WASM_DIR}/src/Module.cpp
     ${BESPOKE_WASM_DIR}/src/PlaceholderModule.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvas.cpp
@@ -266,6 +264,7 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasTransport.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSpawnMenu.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasEdit.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
     ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
     $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp>
@@ -287,6 +286,7 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/LooperModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
 
     # --- JUCE module wrappers ---
@@ -382,7 +382,6 @@ target_include_directories(BespokeSynthWASM PRIVATE
 # WASM compile definitions
 target_compile_definitions(BespokeSynthWASM PRIVATE
     BESPOKE_WASM=1
-    $<$<BOOL:${BESPOKE_WASM_LEGACY_PANELS}>:BESPOKE_WASM_LEGACY_PANELS=1>
     $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:BESPOKE_WASM_RENDER_TESTS=1>
 )
 
@@ -536,6 +535,7 @@ set(BESPOKE_WASM_AUDIO_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/LooperModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
     ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
     ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
@@ -616,6 +616,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave2.cpp
     ${BESPOKE_WASM_DIR}/tests/test_dsp_tuning.cpp
     ${BESPOKE_WASM_DIR}/tests/test_canvas.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_canvas_editor.cpp
     ${BESPOKE_WASM_DIR}/tests/test_stereo.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_worklet.cpp
@@ -661,6 +662,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/src/modules/LooperModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvas.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
@@ -670,6 +672,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasTransport.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSpawnMenu.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasEdit.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
     ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleFactory.cpp
@@ -678,6 +681,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
+    ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
     ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
     # Only for test_fft_benchmark (the PFFFT decision); not shipped.

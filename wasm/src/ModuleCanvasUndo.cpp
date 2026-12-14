@@ -30,6 +30,9 @@ namespace bespoke
                   return true;
                case UndoCommand::Kind::MoveModule:
                   return true;
+               case UndoCommand::Kind::SetAttribute:
+                  // Bypass changes what the graph contains; minimize and title are UI only.
+                  return command.control != "enabled";
                case UndoCommand::Kind::Group:
                   return std::all_of(command.children.begin(), command.children.end(),
                                      [&modules](const UndoCommand& child)
@@ -59,6 +62,7 @@ namespace bespoke
          state.y = module.getY();
          state.minimized = module.isMinimized();
          state.enabled = module.isEnabled();
+         state.title = module.getTitle();
          state.controls = moduleControlMap(module);
          state.extras = moduleStringMap(module);
          return state;
@@ -83,6 +87,7 @@ namespace bespoke
          Module* module = mModules[state.id].get();
          module->setMinimized(state.minimized);
          module->setEnabled(state.enabled);
+         module->setTitle(state.title);
          for (const auto& [name, value] : state.controls)
             module->setControlValue(name, value);
          for (const auto& [name, value] : state.extras)
@@ -164,6 +169,17 @@ namespace bespoke
             case UndoCommand::Kind::MoveModule:
                if (Module* module = getModule(command.moduleId))
                   module->setPosition(forward ? command.toX : command.fromX, forward ? command.toY : command.fromY);
+               break;
+            case UndoCommand::Kind::SetAttribute:
+               if (Module* module = getModule(command.moduleId))
+               {
+                  if (command.control == "enabled")
+                     module->setEnabled((forward ? command.after : command.before) != 0.0f);
+                  else if (command.control == "minimized")
+                     module->setMinimized((forward ? command.after : command.before) != 0.0f);
+                  else if (command.control == "title")
+                     module->setTitle(forward ? command.afterText : command.beforeText);
+               }
                break;
             case UndoCommand::Kind::Group:
                if (forward)
@@ -262,13 +278,21 @@ namespace bespoke
          }
          if (mDraggedModuleId >= 0)
          {
-            if (Module* module = getModule(mDraggedModuleId))
+            // Every module the drag moved (the selection), as one step.
+            UndoCommand group;
+            group.kind = UndoCommand::Kind::Group;
+            for (const auto& [id, start] : mGroupDragStart)
             {
-               if (module->getX() != mGestureStartX || module->getY() != mGestureStartY)
-                  recordLocked(UndoCommand::move(mDraggedModuleId, mGestureStartX, mGestureStartY,
-                                                 module->getX(), module->getY()));
+               const Module* module = getModule(id);
+               if (module && (module->getX() != start.first || module->getY() != start.second))
+                  group.children.push_back(UndoCommand::move(id, start.first, start.second, module->getX(), module->getY()));
             }
+            if (group.children.size() == 1)
+               recordLocked(std::move(group.children.front()));
+            else if (!group.children.empty())
+               recordLocked(std::move(group));
          }
+         mGroupDragStart.clear();
          mGestureControls.clear();
       }
 

@@ -10,9 +10,9 @@ startup-reliability fix notes are archived in
 
 - **WebGPU Rendering**: Modern GPU-accelerated 2D rendering for smooth UI (default)
 - **WebGL2 Fallback**: Opt-in reference renderer for debugging and automated screenshots (`?renderer=webgl`)
-- **Shared Renderer2D API**: Module canvas, knobs, and demo panels render through one interface
+- **Shared Renderer2D API**: The module canvas and its widgets render through one interface
 - **SDL2 Audio**: Cross-platform audio backend with low latency
-- **Knob Controls**: Skeuomorphic rotary knobs with multiple styles
+- **Knob Controls**: Rotary knobs drawn by `WidgetPainter`
 - **Cable/Wire Rendering**: Visual patch cables with realistic sag
 - **TypeScript Support**: Full type definitions for JavaScript/TypeScript integration
 
@@ -129,7 +129,6 @@ wasm/
 │   │   ├── WebGL2Renderer.h
 │   │   ├── Renderer2D.h
 │   │   ├── SDL2AudioBackend.h
-│   │   ├── Knob.h
 │   │   └── WasmBridge.h
 │   └── webgpu/          # Vendored WebGPU C headers
 ├── src/                 # Implementation files
@@ -139,8 +138,7 @@ wasm/
 │   ├── WebGPURenderer.cpp
 │   ├── WebGL2Context.cpp
 │   ├── WebGL2Renderer.cpp
-│   ├── SDL2AudioBackend.cpp
-│   └── Knob.cpp
+│   └── SDL2AudioBackend.cpp
 ├── types/               # TypeScript definitions
 │   └── bespoke-synth.d.ts
 ├── shaders/             # WebGPU shaders (WGSL)
@@ -154,8 +152,8 @@ wasm/
 WASM project headers live under `wasm/include/BespokeWasm/`. Source and headers should include them with the explicit namespace path:
 
 ```cpp
-#include "BespokeWasm/Knob.h"
 #include "BespokeWasm/Renderer2D.h"
+#include "BespokeWasm/WidgetPainter.h"
 ```
 
 Do not add duplicate project headers directly under `wasm/include/`. `wasm/include` is the CMake include root; `BespokeWasm/` is the canonical project-header namespace. Root-level files such as `exprtk.hpp`, `Tunings.h`, `juce_compat.h`, and `json/` are narrow compatibility forwarders for shared desktop `Source/` files that include those third-party names directly.
@@ -253,16 +251,6 @@ const synth = await createBespokeSynth(canvas, {
 synth.play();
 synth.startRenderLoop();
 ```
-
-## Knob Styles
-
-The `Knob` class supports multiple visual styles:
-
-1. **Classic** - Traditional synth knob with pointer line
-2. **Vintage** - Metal knob with knurling texture
-3. **Modern** - Flat design with arc indicator
-4. **LED** - LED ring around the knob
-5. **Minimal** - Simple dot indicator
 
 ## Configuration Options
 

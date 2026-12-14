@@ -18,12 +18,15 @@ struct VertexInput {
     @location(0) position: vec2<f32>,
     @location(1) texcoord: vec2<f32>,
     @location(2) color: vec4<f32>,
+    // SDF shapes / dot grid only: (half width, half height, radius, stroke width) in px.
+    @location(3) shape: vec4<f32>,
 };
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) texcoord: vec2<f32>,
     @location(1) color: vec4<f32>,
+    @location(2) shape: vec4<f32>,
 };
 
 struct Uniforms {
@@ -51,7 +54,8 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.position = vec4<f32>(clipX, clipY, 0.0, 1.0);
     output.texcoord = input.texcoord;
     output.color = input.color;
-    
+    output.shape = input.shape;
+
     return output;
 }
 
@@ -59,6 +63,39 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 @fragment
 fn fs_solid(input: VertexOutput) -> @location(0) vec4<f32> {
     return input.color;
+}
+
+// Rounded rect / circle as one quad (BatchedRenderer2D): texcoord is the offset from the
+// center in px, shape is (half width, half height, corner radius, stroke width; 0 = fill).
+@fragment
+fn fs_sdf_shape(input: VertexOutput) -> @location(0) vec4<f32> {
+    let aa = max(fwidth(input.texcoord.x), 1e-4);
+    let halfSize = input.shape.xy;
+    let radius = input.shape.z;
+    let q = abs(input.texcoord) - halfSize + vec2<f32>(radius);
+    var d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    if (input.shape.w > 0.0) {
+        d = abs(d) - input.shape.w * 0.5;
+    }
+    let coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    return vec4<f32>(input.color.rgb, input.color.a * coverage);
+}
+
+// Canvas dot grid as one quad: texcoord counts cells from a dot, shape is
+// (cell width px, cell height px, dot radius px, 0).
+@fragment
+fn fs_dot_grid(input: VertexOutput) -> @location(0) vec4<f32> {
+    let aa = max(fwidth(input.texcoord.x) * input.shape.x, 1e-4);
+    let cell = input.texcoord - floor(input.texcoord + vec2<f32>(0.5));
+    let d = length(cell * input.shape.xy) - input.shape.z;
+    let coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    return vec4<f32>(input.color.rgb, input.color.a * coverage);
 }
 
 // Fragment shader with texture

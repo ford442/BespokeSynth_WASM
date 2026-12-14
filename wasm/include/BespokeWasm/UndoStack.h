@@ -39,6 +39,7 @@ namespace bespoke
          float y = 0.0f;
          bool minimized = false;
          bool enabled = true;
+         std::string title;
          std::map<std::string, float> controls;
          std::map<std::string, std::string> extras;
       };
@@ -55,6 +56,8 @@ namespace bespoke
             /** A string property (Script code, a sample hash): `control` names it, beforeText/afterText hold it. */
             SetString,
             MoveModule,
+            /** "enabled" / "minimized" (before/after as 0 or 1) or "title" (beforeText/afterText). */
+            SetAttribute,
             Group,
          };
 
@@ -118,6 +121,28 @@ namespace bespoke
             command.fromY = fromY;
             command.toX = toX;
             command.toY = toY;
+            return command;
+         }
+
+         static UndoCommand setAttribute(int moduleId, const std::string& name, float before, float after)
+         {
+            UndoCommand command;
+            command.kind = Kind::SetAttribute;
+            command.moduleId = moduleId;
+            command.control = name;
+            command.before = before;
+            command.after = after;
+            return command;
+         }
+
+         static UndoCommand setTitle(int moduleId, std::string before, std::string after)
+         {
+            UndoCommand command;
+            command.kind = Kind::SetAttribute;
+            command.moduleId = moduleId;
+            command.control = "title";
+            command.beforeText = std::move(before);
+            command.afterText = std::move(after);
             return command;
          }
 

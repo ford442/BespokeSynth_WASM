@@ -156,8 +156,8 @@ Exposed via `EMSCRIPTEN_KEEPALIVE` in `wasm/src/WasmBridge.cpp`:
 - `bespoke_play()`, `bespoke_stop()`
 - `bespoke_set_tempo(bpm)`, `bespoke_get_tempo()`
 
-**State Queries**:
-- `bespoke_get_panel_count()`, `bespoke_get_panel_name(index)`, `bespoke_is_panel_loaded(index)`
+**Patch State**:
+- `bespoke_get_state_json()`, `bespoke_load_state_json(json)`, `bespoke_get_module_count()`
 
 ### Initialization State Machine
 
@@ -245,7 +245,7 @@ BespokeSynth_WASM/
 │   │   ├── WebGPUContext.cpp # GPU device/adapter management
 │   │   ├── WebGPURenderer.cpp # 2D drawing implementation
 │   │   ├── SDL2AudioBackend.cpp # Audio callback
-│   │   └── Knob.cpp         # Rotary knob UI control
+│   │   └── WidgetPainter.cpp # Knobs, sliders, cables, meters
 │   ├── shaders/render2d.wgsl # WGSL shader source
 │   └── types/bespoke-synth.d.ts # TypeScript declarations
 ├── src/                     # TypeScript frontend
@@ -280,8 +280,8 @@ For deeper context, consult these files in order:
 
 ### Adding New UI Controls
 
-1. Create control class in `wasm/src/` (follow `Knob.cpp` pattern)
-2. Add rendering methods to `WebGPURenderer`
+1. Draw it in `WidgetPainter` (`wasm/src/WidgetPainter.cpp`) over `Renderer2D` primitives
+2. Map any new `ShaderKind` to a pipeline in both backends (`WebGPURenderer`, `WebGL2Renderer`)
 3. Add WGSL shader variants in `wasm/shaders/render2d.wgsl` if needed
 4. Expose to JavaScript via new functions in `WasmBridge.cpp`
 

@@ -64,13 +64,13 @@ BespokeSynth_WASM/
 │   │   ├── WebGPUContext.cpp    # WebGPU device management
 │   │   ├── WebGPURenderer.cpp   # 2D rendering implementation
 │   │   ├── SDL2AudioBackend.cpp # Audio callback handling
-│   │   └── Knob.cpp             # UI control implementation
+│   │   └── WidgetPainter.cpp    # Knobs, sliders, cables, meters over Renderer2D
 │   ├── include/BespokeWasm/     # WASM headers
 │   │   ├── WasmBridge.h
 │   │   ├── WebGPUContext.h
 │   │   ├── WebGPURenderer.h
 │   │   ├── SDL2AudioBackend.h
-│   │   └── Knob.h
+│   │   └── WidgetPainter.h
 │   ├── shaders/                 # WGSL shader source
 │   │   └── render2d.wgsl        # 40+ specialized shaders
 │   ├── types/                   # TypeScript definitions
@@ -251,12 +251,6 @@ float bespoke_get_tempo(void);
 int bespoke_get_init_state(void);
 const char* bespoke_get_init_error(void);
 int bespoke_is_fully_initialized(void);
-
-// Panel management
-int bespoke_get_panel_count(void);
-const char* bespoke_get_panel_name(int panelIndex);
-int bespoke_is_panel_loaded(int panelIndex);
-int bespoke_is_panel_running(int panelIndex);
 ```
 
 ### Initialization States
@@ -433,8 +427,8 @@ Always use `WGPU_DEPTH_SLICE_UNDEFINED` for 2D rendering operations.
 
 ### Adding New UI Controls
 
-1. Add control class in `wasm/src/` (follow `Knob.cpp` pattern)
-2. Add rendering methods to `WebGPURenderer`
+1. Draw it in `WidgetPainter` (`wasm/src/WidgetPainter.cpp`) over `Renderer2D` primitives
+2. Map any new `ShaderKind` to a pipeline in both backends (`WebGPURenderer`, `WebGL2Renderer`)
 3. Add shader variants in `wasm/shaders/render2d.wgsl` if needed
 4. Expose to JavaScript via the appropriate `WasmBridge*.cpp` file
 

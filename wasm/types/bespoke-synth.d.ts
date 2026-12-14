@@ -45,10 +45,6 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_create_module(type: number, x: number, y: number): number;
     _bespoke_delete_module(moduleId: number): void;
     _bespoke_connect_modules(sourceId: number, destId: number): void;
-    _bespoke_get_view_mode(): number;
-    _bespoke_set_view_mode(mode: number): void;
-    _bespoke_set_legacy_panels(enabled: number): void;
-    _bespoke_get_legacy_panels(): number;
 
     // Control access
     _bespoke_set_control_value(moduleId: number, controlName: number, value: number): void;
@@ -119,25 +115,15 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
      */
     bespokeGetSdlAudioContext?: () => AudioContext | null;
 
-    // Panel management
+    // WebGPU event pump
     _bespoke_process_events(): void;
-    _bespoke_set_panel(panelIndex: number): void;
-    _bespoke_get_panel(): number;
-    _bespoke_get_panel_count(): number;
-    _bespoke_get_panel_name(panelIndex: number): number;
-    _bespoke_is_panel_loaded(panelIndex: number): number;
-    _bespoke_is_panel_running(panelIndex: number): number;
-    _bespoke_get_panel_frame_count(panelIndex: number): number;
-    _bespoke_log_all_panels_status(): void;
 
     // Initialization state
     _bespoke_get_init_state(): number;
     _bespoke_get_init_error(): number;
     _bespoke_is_fully_initialized(): number;
 
-    // Control inspection / theming
-    _bespoke_get_control_count(): number;
-    _bespoke_get_control_info(index: number): number;
+    // Theming
     _bespoke_set_theme_color(colorId: number, r: number, g: number, b: number, a: number): void;
     _bespoke_reset_theme(): void;
 
@@ -199,7 +185,17 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_long_press(x: number, y: number): void;
     _bespoke_canvas_zoom(factor: number, centerX: number, centerY: number): void;
     _bespoke_canvas_pan(dx: number, dy: number): void;
+    /** 1 while a canvas text field (spawn / find search, rename, comment) has the keyboard. */
     _bespoke_is_text_entry_active(): number;
+    /** Typed text (a UTF-8 C string) for the active canvas text field. */
+    _bespoke_text_input(utf8: number): void;
+    _bespoke_get_selection_count(): number;
+    /** The canvas selection as patch JSON (C string, "" when nothing copyable is selected). */
+    _bespoke_copy_selection_json(): number;
+    /** Pastes patch JSON (C string) centred on a canvas point as one undo step; returns modules added. */
+    _bespoke_paste_json(json: number, x: number, y: number): number;
+    _bespoke_delete_selection(): void;
+    _bespoke_zoom_to_fit(): void;
     /** JSON {id,type,x,y,width,height,screenX,screenY,scale}; "{}" when missing. */
     _bespoke_get_module_info_json(moduleId: number): number;
     /** JSON [{id,type}] */

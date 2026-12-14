@@ -122,6 +122,20 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - **Cables.** `target` is output 0, `target2` output 1, and so on. Each name in the comma list lands on the first compatible input. `module~control` targets the first Mod input. A target with no such module or no compatible input is dropped and counted in the log line.
 - Tests: `test_desktop_import_*`, which use synthesized old, new and 32-bit files plus the bundled `example__sequencing_sequencers.bsk` (embedded in the test binary). That example has seven supported modules (transport and scale among them) and two `comment` placeholders, and it plays.
 
+## Canvas editing
+
+`ModuleCanvasEdit.cpp`, `ModuleCanvasInput.cpp`; tests in `wasm/tests/test_canvas_editor.cpp`.
+
+- **Z-order**: modules draw bottom to top (`zOrder()`), hit tests walk top first, and clicking a module raises it. The order is the patch's module order, so it survives save and load.
+- **Selection**: click a title bar, Shift-click a title bar to toggle, Shift-drag on empty canvas for a marquee (Shift-click on a module body still arms MIDI learn). Dragging a selected title bar moves the group. Delete / Backspace (or the context menu, which is how touch deletes) removes the selection. Ctrl/Cmd+A selects all, Escape clears. Plain drag on empty canvas pans.
+- **Clipboard**: copy, cut and paste carry the selection as patch JSON (`copySelectionJson`, `pasteJson`), through the browser's clipboard events (`src/app/canvasEditing.ts`), so they work across tabs. Paste lands under the pointer, with fresh ids and the cables between the pasted modules; Ctrl/Cmd+D duplicates.
+- **Context menu** (right-click or long-press on a module): Rename (F2), Edit text (comments), Duplicate, Bypass / Enable, Minimize / Expand, Help, Delete. Renames are saved as the module's `"title"`.
+- **Comments**: the `comment` type is a text note with no ports or audio.
+- **View**: Shift+1 or the Fit button frames everything (or the selection), Shift+0 resets to 100%, Ctrl/Cmd+F finds a module by name or type. The wheel zooms around the pointer; a trackpad's two-finger scroll pans and pinch zooms (`WheelClassifier`). Over the spawn menu the wheel scrolls its rows.
+- **Cables**: right-click on a cable deletes it, hit-testing the curve as drawn (`CableCurve`); drag from a connected input port to lift its newest cable and drop it elsewhere.
+- **Text entry**: while a canvas text field is open (search, rename, comment), the host sends typed characters with `bespoke_text_input` instead of key codes, so the keyboard layout applies, and the QWERTY piano stays off.
+- **Undo**: every one of these is undoable, and a group edit (move, delete, paste, cable re-drag) is one step.
+
 ## Tests
 
 - C++ (`npm run test:unit`): `test_scala_tuning`, `test_undo_redo` (20 steps + RT allocation guard), `test_midi_learn_and_channel`, `test_script_note_queue`, `test_timed_notes` (±1-sample onsets).

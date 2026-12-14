@@ -9,6 +9,7 @@
 #include "BespokeWasm/Theme.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <initializer_list>
 
 namespace bespoke
@@ -88,6 +89,56 @@ namespace bespoke
          r.restore();
       }
 
+      void CableCurve::control(float& cx, float& cy) const
+      {
+         const float dist = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+         cx = (x1 + x2) * 0.5f;
+         cy = (y1 + y2) * 0.5f + dist * sag;
+      }
+
+      void CableCurve::point(float t, float& x, float& y) const
+      {
+         float cx = 0.0f, cy = 0.0f;
+         control(cx, cy);
+         const float inv = 1.0f - t;
+         x = inv * inv * x1 + 2.0f * inv * t * cx + t * t * x2;
+         y = inv * inv * y1 + 2.0f * inv * t * cy + t * t * y2;
+      }
+
+      float CableCurve::distanceTo(float px, float py) const
+      {
+         float best = std::numeric_limits<float>::max();
+         float prevX = x1;
+         float prevY = y1;
+         for (int i = 1; i <= kSegments; ++i)
+         {
+            float bx = 0.0f, by = 0.0f;
+            point(static_cast<float>(i) / kSegments, bx, by);
+            const float dx = bx - prevX;
+            const float dy = by - prevY;
+            const float lengthSquared = dx * dx + dy * dy;
+            const float t = lengthSquared > 0.0f
+                            ? std::max(0.0f, std::min(1.0f, ((px - prevX) * dx + (py - prevY) * dy) / lengthSquared))
+                            : 0.0f;
+            const float ex = px - (prevX + t * dx);
+            const float ey = py - (prevY + t * dy);
+            best = std::min(best, ex * ex + ey * ey);
+            prevX = bx;
+            prevY = by;
+         }
+         return sqrtf(best);
+      }
+
+      void CableCurve::bounds(float& minX, float& minY, float& maxX, float& maxY) const
+      {
+         float cx = 0.0f, cy = 0.0f;
+         control(cx, cy);
+         minX = std::min({ x1, x2, cx });
+         maxX = std::max({ x1, x2, cx });
+         minY = std::min({ y1, y2, cy });
+         maxY = std::max({ y1, y2, cy });
+      }
+
       void WidgetPainter::drawCableWithSag(float x1, float y1, float x2, float y2, const Color& color, float thickness,
                                            float sag)
       {
@@ -101,26 +152,32 @@ namespace bespoke
             r.fill();
          }
 
-         // A quadratic bezier sagging below the midpoint, tessellated into glow segments.
-         const int segments = 20;
-         const float midX = (x1 + x2) * 0.5f;
-         const float midY = (y1 + y2) * 0.5f;
-         const float dist = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
-         const float sagAmount = dist * sag;
-         const float cx = midX;
-         const float cy = midY + sagAmount;
-
-         float prevX = x1;
-         float prevY = y1;
-         for (int i = 1; i <= segments; ++i)
+         // CableCurve tessellated into segment quads: every glow first, then every pulse, so a cable
+         // is two batches instead of one per segment and shader.
+         const CableCurve curve(x1, y1, x2, y2, sag);
+         float points[(CableCurve::kSegments + 1) * 2];
+         points[0] = x1;
+         points[1] = y1;
+         for (int i = 1; i <= CableCurve::kSegments; ++i)
+            curve.point(static_cast<float>(i) / CableCurve::kSegments, points[i * 2], points[i * 2 + 1]);
+         for (const ShaderKind kind : { ShaderKind::WireGlow, ShaderKind::ConnectionPulse })
          {
-            const float t = static_cast<float>(i) / segments;
-            const float inv = 1.0f - t;
-            const float bx = inv * inv * x1 + 2.0f * inv * t * cx + t * t * x2;
-            const float by = inv * inv * y1 + 2.0f * inv * t * cy + t * t * y2;
-            drawWire(prevX, prevY, bx, by, color, thickness);
-            prevX = bx;
-            prevY = by;
+            for (int i = 0; i < CableCurve::kSegments; ++i)
+            {
+               const float ax = points[i * 2];
+               const float ay = points[i * 2 + 1];
+               const float dx = points[i * 2 + 2] - ax;
+               const float dy = points[i * 2 + 3] - ay;
+               const float len = sqrtf(dx * dx + dy * dy);
+               if (len < 0.0001f)
+                  continue;
+               r.save();
+               r.translate(ax, ay);
+               r.rotate(atan2f(dy, dx));
+               r.fillColor(color);
+               r.drawQuad(kind, 0.0f, -thickness * 2.0f, len, thickness * 4.0f);
+               r.restore();
+            }
          }
       }
 

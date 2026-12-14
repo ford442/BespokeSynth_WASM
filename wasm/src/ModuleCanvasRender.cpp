@@ -85,6 +85,16 @@ namespace bespoke
          renderer.fill();
          drawText(renderer, analyzerButtonX() + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
                   "Analyzer", UITheme::kTextPrimary, 11.0f);
+
+         // Zoom to fit (Shift+1); hidden on narrow views where it would overlap.
+         if (fitButtonX() + kFitButtonWidth <= w - 8.0f)
+         {
+            renderer.fillColor(Color(0.18f, 0.18f, 0.20f, 1.0f));
+            renderer.roundedRect(fitButtonX(), btnY, kFitButtonWidth, btnH, 3.0f);
+            renderer.fill();
+            drawText(renderer, fitButtonX() + 12.0f, textBaselineFromTop(renderer, btnY + 4.0f), "Fit",
+                     UITheme::kTextPrimary, 11.0f);
+         }
       }
 
       void ModuleCanvas::renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop)
@@ -176,67 +186,100 @@ namespace bespoke
          }
       }
 
+      ModuleCanvas::RenderStats ModuleCanvas::lastRenderStats() const
+      {
+         Lock lock(mMutex);
+         return mRenderStats;
+      }
+
+      void ModuleCanvas::renderSelectionOverlay(Renderer2D& renderer)
+      {
+         const Color selectionColor(0.40f, 0.78f, 1.0f, 0.95f);
+         renderer.strokeColor(selectionColor);
+         renderer.strokeWidth(1.5f);
+         for (const int id : mSelection)
+         {
+            const auto it = mModules.find(id);
+            if (it == mModules.end())
+               continue;
+            const Module& module = *it->second;
+            const float x = worldToScreenX(module.getX());
+            const float y = worldToScreenY(module.getY());
+            renderer.roundedRect(x - 2.0f, y - 2.0f, module.getWidth() * mScale + 4.0f,
+                                 module.visualHeight() * mScale + 4.0f, 4.0f);
+            renderer.stroke();
+         }
+
+         if (!mIsMarquee)
+            return;
+         const float x = std::min(mMarqueeStartX, mMarqueeEndX);
+         const float y = std::min(mMarqueeStartY, mMarqueeEndY);
+         const float w = std::fabs(mMarqueeEndX - mMarqueeStartX);
+         const float h = std::fabs(mMarqueeEndY - mMarqueeStartY);
+         renderer.fillColor(Color(0.40f, 0.78f, 1.0f, 0.10f));
+         renderer.rect(x, y, w, h);
+         renderer.fill();
+         renderer.strokeColor(Color(0.40f, 0.78f, 1.0f, 0.7f));
+         renderer.strokeWidth(1.0f);
+         renderer.rect(x, y, w, h);
+         renderer.stroke();
+      }
+
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
       {
          Lock lock(mMutex);
          mViewWidth = viewWidth;
+         mViewHeight = viewHeight;
+         mRenderStats = {};
          float canvasTop = kTitleBarHeight;
          float canvasHeight = static_cast<float>(viewHeight) - canvasTop;
+         const float viewW = static_cast<float>(viewWidth);
+         const float viewH = static_cast<float>(viewHeight);
 
          // Canvas background with grid
          renderer.fillColor(Color(0.09f, 0.09f, 0.1f, 1.0f));
-         renderer.rect(0, canvasTop, static_cast<float>(viewWidth), canvasHeight);
+         renderer.rect(0, canvasTop, viewW, canvasHeight);
          renderer.fill();
 
-         // Draw grid dots
-         float gridSize = 50.0f * mScale;
-         float startGridX = fmodf(mOffsetX * mScale, gridSize);
-         float startGridY = fmodf(mOffsetY * mScale + canvasTop, gridSize);
-
+         // Grid dots: one shader quad on the batched backends, however far out the view is zoomed.
          renderer.fillColor(Color(0.2f, 0.2f, 0.22f, 0.5f));
-         for (float gx = startGridX; gx < static_cast<float>(viewWidth); gx += gridSize)
+         renderer.drawDotGrid(0.0f, canvasTop, viewW, canvasHeight, 50.0f * mScale, mOffsetX * mScale,
+                              mOffsetY * mScale + canvasTop, 1.0f);
+
+         // Cull against the canvas area with a margin for strokes, glow and port circles.
+         constexpr float kCullMargin = 12.0f;
+         const auto visible = [&](float minX, float minY, float maxX, float maxY)
          {
-            for (float gy = canvasTop + startGridY; gy < static_cast<float>(viewHeight); gy += gridSize)
-            {
-               renderer.circle(gx, gy, 1.0f);
-               renderer.fill();
-            }
-         }
+            return maxX >= -kCullMargin && minX <= viewW + kCullMargin && maxY >= canvasTop - kCullMargin &&
+                   minY <= viewH + kCullMargin;
+         };
 
          // Draw connections (cables)
          for (const auto& conn : mConnections)
          {
-            Module* srcMod = getModule(conn.sourceModuleId);
-            Module* dstMod = getModule(conn.destModuleId);
-            if (!srcMod || !dstMod)
+            float srcX = 0.0f, srcY = 0.0f, dstX = 0.0f, dstY = 0.0f;
+            if (!cableScreenEnds(conn, srcX, srcY, dstX, dstY))
                continue;
-
-            // Calculate port positions
-            float srcX = (srcMod->getX() + srcMod->getWidth() + mOffsetX) * mScale;
-            float srcY = (srcMod->getY() + Module::kTitleBarHeight + 10 +
-                          static_cast<float>(conn.sourcePortIndex * 15) + mOffsetY) *
-                         mScale +
-                         canvasTop;
-            float dstX = (dstMod->getX() + mOffsetX) * mScale;
-            float dstY = (dstMod->getY() + Module::kTitleBarHeight + 10 +
-                          static_cast<float>(conn.destPortIndex * 15) + mOffsetY) *
-                         mScale +
-                         canvasTop;
-
-            WidgetPainter(renderer).drawCableWithSag(srcX, srcY, dstX, dstY, conn.color, 2.5f * mScale, 0.2f);
+            float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+            CableCurve(srcX, srcY, dstX, dstY, kCableSag).bounds(minX, minY, maxX, maxY);
+            if (!visible(minX, minY, maxX, maxY))
+            {
+               ++mRenderStats.cablesCulled;
+               continue;
+            }
+            ++mRenderStats.cablesDrawn;
+            WidgetPainter(renderer).drawCableWithSag(srcX, srcY, dstX, dstY, conn.color, 2.5f * mScale, kCableSag);
          }
 
          // Draw in-progress connection
          if (mIsConnecting)
          {
-            Module* srcMod = getModule(mConnectSourceId);
-            if (srcMod)
+            const auto srcIt = mModules.find(mConnectSourceId);
+            if (srcIt != mModules.end())
             {
-               float srcX = (srcMod->getX() + srcMod->getWidth() + mOffsetX) * mScale;
-               float srcY = (srcMod->getY() + Module::kTitleBarHeight + 10 +
-                             static_cast<float>(mConnectSourcePort * 15) + mOffsetY) *
-                            mScale +
-                            canvasTop;
+               const Module& srcMod = *srcIt->second;
+               const float srcX = worldToScreenX(srcMod.portWorldX(true));
+               const float srcY = worldToScreenY(srcMod.portWorldY(mConnectSourcePort));
                const Color previewColor = mConnectTargetCompatible
                                           ? Color(0.7f, 0.7f, 0.75f, 0.75f)
                                           : Color(0.95f, 0.2f, 0.2f, 0.85f);
@@ -245,12 +288,41 @@ namespace bespoke
             }
          }
 
-         // Draw modules
-         for (auto& [id, module] : mModules)
+         // Draw modules bottom to top, so the last one raised is drawn (and hit-tested) first.
+         for (const int id : mZOrder)
          {
-            module->render(renderer, mOffsetX, mOffsetY + canvasTop / mScale, mScale);
+            const auto it = mModules.find(id);
+            if (it == mModules.end())
+               continue;
+            Module& module = *it->second;
+            const float x = worldToScreenX(module.getX());
+            const float y = worldToScreenY(module.getY());
+            if (!visible(x, y, x + module.getWidth() * mScale, y + module.visualHeight() * mScale))
+            {
+               ++mRenderStats.modulesCulled;
+               continue;
+            }
+            ++mRenderStats.modulesDrawn;
+            if (module.isMinimized())
+               module.renderMinimized(renderer, mOffsetX, mOffsetY + canvasTop / mScale, mScale);
+            else
+               module.render(renderer, mOffsetX, mOffsetY + canvasTop / mScale, mScale);
+            if (!module.isEnabled())
+            {
+               // Bypassed: dim the body and say so in the corner.
+               renderer.fillColor(Color(0.0f, 0.0f, 0.0f, 0.35f));
+               renderer.rect(x, y, module.getWidth() * mScale, module.visualHeight() * mScale);
+               renderer.fill();
+               if (mScale >= 0.5f)
+               {
+                  drawText(renderer, x + 4.0f, textBaselineFromTop(y + module.visualHeight() * mScale - 12.0f, 8.0f),
+                           "BYPASSED", Color(1.0f, 0.7f, 0.3f, 0.9f), 8.0f);
+               }
+            }
          }
 
+         renderSelectionOverlay(renderer);
+         renderTextEdit(renderer);
          renderMidiOverlay(renderer, viewWidth, canvasTop);
 
          // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
@@ -289,6 +361,7 @@ namespace bespoke
          // Render title bar on top
          renderTitleBar(renderer, viewWidth);
          renderSpawnMenu(renderer, viewWidth, viewHeight);
+         renderContextMenu(renderer, viewWidth, viewHeight);
          renderHoverHelp(renderer, viewWidth, viewHeight);
 
          // Draw zoom indicator (right-aligned)
@@ -305,7 +378,7 @@ namespace bespoke
          const float bpm = mTransport ? mTransport->getBPM() : 120.0f;
          char countText[128];
          snprintf(countText, sizeof(countText),
-                  "Modules: %d | Cables: %d | %s | %.1f BPM | Tab: demo panels",
+                  "Modules: %d | Cables: %d | %s | %.1f BPM",
                   static_cast<int>(mModules.size()),
                   static_cast<int>(mConnections.size()),
                   playing ? "Playing" : "Stopped",

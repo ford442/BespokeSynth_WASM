@@ -157,6 +157,7 @@ void test_catalog_wave4_saved_state_fixture();
 void test_module_help_table();
 void test_module_help_wrap_text();
 void test_module_help_canvas();
+void test_canvas_editor();
 void test_desktop_import_header();
 void test_desktop_import_layout();
 void test_desktop_import_cables_and_collisions();

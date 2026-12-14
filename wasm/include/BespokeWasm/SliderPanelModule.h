@@ -65,6 +65,13 @@ namespace bespoke
        */
       std::vector<SliderSpec> slidersFromParams(ParamTable params, std::initializer_list<SliderUi> ui);
 
+      /**
+       * One row per control of `params`, in table order, entirely from the descriptors (label,
+       * display, choices, logarithmic); ParamDisplay::Hidden controls are left out. This is the
+       * default UI for an adapter that does not override createUiModule.
+       */
+      std::vector<SliderSpec> slidersFromParams(ParamTable params);
+
       class SliderPanelModule : public Module
       {
       public:

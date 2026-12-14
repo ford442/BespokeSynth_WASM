@@ -82,6 +82,8 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       private:
+         float contentOffset() const;
+
          float mCutoff = 1000.0f;
          float mResonance = 0.5f;
          int mType = 0;
@@ -249,6 +251,20 @@ namespace bespoke
       private:
          int mPitch = 60;
          float mGate = 0.75f;
+      };
+
+      /** A text note on the canvas ("comment"); no ports, no audio. */
+      class CommentModule : public Module
+      {
+      public:
+         CommentModule(int id);
+         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         void setStringProperty(const std::string& name, const std::string& value) override;
+         std::string getStringProperty(const std::string& name) const override;
+         std::vector<std::string> stringPropertyNames() const override;
+
+      private:
+         std::string mText;
       };
 
       class ScriptModule : public Module

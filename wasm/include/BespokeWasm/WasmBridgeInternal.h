@@ -27,11 +27,5 @@ namespace bespoke
       bool initializeAudioAndControls(int sampleRate, int bufferSize);
       /** Opens the SDL2 output on first use (the last-resort audio backend); true when it is open. */
       bool ensureSdlAudioBackend();
-
-      void ensureLegacyDemoKnobs();
-      void renderDemoPanels();
-      const char* legacyPanelName(int panelIndex);
-      void logLegacyPanelStatus(int panelIndex, const char* action);
-
    } // namespace wasm
 } // namespace bespoke

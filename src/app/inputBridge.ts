@@ -1,5 +1,7 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import { WheelClassifier, installCanvasClipboard, isCanvasCommand, typedCharacter } from './canvasEditing';
 import { isEditableTarget, keyboardEventToWasmKeyCode } from './keyMapping';
+import { withCStrings } from './wasmStrings';
 import type { QwertyPiano } from './qwertyPiano';
 
 export interface InputBridgeCallbacks {
@@ -12,6 +14,8 @@ export interface InputBridgeCallbacks {
 let inputBridgeInstalled = false;
 let lastKeyDownCode = -1;
 let lastKeyUpCode = -1;
+/** Last pointer position over the canvas (CSS px): where a paste lands. */
+let lastCanvasPointer: { x: number; y: number } | null = null;
 
 /** Touch hold without movement → spawn menu (right-click equivalent). */
 export const LONG_PRESS_MS = 500;
@@ -187,12 +191,21 @@ export function installCanvasInput(canvas: HTMLCanvasElement, module: BespokeSyn
   }
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointermove', (e) => {
+    lastCanvasPointer = { x: e.offsetX, y: e.offsetY };
+  });
 
+  const wheel = new WheelClassifier();
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
       const delta = wheelDeltaPixels(e, canvas.clientHeight || window.innerHeight);
+      // A trackpad's two-finger scroll pans; pinch and mouse wheels zoom. An open menu scrolls either way.
+      if (wheel.classify(e, e.timeStamp) === 'pan' && module._bespoke_is_text_entry_active() !== 1) {
+        module._bespoke_canvas_pan(-delta.x, -delta.y);
+        return;
+      }
       module._bespoke_mouse_wheel(delta.x, delta.y);
     },
     { passive: false },
@@ -212,6 +225,10 @@ export function installInputBridge(
   inputBridgeInstalled = true;
 
   installCanvasInput(canvas, module);
+  installCanvasClipboard(module, isEditableTarget, () => {
+    // Off the canvas (e.g. a toolbar paste), C++ falls back to the view centre.
+    return lastCanvasPointer ?? { x: -1, y: -1 };
+  });
 
   const piano = callbacks.piano;
 
@@ -221,17 +238,24 @@ export function installInputBridge(
     const keyCode = keyboardEventToWasmKeyCode(e);
     lastKeyDownCode = keyCode;
 
-    // The spawn-menu search box owns letters while it is open.
+    // A canvas text field (spawn / find search, rename, comment) owns typing while it is open:
+    // characters go in as text, so any layout, shifted symbols and accents arrive as typed.
     const typingInCanvas = module._bespoke_is_text_entry_active() === 1;
+    const typed = typingInCanvas ? typedCharacter(e) : null;
+    if (typed !== null) {
+      e.preventDefault();
+      withCStrings(module, [typed], (ptr) => {
+        module._bespoke_text_input(ptr);
+      });
+      return;
+    }
     if (piano && !typingInCanvas && piano.handleKeyDown(e)) {
       e.preventDefault();
       return;
     }
 
-    const lower = e.key.toLowerCase();
-    if (e.key === '/' || (e.ctrlKey && lower === 'k')) e.preventDefault();
-    // Undo/redo are canvas commands, not browser history.
-    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) e.preventDefault();
+    // Undo/redo, select all, duplicate, find, spawn menu: canvas commands, not the browser's.
+    if (isCanvasCommand(e)) e.preventDefault();
     module._bespoke_key_down(keyCode, modifiers);
   });
 
@@ -264,4 +288,5 @@ export function resetInputBridgeForTests(): void {
   inputBridgeInstalled = false;
   lastKeyDownCode = -1;
   lastKeyUpCode = -1;
+  lastCanvasPointer = null;
 }

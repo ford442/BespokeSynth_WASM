@@ -25,7 +25,7 @@ namespace bespoke
             float maxValue;
          };
 
-         // Fallback ranges for MIDI learn on modules without a slider table.
+         // Last resort for MIDI learn: controls no adapter descriptor names (desktop placeholders).
          constexpr NamedRange kFallbackControlRanges[] = {
             { "cutoff", 20.0f, 20000.0f },
             { "frequency", 20.0f, 20000.0f },
@@ -156,15 +156,13 @@ namespace bespoke
       bool ModuleCanvas::armMidiLearnAt(float screenX, float screenY)
       {
          Lock lock(mMutex);
-         const float worldX = screenToWorldX(screenX);
-         const float worldY = screenToWorldY(screenY - kTitleBarHeight);
-         for (const auto& [id, module] : mModules)
-         {
-            if (!module->hitTest(worldX, worldY))
-               continue;
-            return armMidiLearn(id, module->controlNameAt(worldX, worldY));
-         }
-         return false;
+         const float worldX = canvasToWorldX(screenX);
+         const float worldY = canvasToWorldY(screenY);
+         const int id = moduleAtWorldLocked(worldX, worldY);
+         // The title bar is for selection (Shift-click toggles it); learn arms from the body.
+         if (id < 0 || mModules[id]->hitTitleBar(worldX, worldY) || mModules[id]->isMinimized())
+            return false;
+         return armMidiLearn(id, mModules[id]->controlNameAt(worldX, worldY));
       }
 
       void ModuleCanvas::cancelMidiLearn()
@@ -221,8 +219,20 @@ namespace bespoke
          minValue = 0.0f;
          maxValue = 1.0f;
          auto it = mModules.find(moduleId);
-         if (it != mModules.end() && it->second->controlRange(name, minValue, maxValue))
+         if (it == mModules.end())
             return;
+         if (it->second->controlRange(name, minValue, maxValue))
+            return;
+         // The adapter's descriptor is the one source of a control's range (it also clamps loads).
+         if (const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(it->second->getType()))
+         {
+            if (const ParamDescriptor* param = findParam(adapter->paramTable(), name))
+            {
+               minValue = param->minValue;
+               maxValue = param->maxValue;
+               return;
+            }
+         }
          for (const auto& range : kFallbackControlRanges)
          {
             if (name == range.name)

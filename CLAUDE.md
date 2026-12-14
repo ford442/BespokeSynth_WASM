@@ -275,13 +275,13 @@ Module._bespoke_mouse_down(x, y, button);
 ### WASM Bridge & Core (`wasm/src/`)
 - **`WasmBridge.cpp`** - C API implementation (exported functions)
 - **`WasmMain.cpp`** - WASM entry point and main loop
-- **`WebGPURenderer.cpp`** - GPU draw helpers (per-frame geometry)
+- **`BatchedRenderer2D.cpp`** - Geometry shared by both backends (paths, text, SDF shapes, dot grid), growable per-frame vertex buffer
+- **`WebGPURenderer.cpp`** - WebGPU frame submission over `BatchedRenderer2D`
 - **`WebGPURendererPipelines.cpp`** - Pipelines, bind group, SDF atlas texture, analyzer compute pass
 - **`WebGPUContext.cpp`** - WebGPU device initialization
 - **`SDL2AudioBackend.cpp`** - Audio callback and buffer management
 - **`AudioWorkletEngine.cpp`** - C API of the AudioWorklet engine module (`bespoke_audio_*`, exports in `wasm/exports_audio.txt`)
 - **`AudioGraphSnapshotCodec.cpp`** - Snapshot wire format between the two modules
-- **`Knob.cpp`** - Rotary control rendering and interaction
 - **`WidgetPainter.cpp`** - Knobs, sliders, cables, meters and scopes, drawn once over `Renderer2D` primitives (`drawQuad(ShaderKind, ...)`, paths, text); the backends only map `ShaderKind`s to their pipelines. `tests/RecordingRenderer.h` records calls for unit tests
 
 ### WASM Headers (`wasm/include/`)
@@ -289,7 +289,6 @@ Module._bespoke_mouse_down(x, y, button);
 - **`WebGPURenderer.h`** - Renderer interface
 - **`WebGPUContext.h`** - GPU context wrapper
 - **`SDL2AudioBackend.h`** - Audio backend interface
-- **`Knob.h`** - Knob control class
 
 ### Build Configuration
 - **`wasm/CMakeLists.txt`** - WASM build recipe
@@ -394,7 +393,9 @@ Browser MIDI is implemented in `src/midi.ts` (device enumeration, permission han
 
 See [docs/wasm/live-instrument.md](docs/wasm/live-instrument.md). In short:
 - **QWERTY piano** (`src/app/qwertyPiano.ts`) keys off `KeyboardEvent.code` and feeds the same path as MIDI in.
-- **Undo/redo** is a structured command stack (`wasm/include/BespokeWasm/UndoStack.h`, `ModuleCanvas::undo/redo`). New canvas edits must go through `createModule`/`deleteModule`/`connectModules`/`setModuleControlValue` (or record a command) to be undoable. Automation writes pass `recordUndo=false`.
+- **Undo/redo** is a structured command stack (`wasm/include/BespokeWasm/UndoStack.h`, `ModuleCanvas::undo/redo`). New canvas edits must go through `createModule`/`deleteModule`/`connectModules`/`setModuleControlValue` (or record a command) to be undoable; bypass / minimize / rename are `SetAttribute` commands, and multi-module edits record one `Group`. Automation writes pass `recordUndo=false`.
+- **Canvas editing** (selection, z-order, clipboard as patch JSON, context menu, comments, find, zoom to fit): see [docs/wasm/live-instrument.md#canvas-editing](docs/wasm/live-instrument.md#canvas-editing). Hit tests and drawing share geometry (`zOrder()`, `CableCurve`, `Module::portWorldX/Y`); keep them shared.
+- **Generated panels**: an adapter without a `createUiModule` override gets a `SliderPanelModule` built from its `ParamDescriptor`s (`.label`, `.display`, `.choices`, `.logarithmic`); MIDI learn ranges come from the same descriptors.
 - **Engine state is pre-sized on the UI thread** after every snapshot publish (`AudioGraphEngine::prepareRuntimeStates` via `ModuleCanvas::setSnapshotListener`). Don't add allocations to `processBlock`.
 - **Scala tunings** use `libs/tuning-library` (git submodule). Only `wasm/src/TuningTable.cpp` is built with `-fwasm-exceptions`, and audio reads `GraphMusicScale::noteFrequency`.
 - **Input** uses Pointer Events (`bespoke_pointer_*`) for mouse, touch, and pen. Pinch and long-press are recognized in `src/app/inputBridge.ts`.

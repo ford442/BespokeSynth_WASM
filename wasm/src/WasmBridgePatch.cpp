@@ -16,7 +16,6 @@
 #include "BespokeWasm/WasmRuntimeState.h"
 
 #include <cstdio>
-#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -26,24 +25,11 @@ using namespace bespoke::wasm;
 
 namespace
 {
+   /** The patch JSON keeps its "view_mode" key for file compatibility; the modular canvas is view 0. */
+   constexpr int kPatchViewModeCanvas = 0;
+
    std::string gLastSampleName;
    std::string gSampleError;
-}
-
-static char* jsonEscape(char* dst, const char* end, const char* src)
-{
-   for (; *src && dst < end - 1; ++src)
-   {
-      if (*src == '"' || *src == '\\')
-      {
-         if (dst < end - 2)
-            *dst++ = '\\';
-         else
-            break;
-      }
-      *dst++ = *src;
-   }
-   return dst;
 }
 
 namespace
@@ -90,43 +76,6 @@ EMSCRIPTEN_KEEPALIVE void bespoke_connect_modules(int sourceId, int destId)
    printf("BespokeSynth WASM: Connect %d -> %d\n", sourceId, destId);
 }
 
-EMSCRIPTEN_KEEPALIVE int bespoke_get_view_mode(void)
-{
-   return runtimeState().viewMode;
-}
-
-EMSCRIPTEN_KEEPALIVE void bespoke_set_view_mode(int mode)
-{
-   auto& state = runtimeState();
-   if (!state.legacyPanelsEnabled)
-   {
-      state.viewMode = 0;
-      return;
-   }
-   state.viewMode = (mode == 0) ? 0 : 1;
-   printf("BespokeSynth WASM: Set view mode to %d (%s)\n",
-          state.viewMode, state.viewMode == 0 ? "Modular Canvas" : "Demo Panels");
-}
-
-EMSCRIPTEN_KEEPALIVE void bespoke_set_legacy_panels(int enabled)
-{
-   auto& state = runtimeState();
-   state.legacyPanelsEnabled = enabled != 0;
-   if (state.legacyPanelsEnabled)
-      ensureLegacyDemoKnobs();
-   else
-   {
-      state.viewMode = 0;
-      state.knobs.clear();
-      state.controlInfoCache.clear();
-   }
-}
-
-EMSCRIPTEN_KEEPALIVE int bespoke_get_legacy_panels(void)
-{
-   return runtimeState().legacyPanelsEnabled ? 1 : 0;
-}
-
 EMSCRIPTEN_KEEPALIVE void bespoke_set_control_value(int moduleId, const char* controlName, float value)
 {
    auto& state = runtimeState();
@@ -154,7 +103,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_save_state(const char* filename)
    if (!state.canvas || !filename || filename[0] == '\0')
       return -1;
 
-   const std::string json = serializePatchState(state.canvas->createStateSnapshot(), state.viewMode);
+   const std::string json = serializePatchState(state.canvas->createStateSnapshot(), kPatchViewModeCanvas);
    std::ofstream out(filename, std::ios::binary);
    if (!out)
    {
@@ -192,7 +141,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_state_json(void)
       return state.stateJsonBuffer.c_str();
    }
 
-   state.stateJsonBuffer = serializePatchState(state.canvas->createStateSnapshot(), state.viewMode);
+   state.stateJsonBuffer = serializePatchState(state.canvas->createStateSnapshot(), kPatchViewModeCanvas);
    return state.stateJsonBuffer.c_str();
 }
 
@@ -203,18 +152,14 @@ EMSCRIPTEN_KEEPALIVE int bespoke_load_state_json(const char* json)
       return -1;
 
    ModuleCanvas::StateSnapshot snapshot;
-   int loadedViewMode = state.viewMode;
+   // Older patches may say "view_mode": 1 (the removed demo panels); the canvas is the only view.
+   int loadedViewMode = kPatchViewModeCanvas;
    state.stateErrorMessage.clear();
    if (!deserializePatchState(json, snapshot, loadedViewMode, state.stateErrorMessage))
    {
       printf("BespokeSynth WASM: Failed to load state JSON: %s\n", state.stateErrorMessage.c_str());
       return -2;
    }
-
-   if (state.legacyPanelsEnabled)
-      state.viewMode = (loadedViewMode == 0) ? 0 : 1;
-   else
-      state.viewMode = 0;
 
    const int result = applyLoadedSnapshot(snapshot);
    if (result == 0)
@@ -237,7 +182,6 @@ EMSCRIPTEN_KEEPALIVE int bespoke_import_desktop_savestate(const unsigned char* b
       printf("BespokeSynth WASM: Desktop savestate import failed: %s\n", state.stateErrorMessage.c_str());
       return -2;
    }
-   state.viewMode = 0;
    const int result = applyLoadedSnapshot(snapshot);
    if (result == 0)
       printf(
@@ -279,37 +223,6 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_module_count(void)
    if (runtimeState().canvas)
       return runtimeState().canvas->getModuleCount();
    return 0;
-}
-
-EMSCRIPTEN_KEEPALIVE int bespoke_get_control_count(void)
-{
-   return static_cast<int>(runtimeState().controlInfoCache.size());
-}
-
-EMSCRIPTEN_KEEPALIVE const char* bespoke_get_control_info(int index)
-{
-   static char sJsonBuf[512];
-   auto& cache = runtimeState().controlInfoCache;
-
-   if (index < 0 || index >= static_cast<int>(cache.size()))
-   {
-      snprintf(sJsonBuf, sizeof(sJsonBuf), "{}");
-      return sJsonBuf;
-   }
-
-   const ControlInfoEntry& e = cache[index];
-   char* p = sJsonBuf;
-   char* end = sJsonBuf + sizeof(sJsonBuf) - 1;
-
-   p += snprintf(p, end - p, "{\"id\":%d,\"type\":\"%s\",\"label\":\"", e.id, e.type);
-   p = jsonEscape(p, end, e.label);
-   p += snprintf(p, end - p, "\",\"value\":%.6f,\"min\":%.6f,\"max\":%.6f,\"unit\":\"",
-                 e.value, e.min, e.max);
-   p = jsonEscape(p, end, e.unit);
-   p += snprintf(p, end - p, "\",\"x\":%.2f,\"y\":%.2f,\"size\":%.2f}",
-                 e.x, e.y, e.size);
-   *p = '\0';
-   return sJsonBuf;
 }
 
 EMSCRIPTEN_KEEPALIVE int bespoke_load_sample(const unsigned char* bytes, int len, const char* name)
