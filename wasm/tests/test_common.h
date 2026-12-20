@@ -311,20 +311,24 @@ inline std::vector<float> render_blocks(AudioGraphSnapshot& graph, int blocks, i
    return all;
 }
 
-// Silent→sounding transitions at block granularity (gated oscillator, no envelope).
-inline int count_onsets(const std::vector<float>& audio, int blockSize = 512)
+// Silent→sounding transitions (gated oscillator, no envelope): a note starts after at least
+// `minSilence` samples at or below 0.01. Sample-level, since notes start on their own frames.
+inline int count_onsets(const std::vector<float>& audio, int minSilence = 256)
 {
    int onsets = 0;
-   bool sounding = false;
-   for (size_t start = 0; start + static_cast<size_t>(blockSize) <= audio.size(); start += static_cast<size_t>(blockSize))
+   int quiet = minSilence;
+   for (float sample : audio)
    {
-      float peak = 0.0f;
-      for (int i = 0; i < blockSize; ++i)
-         peak = std::max(peak, std::fabs(audio[start + static_cast<size_t>(i)]));
-      const bool now = peak > 0.01f;
-      if (now && !sounding)
-         ++onsets;
-      sounding = now;
+      if (std::fabs(sample) > 0.01f)
+      {
+         if (quiet >= minSilence)
+            ++onsets;
+         quiet = 0;
+      }
+      else
+      {
+         ++quiet;
+      }
    }
    return onsets;
 }

@@ -77,7 +77,40 @@ namespace bespoke
          NoteEventKind kind = NoteEventKind::Note;
          /** Semitones: the bend a note-on starts with, or the new bend of a PitchBend event. */
          float pitchBend = 0.0f;
+         /**
+          * The beat the event falls on, inside the emitter's beat range. Negative: no beat (the
+          * frameOffset it already has, 0 for a new event). The engine sets frameOffset from it.
+          */
+         double timeBeats = -1.0;
+         /**
+          * Frame the event starts on, within the range the receiving module processes. The engine
+          * runs modules in pieces split at these frames, so a receiver may treat every event as
+          * starting at frame 0 of its call.
+          */
+         int frameOffset = 0;
       };
+
+      /** A note on / off at `beat` (the engine places it on its frame). */
+      inline WasmNoteEvent noteAtBeat(int pitch, float velocity, bool isNoteOn, double beat)
+      {
+         WasmNoteEvent event;
+         event.pitch = pitch;
+         event.velocity = velocity;
+         event.isNoteOn = isNoteOn;
+         event.timeBeats = beat;
+         return event;
+      }
+
+      /**
+       * Whether a pulse at `beat` belongs to the call for [beatStart, beatEnd). The engine sums block
+       * lengths into the beat position, so a pulse on a block boundary (beat 0.25 exactly) can sit a
+       * rounding error below beatStart: the tolerance keeps that pulse instead of losing it.
+       */
+      inline bool pulseInBeatRange(double beat, double beatStart, double beatEnd)
+      {
+         constexpr double kTolerance = 1.0e-9;
+         return beat >= beatStart - kTolerance && beat < beatEnd;
+      }
 
       inline bool isPitchBendEvent(const WasmNoteEvent& event)
       {
@@ -88,6 +121,8 @@ namespace bespoke
       {
          double timeBeats = 0.0;
          float strength = 1.0f;
+         /** Frame of timeBeats within the range the receiver processes (set by the engine). */
+         int frameOffset = 0;
       };
 
       /**

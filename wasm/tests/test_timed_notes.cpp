@@ -135,6 +135,71 @@ namespace
    {
       return actual >= 0 && std::abs(actual - expected) <= tolerance;
    }
+
+   /** Renders `frames` of the left channel in blocks of `block` (the last one shorter). */
+   std::vector<float> renderInBlocks(AudioGraphSnapshot graph, int block, int frames)
+   {
+      compileAudioProcessPlan(graph, graph.processPlan);
+      AudioGraphEngine engine;
+      engine.prepareForBlock(block, graph.processPlan.bufferSlotCount + 4, graph.processPlan.modulationSlotCount + 2);
+      engine.resetClock();
+      engine.prepareRuntimeStates(graph);
+      std::vector<float> left;
+      std::vector<float> l(static_cast<size_t>(block)), r(static_cast<size_t>(block));
+      float* outputs[2] = { l.data(), r.data() };
+      for (int written = 0; written < frames; written += block)
+      {
+         const int n = std::min(block, frames - written);
+         engine.processBlock(graph, outputs, 2, n, kRate);
+         left.insert(left.end(), l.begin(), l.begin() + n);
+      }
+      return left;
+   }
+
+   /** Start frames of each sound after at least `gap` silent samples. */
+   std::vector<int> onsetFrames(const std::vector<float>& audio, int gap = 64)
+   {
+      std::vector<int> onsets;
+      int quiet = gap;
+      for (size_t i = 0; i < audio.size(); ++i)
+      {
+         if (std::fabs(audio[i]) > 1e-6f)
+         {
+            if (quiet >= gap)
+               onsets.push_back(static_cast<int>(i));
+            quiet = 0;
+         }
+         else
+         {
+            ++quiet;
+         }
+      }
+      return onsets;
+   }
+
+   /** A square voice (no zero crossing, no DC blocker) played by `source` (node 1) on a 125 BPM clock. */
+   AudioGraphSnapshot sequencedSquare(const char* source, const WasmControlMap& params,
+                                      bool viaTransport)
+   {
+      AudioGraphSnapshot graph;
+      graph.transportPlaying = true;
+      graph.transportBPM = 125.0f;
+      appendAudioGraphNode(graph, 1, source, true, params);
+      appendAudioGraphNode(graph, 2, "oscillator", true,
+                           { { "volume", 1.0f }, { "waveform", 2.0f }, { "frequency", 110.0f } });
+      appendAudioGraphNode(graph, 3, "output", true, { { "dcblock", 0.0f } });
+      std::map<int, std::string> types = { { 1, source }, { 2, "oscillator" }, { 3, "output" } };
+      if (viaTransport)
+      {
+         appendAudioGraphNode(graph, 4, "transport", true, {});
+         graph.connections.push_back(typed_connection(4, 0, 1, 0));
+         types[4] = "transport";
+      }
+      graph.connections.push_back(typed_connection(1, 0, 2, 0));
+      graph.connections.push_back(typed_connection(2, 0, 3, 0));
+      resolve_port_types(graph, types);
+      return graph;
+   }
 }
 
 void test_timed_notes()
@@ -343,5 +408,40 @@ void test_timed_notes()
       mutex.unlock();
       TEST("RtMutex outside an audio block is not a violation",
            audioRtViolations().locks == 0 && audioRtViolations().countsAllocations);
+   }
+
+   // Sequencer and pulse events carry a frame offset (#148): a step lands on the frame of its beat,
+   // so the same patch renders the same notes at any block size, not up to a block early.
+   {
+      struct Case
+      {
+         const char* label;
+         AudioGraphSnapshot graph;
+      };
+      const Case cases[] = {
+         { "stepsequencer", sequencedSquare("stepsequencer", { { "pattern", 65535.0f }, { "gate", 0.5f } }, false) },
+         { "pulsetonote", sequencedSquare("pulsetonote", { { "pitch", 48.0f }, { "gate", 0.5f } }, true) },
+         { "drumseq", sequencedSquare("drumseq",
+                                      { { "kick", 21845.0f }, { "snare", 0.0f }, { "hat", 0.0f }, { "tom", 0.0f } },
+                                      true) },
+      };
+      const int frames = static_cast<int>(kRate) * 2;
+      for (const Case& c : cases)
+      {
+         const std::vector<float> reference = renderInBlocks(c.graph, 128, frames);
+         const std::vector<int> expected = onsetFrames(reference);
+         bool same = expected.size() >= 4;
+         for (int block : { 512, 97, 1024 })
+            same = same && onsetFrames(renderInBlocks(c.graph, block, frames)) == expected;
+         // 125 BPM sixteenths are 5760 frames at 48 kHz: off any 128-frame boundary after the first.
+         bool onBeat = true;
+         for (int onset : expected)
+            onBeat = onBeat && (onset % 5760) <= 1;
+         printf("  %s: %zu onsets, first %d, second %d\n", c.label, expected.size(),
+                expected.empty() ? -1 : expected[0], expected.size() < 2 ? -1 : expected[1]);
+         TEST((std::string(c.label) + " notes start on the same frames at blocks of 128, 512, 97 and 1024").c_str(),
+              same);
+         TEST((std::string(c.label) + " notes start on the frame of their sixteenth").c_str(), onBeat);
+      }
    }
 }

@@ -76,7 +76,7 @@ namespace bespoke
             if (state.noteIsOn && state.noteOffBeat >= 0.0 &&
                 state.noteOffBeat > beatStart && state.noteOffBeat <= limitBeat)
             {
-               pushNote({ state.activePitch, 0.0f, false });
+               pushNote(noteAtBeat(state.activePitch, 0.0f, false, state.noteOffBeat));
                state.noteIsOn = false;
                state.noteOffBeat = -1.0;
             }
@@ -87,15 +87,15 @@ namespace bespoke
          for (int i = 0; i < pulseCount; ++i)
          {
             const double pulseBeat = pulses[i].timeBeats;
-            if (pulseBeat < beatStart || pulseBeat >= beatEnd)
+            if (!pulseInBeatRange(pulseBeat, beatStart, beatEnd))
                continue;
             maybeNoteOff(pulseBeat);
             if (state.noteIsOn)
             {
-               pushNote({ state.activePitch, 0.0f, false });
+               pushNote(noteAtBeat(state.activePitch, 0.0f, false, pulseBeat));
                state.noteIsOn = false;
             }
-            pushNote({ pitch, pulses[i].strength, true });
+            pushNote(noteAtBeat(pitch, pulses[i].strength, true, pulseBeat));
             state.noteIsOn = true;
             state.activePitch = pitch;
             state.noteOffBeat = pulseBeat + gate * stepBeats;

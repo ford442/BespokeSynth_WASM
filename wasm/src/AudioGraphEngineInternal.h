@@ -15,6 +15,9 @@
 
 #pragma once
 
+#include <cmath>
+#include <limits>
+
 #include "BespokeWasm/AudioGraphEngine.h"
 #include <algorithm>
 #include <array>
@@ -83,7 +86,26 @@ namespace bespoke
          double startSeconds = 0.0;
          int noteSourceCount = 0;
          int pulseSourceCount = 0;
+         /**
+          * Events delivered to steps: those whose frameOffset (relative to the piece the emitters
+          * ran over) is in [eventFrom, eventTo). Emitters see every event of their piece.
+          */
+         int eventFrom = 0;
+         int eventTo = std::numeric_limits<int>::max();
       };
+
+      namespace engine_detail
+      {
+         /** The first of `numSamples` frames over [beatStart, beatEnd) at or after `beat` (clamped). */
+         inline int frameOfBeat(double beatStart, double beatEnd, int numSamples, double beat)
+         {
+            const double span = beatEnd - beatStart;
+            if (!(span > 0.0) || !(beat > beatStart) || numSamples <= 0)
+               return 0;
+            const double frame = std::ceil((beat - beatStart) / span * static_cast<double>(numSamples) - 1.0e-6);
+            return frame >= static_cast<double>(numSamples - 1) ? numSamples - 1 : static_cast<int>(frame);
+         }
+      }
 
    } // namespace wasm
 } // namespace bespoke

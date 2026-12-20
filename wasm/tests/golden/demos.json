@@ -1,10 +1,10 @@
 {
-  "fm-arpeggio": { "hash": "e3a7d9aed82ac88a", "rmsDb": -25.93 },
-  "fm-chord-pad": { "hash": "c2986e8cbd198d05", "rmsDb": -20.19 },
-  "plucked-strings": { "hash": "e67011a5585ea6ff", "rmsDb": -25.49 },
-  "granular-pad": { "hash": "736f1f58c1e1f11b", "rmsDb": -15.75 },
-  "drum-bus": { "hash": "217520bc01ae4407", "rmsDb": -19.13 },
-  "robot-vocoder": { "hash": "c866dce345e8f3ff", "rmsDb": -18.57 },
-  "send-bus": { "hash": "328c393de03ece0c", "rmsDb": -30.41 },
-  "modulated-bass": { "hash": "0d74a09eecbf9e1f", "rmsDb": -15.76 }
+  "fm-arpeggio": { "hash": "d0492d714fbb9728", "rmsDb": -25.21 },
+  "fm-chord-pad": { "hash": "a9b37af8590da39f", "rmsDb": -20.19 },
+  "plucked-strings": { "hash": "cdacd37f2a81fd8b", "rmsDb": -25.44 },
+  "granular-pad": { "hash": "4be1c89a9a814299", "rmsDb": -15.82 },
+  "drum-bus": { "hash": "b08424d115bc9ff4", "rmsDb": -19.06 },
+  "robot-vocoder": { "hash": "ff3085abd9f28617", "rmsDb": -18.83 },
+  "send-bus": { "hash": "a37b1b92100653cd", "rmsDb": -30.41 },
+  "modulated-bass": { "hash": "9a5496bdbae3c74f", "rmsDb": -15.76 }
 }

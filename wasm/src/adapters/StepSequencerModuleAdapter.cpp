@@ -75,7 +75,7 @@ namespace bespoke
             if (state.noteIsOn && state.noteOffBeat >= 0.0 &&
                 state.noteOffBeat > beatStart && state.noteOffBeat <= limitBeat)
             {
-               pushNote({ state.activePitch, 0.0f, false });
+               pushNote(noteAtBeat(state.activePitch, 0.0f, false, state.noteOffBeat));
                state.noteIsOn = false;
                state.noteOffBeat = -1.0;
             }
@@ -103,11 +103,11 @@ namespace bespoke
 
             if (state.noteIsOn)
             {
-               pushNote({ state.activePitch, 0.0f, false });
+               pushNote(noteAtBeat(state.activePitch, 0.0f, false, stepBeat));
                state.noteIsOn = false;
             }
 
-            pushNote({ pitch, 1.0f, true });
+            pushNote(noteAtBeat(pitch, 1.0f, true, stepBeat));
             state.noteIsOn = true;
             state.activePitch = pitch;
             state.noteOffBeat = stepBeat + gate * stepBeats;

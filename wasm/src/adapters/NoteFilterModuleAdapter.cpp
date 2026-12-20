@@ -62,6 +62,7 @@ namespace bespoke
          for (int n = 0; n < block.noteCount; ++n)
          {
             const WasmNoteEvent& in = block.notes[n];
+            writer.at(in);
             if (in.pitch < 0 || in.pitch > 127)
                continue;
             uint64_t& word = state.passed[in.pitch >> 6];

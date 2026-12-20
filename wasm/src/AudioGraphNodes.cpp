@@ -10,6 +10,7 @@
 #include "BespokeWasm/InputAudioBus.h"
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace bespoke
 {
@@ -66,13 +67,10 @@ namespace bespoke
                                           float sampleRate)
       {
          const AudioProcessPlan& plan = graph.processPlan;
-         advanceSmoothers(graph, numSamples, sampleRate);
-         InputAudioBus::instance().consume(mInputScratch.data(), numSamples);
-
          const float bpm = mLiveBpm;
          const double beatStart = mBeatPosition;
-         const double beatsPerPiece = static_cast<double>(numSamples) * bpm / (static_cast<double>(sampleRate) * 60.0);
-         const double beatEnd = beatStart + beatsPerPiece;
+         const double beatsPerFrame = static_cast<double>(bpm) / (static_cast<double>(sampleRate) * 60.0);
+         const double beatEnd = beatStart + static_cast<double>(numSamples) * beatsPerFrame;
          mBeatPosition = beatEnd;
          mPublishedBeat.store(beatEnd, std::memory_order_relaxed);
 
@@ -88,20 +86,90 @@ namespace bespoke
                             static_cast<int>(plan.noteSourcePlans.size()),
                             static_cast<int>(plan.pulseSourceNodeIndices.size()) };
 
+         // Emitters run over the whole piece and stamp each event with its frame.
          runPulseSources(piece);
          // Performance notes are snapped once, before processors and audio modules read them.
          quantizeNotes(graph, mScratch->midiNoteScratch.data(), mMidiNoteCount);
          runNoteSources(piece);
+
+         // Modules then run in sub-pieces that start where events do, so a note starts on its frame.
+         int splits[kMaxEventSplits];
+         const int splitCount = eventSplitFrames(piece, splits, kMaxEventSplits);
+         int from = 0;
+         for (int k = 0; k <= splitCount; ++k)
+         {
+            const int to = k < splitCount ? splits[k] : numSamples;
+            if (to <= from)
+               continue;
+            const int frames = to - from;
+            advanceSmoothers(graph, frames, sampleRate);
+            InputAudioBus::instance().consume(mInputScratch.data(), frames);
+            const Piece sub{ graph,
+                             plan,
+                             offset + from,
+                             frames,
+                             sampleRate,
+                             bpm,
+                             beatStart + static_cast<double>(from) * beatsPerFrame,
+                             beatStart + static_cast<double>(to) * beatsPerFrame,
+                             mAudioTimeSeconds,
+                             piece.noteSourceCount,
+                             piece.pulseSourceCount,
+                             from,
+                             // The last sub-piece also takes anything stamped past the end.
+                             k < splitCount ? to : std::numeric_limits<int>::max() };
+            runSteps(sub);
+            writeHostOutput(sub, output, hostChannels);
+            mAudioTimeSeconds += static_cast<double>(frames) / sampleRate;
+            from = to;
+         }
+      }
+
+      int AudioGraphEngine::eventSplitFrames(const Piece& piece, int* frames, int max) const
+      {
+         int count = 0;
+         auto add = [&](int frame)
+         {
+            if (frame <= 0 || frame >= piece.numSamples)
+               return;
+            int at = count;
+            while (at > 0 && frames[at - 1] > frame)
+               --at;
+            if (at > 0 && frames[at - 1] == frame)
+               return;
+            // Full: the event plays at the start of the sub-piece that holds it (slightly early).
+            if (count >= max)
+               return;
+            for (int i = count; i > at; --i)
+               frames[i] = frames[i - 1];
+            frames[at] = frame;
+            ++count;
+         };
+         for (int slot = 0; slot < piece.pulseSourceCount; ++slot)
+         {
+            const WasmPulseEvent* pulses = mPulseSourceScratch.data() + static_cast<size_t>(slot) * kMaxNoteEventsPerBlock;
+            for (int i = 0; i < mPulseSourceCounts[static_cast<size_t>(slot)]; ++i)
+               add(pulses[i].frameOffset);
+         }
+         for (int slot = 0; slot < piece.noteSourceCount; ++slot)
+         {
+            const WasmNoteEvent* notes = mNoteSourceScratch.data() + static_cast<size_t>(slot) * kMaxNoteEventsPerBlock;
+            for (int i = 0; i < mNoteSourceCounts[static_cast<size_t>(slot)]; ++i)
+               add(notes[i].frameOffset);
+         }
+         return count;
+      }
+
+      void AudioGraphEngine::runSteps(const Piece& piece)
+      {
          // Modulators and audio modules in one order: a modulator runs before what it modulates.
-         for (const auto& step : plan.steps)
+         for (const auto& step : piece.plan.steps)
          {
             if (step.kind == PlanStepKind::Modulation)
                runModulationStep(piece, step);
             else
                runAudioStep(piece, step);
          }
-         writeHostOutput(piece, output, hostChannels);
-         mAudioTimeSeconds += static_cast<double>(numSamples) / sampleRate;
       }
 
       WasmAudioProcessContext AudioGraphEngine::pieceContext(const Piece& piece) const
@@ -143,7 +211,7 @@ namespace bespoke
          context.hasPulseCable = step.hasPulseCable;
          notesFor(piece, step.hasNoteCable, step.noteSources, piece.noteSourceCount, context.notes, context.noteCount);
          if (step.hasPulseCable)
-            mergePulses(piece.plan, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
+            mergePulses(piece, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
          context.modulationBuffer = sumModulation(piece, step);
          const void* params = paramsForPiece(piece, step.nodeIndex, node, *adapter, &context);
          adapter->processMono(state, params, buffer, context);
@@ -308,7 +376,7 @@ namespace bespoke
 
          notesFor(piece, step.hasNoteCable, step.noteSources, piece.noteSourceCount, context.notes, context.noteCount);
          if (step.hasPulseCable)
-            mergePulses(piece.plan, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
+            mergePulses(piece, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
          context.modulationBuffer = sumModulation(piece, step);
 
          if (adapter)

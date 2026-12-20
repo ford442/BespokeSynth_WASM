@@ -31,7 +31,25 @@ namespace bespoke
             notes[i].pitch = quantizeMidiPitch(notes[i].pitch, graph.musicScale);
       }
 
-      void AudioGraphEngine::mergePulses(const AudioProcessPlan& plan,
+      void AudioGraphEngine::stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count)
+      {
+         for (int i = 0; i < count; ++i)
+            pulses[i].frameOffset =
+            engine_detail::frameOfBeat(piece.beatStart, piece.beatEnd, piece.numSamples, pulses[i].timeBeats);
+      }
+
+      void AudioGraphEngine::stampNoteFrames(const Piece& piece, WasmNoteEvent* notes, int count)
+      {
+         for (int i = 0; i < count; ++i)
+         {
+            // Without a beat an event keeps its frame (a processor's copy of its input's frame, or 0).
+            if (notes[i].timeBeats >= 0.0)
+               notes[i].frameOffset =
+               engine_detail::frameOfBeat(piece.beatStart, piece.beatEnd, piece.numSamples, notes[i].timeBeats);
+         }
+      }
+
+      void AudioGraphEngine::mergePulses(const Piece& piece,
                                          PlanRange sources,
                                          int limit,
                                          const WasmPulseEvent*& merged,
@@ -39,7 +57,7 @@ namespace bespoke
       {
          auto& scratch = *mScratch;
          mergedCount = 0;
-         for (int scratchSlot : plan.pulseScratchSlotsOf(sources))
+         for (int scratchSlot : piece.plan.pulseScratchSlotsOf(sources))
          {
             // Plan order guarantees upstream slots (all below `limit`) were filled earlier this piece.
             if (scratchSlot < 0 || scratchSlot >= limit)
@@ -47,12 +65,18 @@ namespace bespoke
             const int count = mPulseSourceCounts[static_cast<size_t>(scratchSlot)];
             const WasmPulseEvent* pulses = pulseSourceEvents(scratchSlot);
             for (int i = 0; i < count && mergedCount < kMaxNoteEventsPerBlock; ++i)
-               scratch.mergedPulses[static_cast<size_t>(mergedCount++)] = pulses[i];
+            {
+               if (pulses[i].frameOffset < piece.eventFrom || pulses[i].frameOffset >= piece.eventTo)
+                  continue;
+               WasmPulseEvent& out = scratch.mergedPulses[static_cast<size_t>(mergedCount++)];
+               out = pulses[i];
+               out.frameOffset -= piece.eventFrom;
+            }
          }
          merged = mergedCount > 0 ? scratch.mergedPulses.data() : nullptr;
       }
 
-      void AudioGraphEngine::mergeNotes(const AudioProcessPlan& plan,
+      void AudioGraphEngine::mergeNotes(const Piece& piece,
                                         PlanRange sources,
                                         int limit,
                                         const WasmNoteEvent*& merged,
@@ -60,8 +84,8 @@ namespace bespoke
       {
          auto& scratch = *mScratch;
          mergedCount = 0;
-         const auto slots = plan.noteScratchSlotsOf(sources);
-         const auto filters = plan.notePortFiltersOf(sources);
+         const auto slots = piece.plan.noteScratchSlotsOf(sources);
+         const auto filters = piece.plan.notePortFiltersOf(sources);
          for (size_t cable = 0; cable < slots.size() && cable < filters.size(); ++cable)
          {
             const int upstream = slots[cable];
@@ -72,9 +96,14 @@ namespace bespoke
             const WasmNoteEvent* upstreamNotes = noteSourceEvents(upstream);
             for (int i = 0; i < count && mergedCount < kMaxNoteEventsPerBlock; ++i)
             {
-               if (portFilter >= 0 && upstreamNotes[i].outputPort != portFilter)
+               const WasmNoteEvent& note = upstreamNotes[i];
+               if (portFilter >= 0 && note.outputPort != portFilter)
                   continue;
-               scratch.mergedNotes[static_cast<size_t>(mergedCount++)] = upstreamNotes[i];
+               if (note.frameOffset < piece.eventFrom || note.frameOffset >= piece.eventTo)
+                  continue;
+               WasmNoteEvent& out = scratch.mergedNotes[static_cast<size_t>(mergedCount++)];
+               out = note;
+               out.frameOffset -= piece.eventFrom;
             }
          }
          merged = mergedCount > 0 ? scratch.mergedNotes.data() : nullptr;
@@ -91,11 +120,11 @@ namespace bespoke
          count = 0;
          if (hasNoteCable)
          {
-            mergeNotes(piece.plan, sources, limit, notes, count);
+            mergeNotes(piece, sources, limit, notes, count);
          }
-         else if (mMidiNoteCount > 0)
+         else if (mMidiNoteCount > 0 && piece.eventFrom == 0)
          {
-            // No Note cable: the module plays the performance (QWERTY / MIDI in).
+            // No Note cable: the module plays the performance (QWERTY / MIDI in), at the piece start.
             notes = mScratch->midiNoteScratch.data();
             count = mMidiNoteCount;
          }
@@ -123,7 +152,7 @@ namespace bespoke
             {
                // Pulse processors (clock divider) read the sources upstream of them.
                const EventSourcePlan& sourcePlan = plan.pulseSourcePlans[static_cast<size_t>(pulseSlot)];
-               mergePulses(plan, sourcePlan.pulseSources, pulseSlot, upstreamPulses, upstreamPulseCount);
+               mergePulses(piece, sourcePlan.pulseSources, pulseSlot, upstreamPulses, upstreamPulseCount);
             }
 
             int& pulseCount = mPulseSourceCounts[static_cast<size_t>(pulseSlot)];
@@ -137,6 +166,7 @@ namespace bespoke
                                             pulseCount,
                                             upstreamPulses,
                                             upstreamPulseCount);
+            stampPulseFrames(piece, pulseSourceEvents(pulseSlot), pulseCount);
          }
       }
 
@@ -181,7 +211,7 @@ namespace bespoke
                const WasmPulseEvent* sourcePulses = nullptr;
                int sourcePulseCount = 0;
                if (sourcePlan.hasPulseCable)
-                  mergePulses(plan, sourcePlan.pulseSources, piece.pulseSourceCount, sourcePulses, sourcePulseCount);
+                  mergePulses(piece, sourcePlan.pulseSources, piece.pulseSourceCount, sourcePulses, sourcePulseCount);
 
                adapter->emitNotesForBeatRange(state,
                                               paramsForPiece(piece, sourcePlan.nodeIndex, node, *adapter, nullptr),
@@ -194,6 +224,7 @@ namespace bespoke
                                               sourcePulseCount);
             }
 
+            stampNoteFrames(piece, emitted, noteCount);
             if (adapter->quantizesNotesToScale())
                quantizeNotes(graph, emitted, noteCount);
             if (sourcePlan.reportsToMidiOut)

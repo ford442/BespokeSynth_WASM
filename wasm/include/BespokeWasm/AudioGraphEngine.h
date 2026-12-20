@@ -64,6 +64,8 @@ namespace bespoke
          static constexpr double kMaxScheduleAheadSeconds = 1.0;
          static constexpr int kMidiOutRingCapacity = 512;
          static constexpr int kMaxNoteEventsPerBlock = 64;
+         /** Most sub-pieces one piece splits into at event frames (later events start a little early). */
+         static constexpr int kMaxEventSplits = 32;
          static constexpr int kMaxBlockSize = 2048;
          static constexpr int kParamQueueCapacity = 1024;
          /** Applied changes remembered for re-applying over a snapshot built before them. */
@@ -263,6 +265,10 @@ namespace bespoke
          struct Piece;
          void runPulseSources(const Piece& piece);
          void runNoteSources(const Piece& piece);
+         /** Modulation and audio steps over `piece`, receiving the events that start in it. */
+         void runSteps(const Piece& piece);
+         /** Frames (sorted, unique, inside the piece) where an emitted event starts; at most `max`. */
+         int eventSplitFrames(const Piece& piece, int* frames, int max) const;
          void runModulationStep(const Piece& piece, const PlanStep& step);
          void runAudioStep(const Piece& piece, const PlanStep& step);
          void writeHostOutput(const Piece& piece, float* const* output, int hostChannels);
@@ -271,17 +277,23 @@ namespace bespoke
          WasmNoteEvent* noteSourceEvents(int slot);
          WasmPulseEvent* pulseSourceEvents(int slot);
          static void quantizeNotes(const AudioGraphSnapshot& graph, WasmNoteEvent* notes, int count);
-         /** Pulses of the emitters in `sources` with a scratch slot below `limit` (those already ran). */
-         void mergePulses(const AudioProcessPlan& plan,
+         /**
+          * Pulses of the emitters in `sources` with a scratch slot below `limit` (those already ran)
+          * that start inside the piece's event window, with frameOffset relative to the window.
+          */
+         void mergePulses(const Piece& piece,
                           PlanRange sources,
                           int limit,
                           const WasmPulseEvent*& merged,
                           int& mergedCount);
-         void mergeNotes(const AudioProcessPlan& plan,
+         void mergeNotes(const Piece& piece,
                          PlanRange sources,
                          int limit,
                          const WasmNoteEvent*& merged,
                          int& mergedCount);
+         /** Sets frameOffset from timeBeats (pulses always, notes that carry a beat). */
+         static void stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count);
+         static void stampNoteFrames(const Piece& piece, WasmNoteEvent* notes, int count);
          /** The cabled notes, or the performance notes when the module has no Note cable. */
          void notesFor(const Piece& piece,
                        bool hasNoteCable,

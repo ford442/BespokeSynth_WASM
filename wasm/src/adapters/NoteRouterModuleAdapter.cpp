@@ -73,6 +73,7 @@ namespace bespoke
          for (int n = 0; n < block.noteCount; ++n)
          {
             const WasmNoteEvent& in = block.notes[n];
+            writer.at(in);
             if (in.pitch < 0 || in.pitch > 127)
                continue;
             int8_t& route = state.route[in.pitch];

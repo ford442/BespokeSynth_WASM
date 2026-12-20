@@ -268,3 +268,5 @@ Cross-Origin-Resource-Policy: same-origin
 ## Adding note-driven modules
 
 Prefer a new `WasmModuleAdapter` with `WasmAudioRole::NoteSource`, `NoteProcessor` or `PulseSource` (or consume notes/pulses in `processAudio` via `WasmAudioProcessContext`). Do not special-case types inside `ModuleCanvas`. See [module-porting.md](module-porting.md).
+
+Give every note you emit its beat (`noteAtBeat`, or `NoteWriter::atBeat` / `NoteWriter::at` in a processor) so the engine starts it on its own frame rather than at the block start; see [Graph events on their frame](../wasm-audio.md#timed-notes).
