@@ -19,7 +19,7 @@ namespace bespoke
          }
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "gain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(GainParams, gain), .smoothingMs = kParamSmoothingMs },
+            { .id = 0, .name = "gain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(GainParams, gain), .smoothingMs = kParamSmoothingMs, .flags = kParamAudioRate },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -53,6 +53,18 @@ namespace bespoke
 
          const auto& params = *static_cast<const GainParams*>(paramsPtr);
          const float gain = clampFloat(params.gain, 0.0f, 1.0f);
+         // A cable on the gain knob arrives per sample (kParamAudioRate).
+         const float* gainSignal = paramSignal(context, 0);
+         if (!context.modulationBuffer && gainSignal)
+         {
+            for (int i = 0; i < context.numSamples; ++i)
+            {
+               const float sampleGain = clampFloat(gainSignal[i], 0.0f, 1.0f);
+               for (int ch = 0; ch < context.numChannels; ++ch)
+                  channels[ch][i] *= sampleGain;
+            }
+            return;
+         }
          if (!context.modulationBuffer)
          {
             for (int ch = 0; ch < context.numChannels; ++ch)
@@ -62,7 +74,8 @@ namespace bespoke
          // Mod adds to the gain (an envelope at gain 0 is a VCA, an LFO at 0.5 a tremolo).
          for (int i = 0; i < context.numSamples; ++i)
          {
-            const float modulated = clampFloat(gain + context.modulationBuffer[i], 0.0f, 1.0f);
+            const float knob = gainSignal ? gainSignal[i] : gain;
+            const float modulated = clampFloat(knob + context.modulationBuffer[i], 0.0f, 1.0f);
             for (int ch = 0; ch < context.numChannels; ++ch)
                channels[ch][i] *= modulated;
          }

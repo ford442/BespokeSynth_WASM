@@ -7,7 +7,6 @@
 
 #pragma once
 
-#include "Oscillator.h"
 #include "BespokeWasm/AdapterStorage.h"
 
 namespace bespoke
@@ -30,6 +29,7 @@ namespace bespoke
          float velocity = 1.0f;
          int pitch = 60;
          bool gated = false;
+         bool fresh = false; // started from silence: the first sample has no jump to smooth
          uint32_t age = 0;
       };
 
@@ -38,9 +38,8 @@ namespace bespoke
          OscillatorVoice voices[kOscillatorVoiceCount]{};
          uint32_t ageCounter = 0;
          float freeRunPhase = 0.0f;
-         Oscillator oscillator{ kOsc_Sin };
+         bool freeRunStarted = false;
          bool hasReceivedNote = false;
-         OscillatorType oscillatorType = kOsc_Sin;
       };
 
       class OscillatorModuleAdapter : public AdapterStorage<OscillatorParams, OscillatorAdapterRuntimeState>

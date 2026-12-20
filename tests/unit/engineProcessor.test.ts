@@ -137,7 +137,29 @@ class FakeEngine {
     return 0;
   }
 
+  /** Chunked transfers in progress, as bespoke_audio_begin_sample / _append_sample keep them. */
+  incoming = new Map<number, { channels: number; frames: number; rate: number; generation: number; pcm: number[] }>();
+
+  _bespoke_audio_begin_sample(id: number, channels: number, frames: number, rate: number, generation: number): number {
+    if (id < 0 || channels < 1 || channels > 2 || frames <= 0) return -1;
+    this.incoming.set(id, { channels, frames, rate, generation, pcm: [] });
+    return 0;
+  }
+
+  _bespoke_audio_append_sample(id: number, generation: number, ptr: number, count: number): number {
+    const t = this.incoming.get(id);
+    if (!t || t.generation !== generation || t.pcm.length + count > t.channels * t.frames) return -1;
+    t.pcm.push(...new Float32Array(this.HEAPU8.buffer, ptr, count));
+    const remaining = t.channels * t.frames - t.pcm.length;
+    if (remaining === 0) {
+      this.incoming.delete(id);
+      this.samples.push({ id, channels: t.channels, frames: t.frames, rate: t.rate, pcm: t.pcm, generation });
+    }
+    return remaining;
+  }
+
   _bespoke_audio_evict_sample(id: number): void {
+    this.incoming.delete(id);
     this.evicted.push(id);
   }
 
@@ -256,9 +278,10 @@ function makeProcessor(shared: ReturnType<typeof makeShared>, wireAbi = 77): Pro
 // Startup: messages that arrive before the engine is ready are replayed, output stays silent meanwhile.
 const shared = makeShared();
 const proc = makeProcessor(shared);
-proc.port.onmessage?.({
-  data: { type: 'sample', id: 3, generation: 9, channels: 1, frames: 4, rate: 44100, pcm: new Float32Array([1, 2, 3, 4]) },
+const chunk = (id: number, generation: number, frames: number, offset: number, pcm: number[]) => ({
+  data: { type: 'sampleChunk', id, generation, channels: 1, frames, rate: 44100, offset, pcm: new Float32Array(pcm) },
 });
+proc.port.onmessage?.(chunk(3, 9, 4, 0, [1, 2, 3, 4]));
 proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array([5, 6, 7]).buffer, reset: true } });
 let out = quantum()[0];
 assert.equal(render(proc, [out]), true);
@@ -266,6 +289,11 @@ assert.ok(out[0].every((v) => v === 0) && out[1].every((v) => v === 0), 'silent 
 await tick();
 assert.equal(Atomics.load(shared.status.ints, ST_READY), 1, 'ready flag');
 assert.deepEqual(proc.port.posted.at(-1), { type: 'ready', abi: 77 });
+assert.deepEqual(
+  proc.port.posted.find((m) => m.type === 'sampleAck'),
+  { type: 'sampleAck', id: 3, generation: 9, remaining: 0 },
+  'the replayed chunk is acknowledged',
+);
 assert.equal(fake.initRate, 48000, 'engine initialized at the context rate');
 assert.deepEqual(
   fake.samples,
@@ -275,6 +303,22 @@ assert.deepEqual(
 assert.deepEqual(fake.snapshots, [{ length: 3, first: 5, reset: 1 }], 'queued snapshot replayed after the sample');
 proc.port.onmessage?.({ data: { type: 'evictSample', id: 3 } });
 assert.deepEqual(fake.evicted, [3], 'an eviction from the UI module drops the engine copy');
+
+// A long sample arrives in chunks, each acknowledged with what is still expected.
+{
+  const before = fake.samples.length;
+  proc.port.onmessage?.(chunk(4, 2, 6, 0, [1, 2, 3]));
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'sampleAck', id: 4, generation: 2, remaining: 3 });
+  assert.equal(fake.samples.length, before, 'not adopted until the last chunk');
+  proc.port.onmessage?.(chunk(4, 2, 6, 3, [4, 5, 6]));
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'sampleAck', id: 4, generation: 2, remaining: 0 });
+  assert.deepEqual(fake.samples.at(-1)?.pcm, [1, 2, 3, 4, 5, 6], 'chunks join in order');
+  proc.port.onmessage?.(chunk(5, 1, 6, 0, [1, 2, 3]));
+  proc.port.onmessage?.({ data: { type: 'evictSample', id: 5 } });
+  proc.port.onmessage?.(chunk(5, 1, 6, 3, [4, 5, 6]));
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'sampleAck', id: 5, generation: 1, remaining: -1 }, 'an evicted transfer stops');
+  assert.equal(fake.samples.length, before + 1, 'only the complete sample was adopted');
+}
 
 // One quantum: events and mic samples in, stereo out, scope samples and status published.
 assert.ok(ringPushRecord(shared.events, EVENT_NOTE, 60 | (1 << 12), floatBits(1), 0));
@@ -348,11 +392,13 @@ assert.equal(render(proc, [quantum()[0]]), true);
   proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array(1_000_000).buffer, reset: false } });
   assert.equal(fake.snapshots.length, before, 'no snapshot applied without staging memory');
   assert.equal(proc.port.posted.at(-1)?.type, 'error');
-  proc.port.onmessage?.({
-    data: { type: 'sample', id: 9, channels: 1, frames: 4, rate: 48000, pcm: new Float32Array(4), generation: 1 },
-  });
+  proc.port.onmessage?.(chunk(9, 1, 1 << 20, 0, Array.from({ length: 1 << 17 }, () => 0)));
   assert.equal(fake.samples.length, sampleCount, 'no sample adopted without memory');
-  assert.equal(proc.port.posted.at(-1)?.type, 'error');
+  assert.ok(
+    proc.port.posted.some((m) => m.type === 'error'),
+    'the failed chunk staging is reported',
+  );
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'sampleAck', id: 9, generation: 1, remaining: -1 });
   assert.equal(fake.HEAPU8[0], 0x5a, 'address 0 untouched');
   fake.failMalloc = false;
   assert.equal(render(proc, [quantum()[0]]), true, 'engine keeps running after OOM');

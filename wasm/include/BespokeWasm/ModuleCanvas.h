@@ -50,13 +50,7 @@ namespace bespoke
             std::map<std::string, std::string> extras;
          };
 
-         struct StateConnection
-         {
-            int sourceModuleId = -1;
-            int sourcePortIndex = 0;
-            int destModuleId = -1;
-            int destPortIndex = 0;
-         };
+         using StateConnection = UndoConnection;
 
          struct StateSnapshot
          {
@@ -161,6 +155,27 @@ namespace bespoke
           */
          bool connectModules(int sourceId, int sourcePort, int destId, int destPort);
          void disconnectModules(int sourceId, int destId);
+
+         // Per-parameter modulation: a cable from a Modulation or Audio output onto a control.
+         /** Adds one at `depth` (-1..1), with the source's polarity (PortDescriptor::unipolar). */
+         bool connectModulation(int sourceId, int sourcePort, int destId, const std::string& control,
+                                float depth = kDefaultModDepth);
+         /**
+          * Depth of an existing cable; takes the control fast path (no republish). A drag records one
+          * undo step per gesture when `recordUndo`, like a control.
+          */
+         bool setModulationDepth(int sourceId, int sourcePort, int destId, const std::string& control, float depth,
+                                 bool recordUndo = true);
+         bool setModulationBipolar(int sourceId, int sourcePort, int destId, const std::string& control, bool bipolar);
+         struct ModulationInfo
+         {
+            int sourceId = -1;
+            int sourcePort = 0;
+            float depth = 0.0f;
+            bool bipolar = true;
+         };
+         /** The cables onto one control, oldest first. */
+         std::vector<ModulationInfo> modulationsOf(int moduleId, const std::string& control) const;
          const std::vector<Connection>& getConnections() const { return mConnections; }
          /**
           * The last topology publish. Its params predate later fast-path control changes; use
@@ -330,6 +345,32 @@ namespace bespoke
          bool isPlaceholderLocked(int moduleId) const;
          void refreshPlaceholderBadgesLocked();
          bool connectLocked(int sourceId, int sourcePort, int destId, int destPort);
+         bool connectLocked(const UndoConnection& cable);
+         /** A new cable's settings: the default depth, and the source's polarity onto a control. */
+         UndoConnection defaultCableLocked(int sourceId, int sourcePort, int destId, int destPort) const;
+         static UndoConnection cableOf(const Connection& conn);
+         /** Index into mConnections of the cable from that output onto that control, or -1. */
+         int findModulationLocked(int sourceId, int sourcePort, int destId, const std::string& control) const;
+         /** Sends a cable's depth over the control fast path; false when it needs a republish. */
+         bool sendModulationDepthLocked(const Connection& conn);
+         /** Sets a cable's depth (clamped) and sends it to the engine; records nothing. */
+         void applyModulationDepthLocked(Connection& conn, float depth);
+         /** The port of the audio control `control` of `module` (paramPort), or -1. */
+         static int controlPortOf(const Module& module, const std::string& control);
+         /**
+          * Where a cable dragged to a world point lands: an input port, else (for a Modulation or
+          * Audio output) the control under the point. `control` names the control, if any.
+          */
+         bool findDropTargetLocked(float worldX, float worldY, int& destId, int& destPort, std::string& control) const;
+         /** Alt-drag on a modulated control: adjusts the depth of its newest cable. */
+         bool beginModDepthGestureLocked(int moduleId, float worldX, float worldY);
+         void updateModDepthGestureLocked(float worldX);
+         void endModDepthGestureLocked();
+         /** One undo step that changes the polarity of, or removes, every cable onto a control. */
+         void setControlModulationBipolarLocked(int moduleId, const std::string& control, bool bipolar);
+         void removeControlModulationLocked(int moduleId, const std::string& control);
+         /** Range bars on a module's modulated controls, and the drop highlight while connecting. */
+         void renderModulationOverlay(Renderer2D& renderer, const Module& module);
          /** connectLocked, or keep the cable dangling when an end is a placeholder. */
          void restoreCableLocked(const UndoConnection& cable);
          void deleteModuleLocked(int moduleId);
@@ -461,6 +502,19 @@ namespace bespoke
          int mConnectSourcePort = -1;
          float mConnectEndX = 0.0f, mConnectEndY = 0.0f;
          bool mConnectTargetCompatible = true;
+         /** The control a cable being dragged would land on (drawn highlighted), if any. */
+         int mConnectTargetModuleId = -1;
+         std::string mConnectTargetControl;
+
+         // Alt-drag on a modulated control (ModuleCanvasModulation.cpp).
+         int mModDepthModuleId = -1;
+         std::string mModDepthControl;
+         UndoConnection mModDepthCable;
+         float mModDepthStart = 0.0f;
+         float mModDepthStartWorldX = 0.0f;
+         float mModDepthWidth = 1.0f;
+         /** The modulated control under a right-click (the menu offers polarity and removal). */
+         std::string mContextMenuControl;
 
          bool mSpawnMenuOpen = false;
          bool mShowAnalyzer = false;
@@ -497,6 +551,8 @@ namespace bespoke
          // Control fast path (ModuleCanvasSnapshot.cpp): what the engine holds since the last publish.
          ParamSink mParamSink;
          std::vector<uint8_t> mParamMirror;
+         /** Live depth of each route of the published plan (fast-path depth changes). */
+         std::vector<float> mRouteDepthMirror;
          bool mMirrorPlaying = false;
          float mMirrorBpm = 120.0f;
          uint64_t mGeneration = 0;

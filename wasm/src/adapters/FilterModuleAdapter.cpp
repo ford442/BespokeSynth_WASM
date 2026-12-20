@@ -22,7 +22,7 @@ namespace bespoke
          }
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "cutoff", .minValue = 20.0f, .maxValue = 20000.0f, .defaultValue = 1000.0f, .offset = offsetof(FilterParams, cutoff), .smoothingMs = kParamSmoothingMs },
+            { .id = 0, .name = "cutoff", .minValue = 20.0f, .maxValue = 20000.0f, .defaultValue = 1000.0f, .offset = offsetof(FilterParams, cutoff), .smoothingMs = kParamSmoothingMs, .flags = kParamAudioRate },
             { .id = 1, .name = "resonance", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(FilterParams, resonance) },
             { .id = 2, .name = "type", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::Int, .offset = offsetof(FilterParams, type) },
          };
@@ -94,13 +94,16 @@ namespace bespoke
             state.lastFilterType = static_cast<int>(filterType);
          }
 
+         // A cable on the cutoff knob arrives per sample (kParamAudioRate).
+         const float* cutoffSignal = paramSignal(context, 0);
          for (int i = 0; i < context.numSamples; ++i)
          {
             float modulation = 0.0f;
             if (context.modulationBuffer)
                modulation = context.modulationBuffer[i];
 
-            const float cutoff = clampFloat(params.cutoff * std::pow(2.0f, modulation * 2.0f),
+            const float knob = cutoffSignal ? cutoffSignal[i] : params.cutoff;
+            const float cutoff = clampFloat(knob * std::pow(2.0f, modulation * 2.0f),
                                             20.0f, context.sampleRate * 0.45f);
             const float q = clampFloat(0.2f + params.resonance * 9.8f, 0.2f, 10.0f);
             for (int ch = 0; ch < context.numChannels; ++ch)

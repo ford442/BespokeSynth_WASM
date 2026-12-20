@@ -20,7 +20,7 @@ namespace bespoke
          constexpr int kChunk = 64;
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "pan", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(PannerParams, pan), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 0, .name = "pan", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(PannerParams, pan), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp | kParamAudioRate },
             { .id = 1, .name = "gain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(PannerParams, gain), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
          };
          static_assert(paramTableIdsAreIndices(kParams));
@@ -75,7 +75,9 @@ namespace bespoke
                if (input.port == kPortIn && input.channels[0])
                   dsp::accumulateScaled(mono, input.channels[0] + start, count, 1.0f);
             }
-            if (!context.modulationBuffer)
+            // A cable on the pan knob arrives per sample (kParamAudioRate).
+            const float* panSignal = paramSignal(context, 0);
+            if (!context.modulationBuffer && !panSignal)
             {
                const float theta = params.pan * kHalfPi;
                dsp::accumulatePanned(channels[0] + start, channels[1] + start, mono, count,
@@ -85,7 +87,9 @@ namespace bespoke
             // Pan Mod: an LFO at depth 1 sweeps the full width around the knob.
             for (int i = 0; i < count; ++i)
             {
-               const float pan = std::max(0.0f, std::min(1.0f, params.pan + 0.5f * context.modulationBuffer[start + i]));
+               const float knob = panSignal ? panSignal[start + i] : params.pan;
+               const float mod = context.modulationBuffer ? 0.5f * context.modulationBuffer[start + i] : 0.0f;
+               const float pan = std::max(0.0f, std::min(1.0f, knob + mod));
                const float theta = pan * kHalfPi;
                channels[0][start + i] = mono[i] * params.gain * kSqrt2 * std::cos(theta);
                channels[1][start + i] = mono[i] * params.gain * kSqrt2 * std::sin(theta);

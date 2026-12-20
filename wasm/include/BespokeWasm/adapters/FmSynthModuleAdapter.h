@@ -14,6 +14,7 @@
 #pragma once
 
 #include "BespokeWasm/PolyVoiceAdapter.h"
+#include "BespokeWasm/dsp/Oversampler.h"
 
 namespace bespoke
 {
@@ -37,6 +38,7 @@ namespace bespoke
          float modDecay = 400.0f;
          float modSustain = 0.3f;
          int voices = 8;
+         int oversample = 0; // 0 off, 1 2x, 2 4x
       };
 
       struct FmVoice
@@ -45,6 +47,8 @@ namespace bespoke
          float modPhase = 0.0f;
          float modPhase2 = 0.0f;
          dsp::Envelope modEnvelope;
+         dsp::Oversampler oversampler;
+         int factor = 1;
       };
 
       class FmSynthModuleAdapter : public PolyVoiceAdapter<FmSynthModuleAdapter, FmSynthParams, FmVoice>
@@ -56,6 +60,8 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
+
+         int latencySamples(const void* params) const override;
 
          static int voiceLimit(const FmSynthParams& params) { return params.voices; }
          static dsp::EnvelopeSettings ampEnvelope(const FmSynthParams& params);

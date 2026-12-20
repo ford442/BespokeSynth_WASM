@@ -45,4 +45,20 @@ flowchart LR
 | `wasm/src/UiModuleFactories.cpp` | Which canvas class (or slider rows) shows each built-in type |
 | `wasm/resource-pack/` | Minimal Emscripten preload set (see [resources.md](resources.md)) |
 
+## Audio engine file layout
+
+`AudioGraphEngine` is one class; its implementation is split by job (`wasm/src/AudioGraphEngineInternal.h` holds the scratch and the per-piece context they share):
+
+| File | Responsibility |
+|------|----------------|
+| `wasm/src/AudioProcessPlan.cpp` | Compiles a snapshot into a plan: topological order, buffer slots, event-source order |
+| `wasm/src/AudioGraphEngine.cpp` | Lifecycle, runtime state slots (`prepareRuntimeStates`), stats |
+| `wasm/src/AudioGraphEngineParams.cpp` | Live params: snapshot adoption, the param queue, smoothers |
+| `wasm/src/AudioGraphScheduler.cpp` | `processBlock`: note ring, timed notes, stopped-transport folding, splitting a block into pieces |
+| `wasm/src/AudioGraphEvents.cpp` | Pulse and note emitters and processors, event merging, MIDI out |
+| `wasm/src/AudioGraphNodes.cpp` | One piece: modulation and audio steps in plan order, host output |
+| `wasm/src/AudioGraphModulation.cpp` | Modulation cables onto controls: per-piece params, audio-rate signals, held values |
+| `wasm/src/AudioGraphFeedback.cpp` | Feedback cables: a 128-frame ring per loop-closing cable, read into its delayed slot each piece |
+| `wasm/src/AudioGraphLatency.cpp` | Latency compensation: delay rings for audio inputs that arrive ahead of a step's slowest input |
+
 For desktop architecture, see [`docs/DEVELOPER_CONTEXT.md`](../DEVELOPER_CONTEXT.md). For WASM-specific decisions, this directory is canonical.

@@ -55,6 +55,7 @@ delay~echoing delay
 
 distortion~waveshaping distortion
 ~level~output volume after the distortion
+~oversample~distort at 2x or 4x the sample rate so the added harmonics alias less (costs CPU, adds latency the patch compensates)
 
 drumseq~four-track drum step sequencer, clocked by pulses. each track has its own note output
 ~kick~kick track steps (click the grid)
@@ -99,6 +100,7 @@ fmsynth~polyphonic fm synthesis, up to eight voices (the oldest note is stolen p
 ~modDecay~modulation index envelope decay, in milliseconds
 ~modSustain~modulation index held while the note is down, as a fraction of mod
 ~voices~maximum number of notes that sound at once
+~oversample~run the operators at 2x or 4x the sample rate so bright, high notes alias less (costs CPU, adds a few samples of latency)
 
 filter~resonant filter. the CV input sweeps the cutoff up to two octaves either way
 ~cutoff~cutoff frequency, in Hz
@@ -261,3 +263,4 @@ waveshaper~waveshaping distortion with a selectable curve. the Drive input modul
 ~mode~curve: soft, tanh, fold or hard clip
 ~mix~blend between the dry input and the shaped signal
 ~level~output volume
+~oversample~shape at 2x or 4x the sample rate so the added harmonics alias less (costs CPU, adds latency the patch compensates)

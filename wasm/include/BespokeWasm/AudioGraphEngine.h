@@ -64,6 +64,8 @@ namespace bespoke
          static constexpr double kMaxScheduleAheadSeconds = 1.0;
          static constexpr int kMidiOutRingCapacity = 512;
          static constexpr int kMaxNoteEventsPerBlock = 64;
+         /** Most sub-pieces one piece splits into at event frames (later events start a little early). */
+         static constexpr int kMaxEventSplits = 32;
          static constexpr int kMaxBlockSize = 2048;
          static constexpr int kParamQueueCapacity = 1024;
          /** Applied changes remembered for re-applying over a snapshot built before them. */
@@ -81,6 +83,8 @@ namespace bespoke
             uint64_t timedNotes = 0; // notes with a timestamp, played on a host clock
             uint64_t lateNotes = 0; // timed notes whose frame was already rendered (played at a block start)
             uint64_t splitBlocks = 0; // blocks rendered in pieces so a note starts on its frame
+            uint64_t runtimeStateBytes = 0; // module runtime state held now (freed when a module leaves)
+            uint64_t runtimeStates = 0; // modules holding runtime state
          };
 
          AudioGraphEngine();
@@ -152,14 +156,18 @@ namespace bespoke
          void resetClock();
 
          /**
-          * UI thread, after each topology publish: create runtime state for new nodes, reset
-          * the state of nodes that left the graph, and size the plan-dependent scratch (event
-          * buffers, live params, input lists), so processBlock never allocates. A node this has
+          * UI thread, after each topology publish: create runtime state for new nodes, free the
+          * state of nodes that left the graph, and size the plan-dependent scratch (event
+          * buffers, live params, input lists), so processBlock never allocates. Each module's
+          * state is its own allocation, so adding or removing other modules neither moves nor
+          * copies it; a module that comes back (undo) starts from a fresh state. A node this has
           * not seen is skipped by processBlock (counted in Stats::skippedNodes). Assumes the
           * audio graph is not running concurrently (main-thread audio, or the worklet thread
           * that also runs processBlock).
           */
          void prepareRuntimeStates(const AudioGraphSnapshot& graph);
+         /** The runtime state the engine holds for `moduleId` (nullptr if none): diagnostics and tests. */
+         const void* runtimeStateOf(int moduleId) const;
 
          /** Transport position in beats at the end of the last processed block (0 when stopped). */
          double beatPosition() const { return mPublishedBeat.load(std::memory_order_relaxed); }
@@ -196,12 +204,11 @@ namespace bespoke
       private:
          struct RuntimeSlot
          {
-            int moduleId = -1;
+            int moduleId = -1; // -1: free (index on mFreeSlots)
             int typeIndex = -1;
-            uint32_t offset = 0;
             uint32_t size = 0;
-            /** Module left the graph; state was reset in place for a possible undo. */
-            bool dormant = false;
+            uint8_t* data = nullptr; // the module's own 16-byte aligned allocation
+            uint32_t stamp = 0; // last prepareRuntimeStates that saw the module
          };
 
          struct NodeRuntime
@@ -221,7 +228,17 @@ namespace bespoke
             bool active = false;
          };
 
-         void* stateFor(const AudioGraphNode& node);
+         /** A smoothed control's move over the current piece: a kParamAudioRate control ramps per sample. */
+         struct PieceRamp
+         {
+            int nodeIndex = -1;
+            uint32_t paramOffset = 0; // byte offset of the float in the node's Params
+            float from = 0.0f; // the value the previous piece ended on
+            float to = 0.0f; // the value this piece ends on (the live param)
+         };
+
+         /** The slot holding `node`'s runtime state, created if new; -1 for a stateless adapter. */
+         int slotFor(const AudioGraphNode& node);
          /** Prepared runtime state of `node` (no allocation); false when it was never prepared. */
          bool preparedState(int nodeIndex, const AudioGraphNode& node, void*& state);
          void adoptSnapshot(const AudioGraphSnapshot& graph);
@@ -239,6 +256,7 @@ namespace bespoke
          };
 
          void destroySlot(RuntimeSlot& slot);
+         void releaseSlot(int index);
          void resetEventSourceState();
          bool popRingNote(NoteMessage& note);
          void foldNoteWhileStopped(const NoteMessage& note);
@@ -258,6 +276,89 @@ namespace bespoke
                            int offset,
                            int numSamples,
                            float sampleRate);
+
+         // One piece, in order (AudioGraphEvents.cpp, AudioGraphNodes.cpp).
+         struct Piece;
+         void runPulseSources(const Piece& piece);
+         void runNoteSources(const Piece& piece);
+         /** Modulation and audio steps over `piece`, receiving the events that start in it. */
+         void runSteps(const Piece& piece);
+         /** Frames (sorted, unique, inside the piece) where an emitted event starts; at most `max`. */
+         int eventSplitFrames(const Piece& piece, int* frames, int max) const;
+         void runModulationStep(const Piece& piece, const PlanStep& step);
+         void runAudioStep(const Piece& piece, const PlanStep& step);
+         void writeHostOutput(const Piece& piece, float* const* output, int hostChannels);
+
+         WasmAudioProcessContext pieceContext(const Piece& piece) const;
+         WasmNoteEvent* noteSourceEvents(int slot);
+         WasmPulseEvent* pulseSourceEvents(int slot);
+         static void quantizeNotes(const AudioGraphSnapshot& graph, WasmNoteEvent* notes, int count);
+         /**
+          * Pulses of the emitters in `sources` with a scratch slot below `limit` (those already ran)
+          * that start inside the piece's event window, with frameOffset relative to the window.
+          */
+         void mergePulses(const Piece& piece,
+                          PlanRange sources,
+                          int limit,
+                          const WasmPulseEvent*& merged,
+                          int& mergedCount);
+         void mergeNotes(const Piece& piece,
+                         PlanRange sources,
+                         int limit,
+                         const WasmNoteEvent*& merged,
+                         int& mergedCount);
+         /** Sets frameOffset from timeBeats (pulses always, notes that carry a beat). */
+         static void stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count);
+         static void stampNoteFrames(const Piece& piece, WasmNoteEvent* notes, int count);
+         /** The cabled notes, or the performance notes when the module has no Note cable. */
+         void notesFor(const Piece& piece,
+                       bool hasNoteCable,
+                       PlanRange sources,
+                       int limit,
+                       const WasmNoteEvent*& notes,
+                       int& count);
+         /** Fills the step's audio input scratch; returns the input count and the widest input. */
+         int gatherAudioInputs(const Piece& piece, const PlanStep& step, int& inputChannels);
+         /** Zeroes the step's extra Audio outputs; returns how many it handed out in `auxChannels`. */
+         int prepareAuxOutputs(const Piece& piece, const PlanStep& step, int numChannels, float** auxChannels);
+         /** Sum of the step's cables into Modulation ports, or null without any. */
+         const float* sumModulation(const Piece& piece, const PlanStep& step);
+         /** Silences the outputs of a step that cannot run. */
+         void silenceStep(const Piece& piece, const PlanStep& step);
+
+         // Per-parameter modulation (AudioGraphModulation.cpp).
+         /**
+          * The Params `node` runs with this piece: its live params, or a copy with its modulation
+          * cables applied (finalized). With `context`, kParamAudioRate controls also get per-sample
+          * values there (paramSignals) until clearParamSignals.
+          */
+         const void* paramsForPiece(const Piece& piece,
+                                    int nodeIndex,
+                                    const AudioGraphNode& node,
+                                    const WasmModuleAdapter& adapter,
+                                    WasmAudioProcessContext* context);
+         void clearParamSignals(const Piece& piece, int nodeIndex);
+         const PieceRamp* pieceRampFor(int nodeIndex, uint32_t paramOffset) const;
+         /** Stores the last value of each route from `step` into an event emitter (read next piece). */
+         void sampleHeldRoutes(const Piece& piece, const PlanStep& step);
+         float routeDepth(const AudioProcessPlan& plan, uint32_t routeIndex) const;
+         /** dst[i] += scale * signal[i] + offset over the piece (an audio slot is read as mono). */
+         void accumulateSignal(float* dst, PlanSignal signal, float scale, float offset, int numSamples);
+         float signalSample(PlanSignal signal, int index, int numSamples);
+
+         // Feedback cables (AudioGraphFeedback.cpp): a kFeedbackDelayFrames ring per line.
+         /** Zeroes the rings when the plan's set of feedback cables differs from the last one played. */
+         void syncFeedbackLines(const AudioProcessPlan& plan);
+         void clearFeedbackLines();
+         /** Copies each line's signal from kFeedbackDelayFrames ago into its delayed slot. */
+         void loadFeedbackLines(const Piece& piece);
+         /** Writes `step`'s output into the rings of the feedback cables leaving it. */
+         void storeFeedbackLines(const Piece& piece, const PlanStep& step);
+         /** Lays out (and clears) the compensation rings when the plan's input delays differ from the last. */
+         void syncCompensation(const AudioProcessPlan& plan);
+         /** `input` read `delay` frames late through the ring of plan input `inputIndex`. */
+         void delayAudioInput(const Piece& piece, size_t inputIndex, int delay, int scratchIndex, WasmAudioInput& input);
+
          void pushMidiOut(const WasmNoteEvent* notes, int count);
          void flushMidiOutHeld();
          /** Planar slot: channel 0 at slot * 2 * block, channel 1 one block later. */
@@ -268,9 +369,11 @@ namespace bespoke
 
          struct ProcessScratch;
 
-         std::vector<uint8_t> mRuntimeArena;
          std::vector<RuntimeSlot> mRuntimeSlots;
+         std::vector<int> mFreeSlots; // released mRuntimeSlots indices, reused first
          std::unordered_map<int, int> mSlotIndexByModuleId;
+         uint32_t mPrepareStamp = 0;
+         size_t mRuntimeStateBytes = 0;
          std::vector<float> mAudioArena;
          /** Channels written to each audio slot this block (1 = mono, read R as L). */
          std::vector<uint8_t> mSlotChannels;
@@ -289,6 +392,29 @@ namespace bespoke
          std::vector<int> mPulseSourceCounts;
          std::vector<WasmAudioInput> mAudioInputScratch;
          std::vector<float> mDownmixScratch; // one block per audio input summed to a Mono port
+
+         // Per-parameter modulation scratch (prepareRuntimeStates sizes it for the plan).
+         std::vector<float> mRouteDepth; // live depth per plan route (kModDepthParamBase changes)
+         bool mRouteDepthsLive = false; // false: read the plan's depths (untracked snapshot)
+         std::vector<float> mRouteHeld; // last raw value of each held route's source
+         std::vector<uint8_t> mModulatedParams; // one node's Params with its cables applied
+         std::vector<const float*> mParamSignalPtrs; // by ParamId, for the step being run
+         std::vector<float> mParamSignalArena; // maxAudioRateParams blocks
+         bool mParamSignalsSet = false; // mParamSignalPtrs holds a signal (clearParamSignals resets)
+         int mPieceRampCount = 0; // ProcessScratch::pieceRamps filled by advanceSmoothers this piece
+
+         // Feedback rings (prepareRuntimeStates sizes them): 2 x kFeedbackDelayFrames per line.
+         std::vector<float> mFeedbackRing;
+         std::vector<uint8_t> mFeedbackChannels; // channels last written per line (1 = mono)
+         int mFeedbackPos = 0; // frame of the rings the next piece reads, then writes
+
+         // Latency compensation (prepareRuntimeStates sizes it): a 2-channel ring per delayed input.
+         std::vector<float> mCompensationArena; // 2 x compensationFrames
+         std::vector<int> mCompensationOffset; // parallel to audioInputSlots: ring start, -1 for none
+         std::vector<int> mCompensationPos;
+         std::vector<float> mCompensationScratch; // maxAudioFanIn x 2 blocks: the delayed inputs
+         uint64_t mCompensationSignature = 0;
+         uint64_t mFeedbackSignature = 0;
 
          // Live parameters: the adopted snapshot's arena with queued changes applied.
          std::vector<uint8_t> mLiveParams;

@@ -139,6 +139,15 @@ A note can carry a start time: `NoteMessage::timestamp`, in seconds on the Audio
 - Untimed notes, and hosts with no clock (SDL2, the ring, offline bounce), play at the block start as before; the tests check that the output is bit-identical.
 - A pending note-off survives a transport stop. A patch load (`resetClock`) drops pending notes.
 
+**Graph events on their frame (#148).** Notes and pulses the graph makes itself land on the frame of their beat, not at the start of the block that contains it. `WasmNoteEvent` has `timeBeats` (−1 = untimed) and `frameOffset`; `WasmPulseEvent` has `frameOffset`:
+
+- An emitter says *when*, not *where*: `noteAtBeat(pitch, velocity, on, beat)`, or `NoteWriter::atBeat(beat)` / `NoteWriter::at(input)` in a note processor, which keeps an input's time on what it emits. Pulses already carry `timeBeats`.
+- After each pulse or note source runs, the engine stamps `frameOffset = frameOfBeat(...)`: the first frame at or after the beat, clamped into the block. Pulses are always stamped; notes only when `timeBeats >= 0`, so performance and Script notes keep the offsets the timed-note path gave them.
+- `processPiece` runs the event sources over the whole piece, then renders it in sub-pieces split at every distinct event frame (`eventSplitFrames`, at most `kMaxEventSplits` = 32 a piece). Each sub-piece sees only the events in its window, rebased to its own frame 0, so the oscillator, sampler and envelope code is unchanged.
+- A source that compares a pulse's beat with its call's range uses `pulseInBeatRange`: the beat position is a sum of block lengths, so a pulse exactly on a block boundary can sit a rounding error below `beatStart`.
+
+`test_timed_notes` renders `stepsequencer`, `pulsetonote` and `drumseq` at blocks of 128, 512, 97 and 1024 frames and checks every onset lands on the same frame, the frame of its sixteenth. Golden renders and demos were re-recorded once for this change; the demos with no block-rate DSP now render bit-identically at 128 and 512 frames.
+
 Event records carry the low 32 bits of the note's AudioContext frame, which the engine unwraps against the next frame it renders, so a session past 2^32 frames (about 25 h at 48 kHz) keeps its timing (`test_audio_worklet` crosses the wrap).
 
 **Live notes.** `NoteClock` (`src/audio/noteClock.ts`) stamps QWERTY and MIDI-in notes from the event's `timeStamp`. It maps that onto the AudioContext timeline with `getOutputTimestamp()`, then adds a steady delay, so notes keep the spacing they were played with instead of snapping to quantum boundaries. The delay has three parts:

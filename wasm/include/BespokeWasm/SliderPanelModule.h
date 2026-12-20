@@ -90,6 +90,7 @@ namespace bespoke
          bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
          void handleMouseUp() override;
          std::string controlNameAt(float worldX, float worldY) const override;
+         bool controlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
          bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
 
          static constexpr float kRowHeight = 14.0f;

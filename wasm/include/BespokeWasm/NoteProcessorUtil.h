@@ -29,7 +29,25 @@ namespace bespoke
             count = 0;
          }
 
+         /** Time given to the events pushed next (WasmNoteEvent::timeBeats / frameOffset). */
+         double timeBeats = -1.0;
+         int frameOffset = 0;
+
          bool valid() const { return out != nullptr && max > 0; }
+
+         /** The next events happen when `source` does (a processor's output for an input note). */
+         void at(const WasmNoteEvent& source)
+         {
+            timeBeats = source.timeBeats;
+            frameOffset = source.frameOffset;
+         }
+
+         /** The next events fall on `beat` (a processor's own clock, such as an arpeggiator step). */
+         void atBeat(double beat)
+         {
+            timeBeats = beat;
+            frameOffset = 0;
+         }
 
          /** A note on / off; a note-on starts at `pitchBend` semitones. */
          void push(int pitch, float velocity, bool isNoteOn, int channel = 0, int outputPort = 0, float pitchBend = 0.0f)
@@ -45,6 +63,8 @@ namespace bespoke
             event.channel = channel;
             event.outputPort = outputPort;
             event.pitchBend = pitchBend;
+            event.timeBeats = timeBeats;
+            event.frameOffset = frameOffset;
          }
 
          /** A new bend for the note sounding at `pitch` (NoteEventKind::PitchBend). */
@@ -59,6 +79,8 @@ namespace bespoke
             event.outputPort = outputPort;
             event.kind = NoteEventKind::PitchBend;
             event.pitchBend = semitones;
+            event.timeBeats = timeBeats;
+            event.frameOffset = frameOffset;
          }
       };
 

@@ -9,6 +9,7 @@
 #include "BespokeWasm/WasmModuleAdapter.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <type_traits>
 #include <unordered_map>
@@ -26,6 +27,9 @@ namespace bespoke
          static_assert(std::is_trivially_copyable<PlanStep>::value, "PlanStep is copied verbatim");
          static_assert(std::is_trivially_copyable<EventSourcePlan>::value, "EventSourcePlan is copied verbatim");
          static_assert(std::is_trivially_copyable<GraphMusicScale>::value, "GraphMusicScale is copied verbatim");
+         static_assert(std::is_trivially_copyable<PlanSignal>::value, "PlanSignal is copied verbatim");
+         static_assert(std::is_trivially_copyable<PlanParamRoute>::value, "PlanParamRoute is copied verbatim");
+         static_assert(std::is_trivially_copyable<PlanFeedbackLine>::value, "PlanFeedbackLine is copied verbatim");
 
          class Writer
          {
@@ -161,6 +165,7 @@ namespace bespoke
                return false;
             const size_t audioInputs = plan.audioInputSlots.size();
             if (plan.audioInputPorts.size() != audioInputs || plan.audioInputMix.size() != audioInputs ||
+                plan.audioInputDelays.size() != audioInputs ||
                 plan.notePortFilters.size() != plan.noteScratchSlots.size())
                return false;
             if (!slotsBelow(plan.noteScratchSlots, static_cast<int>(plan.noteSourcePlans.size())) ||
@@ -170,7 +175,10 @@ namespace bespoke
             {
                if (step.nodeIndex < 0 || step.nodeIndex >= nodeCount || !rangeOk(step.audioInputs, audioInputs) ||
                    static_cast<int>(step.audioInputs.count) > plan.maxAudioFanIn ||
-                   !rangeOk(step.modulationSources, plan.modulationSourceSlots.size()) ||
+                   !rangeOk(step.modulationSources, plan.modulationInputs.size()) ||
+                   !rangeOk(step.heldRoutes, plan.heldRouteIndices.size()) ||
+                   !rangeOk(step.feedbackWrites, plan.feedbackLineIndices.size()) ||
+                   (step.kind != PlanStepKind::Audio && step.kind != PlanStepKind::Modulation) ||
                    !rangeOk(step.noteSources, plan.noteScratchSlots.size()) ||
                    !rangeOk(step.pulseSources, plan.pulseScratchSlots.size()) ||
                    !rangeOk(step.auxOutputs, plan.auxOutputSlots.size()))
@@ -178,7 +186,7 @@ namespace bespoke
             }
             if (!slotsBelow(plan.auxOutputSlots, plan.bufferSlotCount))
                return false;
-            for (const auto* plans : { &plan.noteSourcePlans, &plan.pulseSourcePlans, &plan.modulationSourcePlans })
+            for (const auto* plans : { &plan.noteSourcePlans, &plan.pulseSourcePlans })
             {
                for (const EventSourcePlan& source : *plans)
                {
@@ -187,11 +195,55 @@ namespace bespoke
                      return false;
                }
             }
-            if (plan.noteSourcePlans.size() != plan.noteSourceNodeIndices.size() ||
-                plan.modulationSourcePlans.size() != plan.modulationSourceNodeIndices.size())
+            if (plan.noteSourcePlans.size() != plan.noteSourceNodeIndices.size())
                return false;
-            for (const auto* indices : { &plan.modulationSourceNodeIndices, &plan.noteSourceNodeIndices,
-                                         &plan.pulseSourceNodeIndices, &plan.nodeIndexByModuleId })
+            // Control signals and param routes: slots in range, routes per node within the route list.
+            auto signalOk = [&plan](const PlanSignal& signal)
+            {
+               const int limit = signal.audio ? plan.bufferSlotCount : plan.modulationSlotCount;
+               return signal.slot >= -1 && signal.slot < limit;
+            };
+            if (!std::all_of(plan.modulationInputs.begin(), plan.modulationInputs.end(), signalOk) ||
+                plan.paramRoutesByNode.size() > graph.nodes.size() || plan.maxModulatedParams < 0 ||
+                plan.maxAudioRateParams < 0 || plan.maxModulatedParams > kModDepthParamBase ||
+                plan.maxAudioRateParams > plan.maxModulatedParams)
+               return false;
+            for (const PlanParamRoute& route : plan.paramRoutes)
+            {
+               if (!signalOk(route.source) || !nodeOk(route.destNodeIndex) || !std::isfinite(route.depth))
+                  return false;
+            }
+            for (const PlanRange& range : plan.paramRoutesByNode)
+            {
+               if (!rangeOk(range, plan.paramRoutes.size()) || range.count > static_cast<uint32_t>(kMaxModRoutesPerModule))
+                  return false;
+            }
+            if (!slotsBelow(plan.heldRouteIndices, static_cast<int>(plan.paramRoutes.size())))
+               return false;
+            // Latency compensation: each delay bounded, and their sum is what sizes the engine's rings.
+            int64_t compensation = 0;
+            for (int delay : plan.audioInputDelays)
+            {
+               if (delay < 0 || delay > kMaxLatencyCompensationFrames)
+                  return false;
+               compensation += delay;
+            }
+            if (compensation != plan.compensationFrames || plan.outputLatency < 0)
+               return false;
+            // Feedback lines: both ends one kind of slot, the delayed one always present.
+            for (const PlanFeedbackLine& line : plan.feedbackLines)
+            {
+               if (!signalOk(line.source) || !signalOk(line.delayed) || !line.delayed.valid() ||
+                   (line.source.valid() && line.source.audio != line.delayed.audio))
+                  return false;
+            }
+            if (!std::all_of(plan.feedbackLineIndices.begin(), plan.feedbackLineIndices.end(),
+                             [&plan](int line)
+                             {
+                                return line >= 0 && line < static_cast<int>(plan.feedbackLines.size());
+                             }))
+               return false;
+            for (const auto* indices : { &plan.noteSourceNodeIndices, &plan.pulseSourceNodeIndices, &plan.nodeIndexByModuleId })
             {
                if (!std::all_of(indices->begin(), indices->end(), nodeOk))
                   return false;
@@ -219,6 +271,9 @@ namespace bespoke
          hash = mixAbi(hash, sizeof(WasmNoteEvent));
          hash = mixAbi(hash, sizeof(PlanRange));
          hash = mixAbi(hash, sizeof(PlanChannelMix));
+         hash = mixAbi(hash, sizeof(PlanSignal));
+         hash = mixAbi(hash, sizeof(PlanParamRoute));
+         hash = mixAbi(hash, sizeof(PlanFeedbackLine));
          return hash;
       }
 
@@ -265,8 +320,11 @@ namespace bespoke
          w.value(static_cast<int32_t>(plan.bufferSlotCount));
          w.value(static_cast<int32_t>(plan.modulationSlotCount));
          w.value(static_cast<int32_t>(plan.maxAudioFanIn));
+         w.value(static_cast<int32_t>(plan.maxModulatedParams));
+         w.value(static_cast<int32_t>(plan.maxAudioRateParams));
+         w.value(static_cast<int32_t>(plan.compensationFrames));
+         w.value(static_cast<int32_t>(plan.outputLatency));
          w.array(plan.steps);
-         w.array(plan.modulationSourceNodeIndices);
          w.array(plan.noteSourceNodeIndices);
          w.array(plan.noteSourcePlans);
          w.array(plan.pulseSourceNodeIndices);
@@ -275,12 +333,17 @@ namespace bespoke
          w.array(plan.audioInputSlots);
          w.array(plan.audioInputPorts);
          w.array(plan.audioInputMix);
-         w.array(plan.modulationSourceSlots);
+         w.array(plan.audioInputDelays);
+         w.array(plan.modulationInputs);
          w.array(plan.noteScratchSlots);
          w.array(plan.notePortFilters);
          w.array(plan.pulseScratchSlots);
          w.array(plan.auxOutputSlots);
-         w.array(plan.modulationSourcePlans);
+         w.array(plan.paramRoutes);
+         w.array(plan.paramRoutesByNode);
+         w.array(plan.heldRouteIndices);
+         w.array(plan.feedbackLines);
+         w.array(plan.feedbackLineIndices);
       }
 
       bool decodeAudioGraphSnapshot(const uint8_t* bytes,
@@ -347,6 +410,10 @@ namespace bespoke
          int32_t bufferSlotCount = 0;
          int32_t modulationSlotCount = 0;
          int32_t maxAudioFanIn = 0;
+         int32_t maxModulatedParams = 0;
+         int32_t maxAudioRateParams = 0;
+         int32_t compensationFrames = 0;
+         int32_t outputLatency = 0;
          r.value(valid);
          r.value(hasCycle);
          r.value(performanceNotes);
@@ -355,8 +422,11 @@ namespace bespoke
          r.value(bufferSlotCount);
          r.value(modulationSlotCount);
          r.value(maxAudioFanIn);
+         r.value(maxModulatedParams);
+         r.value(maxAudioRateParams);
+         r.value(compensationFrames);
+         r.value(outputLatency);
          r.array(plan.steps);
-         r.array(plan.modulationSourceNodeIndices);
          r.array(plan.noteSourceNodeIndices);
          r.array(plan.noteSourcePlans);
          r.array(plan.pulseSourceNodeIndices);
@@ -365,12 +435,17 @@ namespace bespoke
          r.array(plan.audioInputSlots);
          r.array(plan.audioInputPorts);
          r.array(plan.audioInputMix);
-         r.array(plan.modulationSourceSlots);
+         r.array(plan.audioInputDelays);
+         r.array(plan.modulationInputs);
          r.array(plan.noteScratchSlots);
          r.array(plan.notePortFilters);
          r.array(plan.pulseScratchSlots);
          r.array(plan.auxOutputSlots);
-         r.array(plan.modulationSourcePlans);
+         r.array(plan.paramRoutes);
+         r.array(plan.paramRoutesByNode);
+         r.array(plan.heldRouteIndices);
+         r.array(plan.feedbackLines);
+         r.array(plan.feedbackLineIndices);
          if (!r.ok())
          {
             error = "truncated audio graph snapshot";
@@ -384,6 +459,10 @@ namespace bespoke
          plan.bufferSlotCount = bufferSlotCount;
          plan.modulationSlotCount = modulationSlotCount;
          plan.maxAudioFanIn = maxAudioFanIn;
+         plan.maxModulatedParams = maxModulatedParams;
+         plan.maxAudioRateParams = maxAudioRateParams;
+         plan.compensationFrames = compensationFrames;
+         plan.outputLatency = outputLatency;
 
          for (auto& node : decoded.nodes)
          {

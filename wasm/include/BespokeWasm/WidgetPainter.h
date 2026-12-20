@@ -56,8 +56,9 @@ namespace bespoke
 
          void drawKnob(float cx, float cy, float radius, float value, const Color& bgColor, const Color& fgColor);
          void drawWire(float x1, float y1, float x2, float y2, const Color& color, float thickness = 2.0f);
+         /** `dashed`: every other segment, for a feedback cable (the engine delays it one quantum). */
          void drawCableWithSag(float x1, float y1, float x2, float y2, const Color& color, float thickness = 3.0f,
-                               float sag = 0.3f);
+                               float sag = 0.3f, bool dashed = false);
          void drawSlider(float x, float y, float w, float h, float value, const Color& bgColor, const Color& fgColor);
          void drawVUMeter(float x, float y, float w, float h, float level, const Color& lowColor, const Color& highColor);
 

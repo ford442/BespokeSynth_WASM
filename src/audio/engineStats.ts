@@ -23,6 +23,10 @@ export interface EngineStats {
   residentBytes: number;
   /** Evict unused samples / arenas past this many bytes. */
   resourceBudget: number;
+  /** Frames the graph delays the output by (latency-reporting nodes such as the vocoder). */
+  graphLatencyFrames: number;
+  /** Bytes of module runtime state the UI module's engine holds (freed when a module leaves). */
+  runtimeStateBytes: number;
 }
 
 export function readEngineStats(module: BespokeSynthModule | null): EngineStats | null {

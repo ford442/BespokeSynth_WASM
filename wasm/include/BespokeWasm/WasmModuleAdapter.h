@@ -52,6 +52,11 @@ namespace bespoke
          PortType type = PortType::Audio;
          const char* name = "";
          PortChannels channels = PortChannels::Any;
+         /**
+          * A Modulation output whose signal runs 0..1 (envelope, ramper) rather than -1..1. A cable
+          * from it onto a control is unipolar by default; a bipolar one is mapped to -1..1.
+          */
+         bool unipolar = false;
       };
 
       enum class NoteEventKind : uint8_t
@@ -72,7 +77,40 @@ namespace bespoke
          NoteEventKind kind = NoteEventKind::Note;
          /** Semitones: the bend a note-on starts with, or the new bend of a PitchBend event. */
          float pitchBend = 0.0f;
+         /**
+          * The beat the event falls on, inside the emitter's beat range. Negative: no beat (the
+          * frameOffset it already has, 0 for a new event). The engine sets frameOffset from it.
+          */
+         double timeBeats = -1.0;
+         /**
+          * Frame the event starts on, within the range the receiving module processes. The engine
+          * runs modules in pieces split at these frames, so a receiver may treat every event as
+          * starting at frame 0 of its call.
+          */
+         int frameOffset = 0;
       };
+
+      /** A note on / off at `beat` (the engine places it on its frame). */
+      inline WasmNoteEvent noteAtBeat(int pitch, float velocity, bool isNoteOn, double beat)
+      {
+         WasmNoteEvent event;
+         event.pitch = pitch;
+         event.velocity = velocity;
+         event.isNoteOn = isNoteOn;
+         event.timeBeats = beat;
+         return event;
+      }
+
+      /**
+       * Whether a pulse at `beat` belongs to the call for [beatStart, beatEnd). The engine sums block
+       * lengths into the beat position, so a pulse on a block boundary (beat 0.25 exactly) can sit a
+       * rounding error below beatStart: the tolerance keeps that pulse instead of losing it.
+       */
+      inline bool pulseInBeatRange(double beat, double beatStart, double beatEnd)
+      {
+         constexpr double kTolerance = 1.0e-9;
+         return beat >= beatStart - kTolerance && beat < beatEnd;
+      }
 
       inline bool isPitchBendEvent(const WasmNoteEvent& event)
       {
@@ -83,6 +121,8 @@ namespace bespoke
       {
          double timeBeats = 0.0;
          float strength = 1.0f;
+         /** Frame of timeBeats within the range the receiver processes (set by the engine). */
+         int frameOffset = 0;
       };
 
       /**
@@ -130,7 +170,22 @@ namespace bespoke
          bool hasNoteCable = false;
          bool hasPulseCable = false;
          bool hasAudioInput = false;
+         /**
+          * Per-sample values of modulated kParamAudioRate controls, by ParamId (null entries, and
+          * every entry past paramSignalCount, are unmodulated). Read with paramSignal().
+          */
+         const float* const* paramSignals = nullptr;
+         int paramSignalCount = 0;
       };
+
+      /**
+       * The modulated per-sample value of a kParamAudioRate control, or null when no cable modulates
+       * it (then the Params block holds its value). Sample 0 equals the Params block value.
+       */
+      inline const float* paramSignal(const WasmAudioProcessContext& context, ParamId id)
+      {
+         return context.paramSignals && id < context.paramSignalCount ? context.paramSignals[id] : nullptr;
+      }
 
       /**
        * One block of Note input for a NoteProcessor. `notes` are the merged events of
@@ -219,6 +274,18 @@ namespace bespoke
           * false: `channels` arrive zeroed and the adapter reads context.audioInputs per port.
           */
          virtual bool sumsAudioInputs() const { return true; }
+         /**
+          * Frames this module's audio output lags its input (an FFT frame, oversampling filters).
+          * The plan adds it up along each path and delays the faster inputs of any module where
+          * paths meet, so they arrive together (AudioProcessPlan::audioInputDelays). `params` is
+          * the node's params block (null for a module without one); a control it reads must be
+          * flagged kParamRepublish so a change recompiles the plan.
+          */
+         virtual int latencySamples(const void* params) const
+         {
+            (void)params;
+            return 0;
+         }
          /**
           * Channels this module writes this block (1 or 2). Called on the audio
           * thread with audioInputs/inputChannels filled; numChannels is not set

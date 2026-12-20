@@ -127,10 +127,12 @@ namespace bespoke
          const int steps = std::max(1, std::min(kNoteSeqMaxSteps, params.steps));
          const int rows = std::max(1, params.rows);
 
-         auto stopSounding = [&]()
+         // `beat` < 0: at the start of the block.
+         auto stopSounding = [&](double beat)
          {
             if (!state.sounding)
                return;
+            writer.atBeat(beat);
             writer.push(state.soundingPitch, 0.0f, false);
             state.sounding = false;
             state.noteOffBeat = -1.0;
@@ -138,13 +140,13 @@ namespace bespoke
          auto releaseDue = [&](double limitBeat)
          {
             if (state.sounding && state.noteOffBeat >= 0.0 && state.noteOffBeat <= limitBeat + kBeatEpsilon)
-               stopSounding();
+               stopSounding(state.noteOffBeat);
          };
 
          // The transport jumped back (stop, loop, seek): restart the pattern from the new position.
          if (state.lastStep >= 0 && block.beatStart < static_cast<double>(state.lastStep) * step - kBeatEpsilon)
          {
-            stopSounding();
+            stopSounding(-1.0);
             state.lastStep = -1;
          }
 
@@ -158,7 +160,7 @@ namespace bespoke
                continue;
             state.lastStep = k;
             releaseDue(stepBeat);
-            stopSounding();
+            stopSounding(stepBeat);
 
             const int index = static_cast<int>(((k % steps) + steps) % steps);
             const float velocity = params.velocity[index];
@@ -166,6 +168,7 @@ namespace bespoke
                continue;
             const int tone = std::max(0, std::min(rows - 1, static_cast<int>(std::lround(params.tone[index]))));
             const int pitch = rowPitch(params, tone, block.scale);
+            writer.atBeat(stepBeat);
             writer.push(pitch, velocity, true);
             state.sounding = true;
             state.soundingPitch = pitch;

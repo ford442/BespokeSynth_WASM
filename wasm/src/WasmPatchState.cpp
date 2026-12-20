@@ -9,6 +9,7 @@
 #include "BespokeWasm/WasmJson.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 #include "BespokeWasm/MidiMap.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <map>
@@ -31,6 +32,39 @@ namespace bespoke
          void appendInt(std::string& out, int value)
          {
             out += std::to_string(value);
+         }
+
+         const WasmModuleAdapter* adapterOfModule(const ModuleCanvas::StateSnapshot& snapshot, int moduleId)
+         {
+            for (const auto& module : snapshot.modules)
+            {
+               if (module.id == moduleId)
+                  return WasmModuleAdapterRegistry::instance().find(module.type);
+            }
+            return nullptr;
+         }
+
+         std::string paramNameFor(const ModuleCanvas::StateSnapshot& snapshot, int moduleId, ParamId id)
+         {
+            const WasmModuleAdapter* adapter = adapterOfModule(snapshot, moduleId);
+            const ParamTable table = adapter ? adapter->paramTable() : ParamTable{};
+            return id < table.size() ? table[id].name : "";
+         }
+
+         int paramPortFor(const ModuleCanvas::StateSnapshot& snapshot, int moduleId, const std::string& name)
+         {
+            const WasmModuleAdapter* adapter = adapterOfModule(snapshot, moduleId);
+            const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
+            return param ? paramPort(param->id) : -1;
+         }
+
+         /** A cable without "bipolar" takes its source's polarity (PortDescriptor::unipolar). */
+         bool defaultBipolarFor(const ModuleCanvas::StateSnapshot& snapshot, const ModuleCanvas::StateConnection& conn)
+         {
+            const WasmModuleAdapter* adapter = adapterOfModule(snapshot, conn.sourceModuleId);
+            const auto outputs = adapter ? adapter->outputPorts() : std::span<const PortDescriptor>{};
+            return conn.sourcePortIndex < 0 || conn.sourcePortIndex >= static_cast<int>(outputs.size()) ||
+                   !outputs[static_cast<size_t>(conn.sourcePortIndex)].unipolar;
          }
       }
 
@@ -126,7 +160,18 @@ namespace bespoke
             out += "    { \"source\": { \"module\": " + source + ", \"port\": " + sourcePort +
                    " }, \"destination\": { \"module\": " + dest + ", \"port\": " + destPort +
                    " }, \"source_module_id\": " + source + ", \"source_port_index\": " + sourcePort +
-                   ", \"dest_module_id\": " + dest + ", \"dest_port_index\": " + destPort + " }";
+                   ", \"dest_module_id\": " + dest + ", \"dest_port_index\": " + destPort;
+            if (isParamPort(conn.destPortIndex))
+            {
+               // A modulation cable onto a control: named, so it survives a param table reorder in a fork.
+               const std::string param = paramNameFor(snapshot, conn.destModuleId, paramIdOfPort(conn.destPortIndex));
+               if (!param.empty())
+                  out += ", \"param\": \"" + escapeJson(param) + "\"";
+               out += ", \"depth\": ";
+               appendFloat(out, conn.modDepth);
+               out += std::string(", \"bipolar\": ") + (conn.modBipolar ? "true" : "false");
+            }
+            out += " }";
             out += i + 1 < snapshot.connections.size() ? "," : "";
             out += "\n";
          }
@@ -244,6 +289,20 @@ namespace bespoke
                conn.sourcePortIndex = nestedIntOr(connValue, "source", "port", "source_port_index", 0);
                conn.destModuleId = nestedIntOr(connValue, "destination", "module", "dest_module_id", -1);
                conn.destPortIndex = nestedIntOr(connValue, "destination", "port", "dest_port_index", 0);
+               const JsonValue* param = connValue.get("param");
+               if (param && param->type == JsonValue::Type::String)
+               {
+                  // The name wins over the port number when this build knows the control.
+                  const int port = paramPortFor(parsed, conn.destModuleId, param->stringValue);
+                  if (port >= 0)
+                     conn.destPortIndex = port;
+               }
+               if (isParamPort(conn.destPortIndex))
+               {
+                  const double depth = floatOr(connValue.get("depth"), kDefaultModDepth);
+                  conn.modDepth = std::isfinite(depth) ? static_cast<float>(std::clamp(depth, -1.0, 1.0)) : kDefaultModDepth;
+                  conn.modBipolar = boolOr(connValue.get("bipolar"), defaultBipolarFor(parsed, conn));
+               }
                if (conn.sourceModuleId >= 0 && conn.destModuleId >= 0)
                   parsed.connections.push_back(conn);
             }

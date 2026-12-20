@@ -39,9 +39,13 @@ namespace bespoke
          int sourceModuleId = -1;
          int sourcePortIndex = 0;
          int destModuleId = -1;
+         /** An input port, or a control: paramPort(id) (WasmParams.h), with destPortType Modulation. */
          int destPortIndex = 0;
          PortType sourcePortType = PortType::Audio;
          PortType destPortType = PortType::Audio;
+         /** A cable onto a control: depth (fraction of its range, -1..1) and ModRouteFlags. */
+         float modDepth = 0.0f;
+         uint8_t modFlags = 0;
       };
 
       /** A run of entries in one of AudioProcessPlan's flat input lists. */
@@ -61,9 +65,70 @@ namespace bespoke
          ToStereo = 2, // mono cable into a stereo port: L on both sides
       };
 
+      enum class PlanStepKind : uint8_t
+      {
+         Audio = 0, // writes audio buffer slots (sources, processors, the Output)
+         Modulation = 1, // writes one mono modulation slot (LFO, envelope, ramper)
+      };
+
+      /** A control signal: a modulation slot, or an audio buffer slot read as mono ((L + R) / 2). */
+      struct PlanSignal
+      {
+         int32_t slot = -1; // -1: no signal (the source does not run)
+         uint8_t audio = 0;
+         uint8_t pad[3] = {};
+
+         bool valid() const { return slot >= 0; }
+      };
+
+      enum PlanRouteFlags : uint8_t
+      {
+         kPlanRouteBipolar = 1 << 0, // the cable's polarity (kModRouteBipolar)
+         kPlanRouteSourceUnipolar = 1 << 1, // the source runs 0..1 (PortDescriptor::unipolar)
+         kPlanRouteAudioRate = 1 << 2, // the control is kParamAudioRate and its module is a step
+         /** The destination runs before its source each piece (an event emitter): reads the held value. */
+         kPlanRouteHeld = 1 << 3,
+      };
+
+      /** A modulation cable onto a control (AudioGraphConnection with a param port). */
+      struct PlanParamRoute
+      {
+         PlanSignal source;
+         int32_t destNodeIndex = -1;
+         uint16_t paramId = 0;
+         uint8_t flags = 0;
+         uint8_t pad = 0;
+         float depth = 0.0f; // the snapshot's depth; ParamChange kModDepthParamBase + ordinal updates it live
+      };
+
+      /** Most frames the plan delays one audio input to line it up with a slower path. */
+      constexpr int kMaxLatencyCompensationFrames = 8192;
+
+      /** Frames a feedback cable delays its signal: one 128-frame render quantum. */
+      constexpr int kFeedbackDelayFrames = 128;
+
       /**
-       * One module in topological order. Input lists are ranges into the plan's flat vectors
-       * (sized when the plan compiles), so a module takes any number of cables.
+       * A cable that closes a loop: its destination already feeds its source (directly or through
+       * other modules), or it runs from a module to itself. Cables are taken in connection order, so
+       * the cable that closed the loop is the one delayed. The destination reads the source's output
+       * kFeedbackDelayFrames late from `delayed`, a slot of its own that the engine fills from a ring
+       * at the start of every piece; the ring is written right after the source step runs.
+       */
+      struct PlanFeedbackLine
+      {
+         int32_t sourceModuleId = -1;
+         int32_t sourcePortIndex = 0;
+         int32_t destModuleId = -1;
+         int32_t destPortIndex = 0; // an input port, or paramPort(id) for a control
+         PlanSignal source; // the source step's output: an audio buffer slot or a modulation slot
+         PlanSignal delayed; // the dedicated slot the destination reads (same kind as `source`)
+      };
+
+      /**
+       * One module in topological order: audio steps and modulation sources share one order, so a
+       * modulator runs before anything it modulates (another modulator's control included). Input
+       * lists are ranges into the plan's flat vectors (sized when the plan compiles), so a module
+       * takes any number of cables.
        */
       struct PlanStep
       {
@@ -71,12 +136,20 @@ namespace bespoke
          int moduleId = -1;
          int typeIndex = -1;
          WasmAudioRole audioRole = WasmAudioRole::None;
-         int outBufferSlot = -1; // the first Audio output
+         PlanStepKind kind = PlanStepKind::Audio;
+         /** Audio: the buffer slot of the first Audio output. Modulation: the modulation slot. */
+         int outBufferSlot = -1;
          PlanRange auxOutputs; // auxOutputSlots: the 2nd, 3rd... Audio outputs (send)
          PlanRange audioInputs; // audioInputSlots / audioInputPorts / audioInputMix
-         PlanRange modulationSources; // modulationSourceSlots
+         PlanRange modulationSources; // modulationInputs: cables into Modulation ports, summed
          PlanRange noteSources; // noteScratchSlots / notePortFilters
          PlanRange pulseSources; // pulseScratchSlots
+         /** heldRouteIndices: routes from this step into event emitters, sampled once it has run. */
+         PlanRange heldRoutes;
+         /** feedbackLineIndices: feedback cables from this step, written to their rings once it has run. */
+         PlanRange feedbackWrites;
+         /** Frames the step's audio output lags the graph's sources (its slowest input plus its own latency). */
+         int32_t latency = 0;
          bool hasNoteCable = false;
          bool hasPulseCable = false;
       };
@@ -100,15 +173,13 @@ namespace bespoke
       struct AudioProcessPlan
       {
          bool valid = false;
+         /** The steps could not be ordered. Loops become feedbackLines, so this only marks a broken plan. */
          bool hasCycle = false;
          int outputNodeIndex = -1;
          int outputBufferSlot = -1;
          int bufferSlotCount = 0;
          int modulationSlotCount = 0;
          std::vector<PlanStep> steps;
-         std::vector<int> modulationSourceNodeIndices;
-         /** Parallel to modulationSourceNodeIndices: the Note / Pulse cables into each (envelope, ramper). */
-         std::vector<EventSourcePlan> modulationSourcePlans;
          // Note emitters (sources and processors), upstream-first so a processor runs after its feeders.
          std::vector<int> noteSourceNodeIndices;
          std::vector<EventSourcePlan> noteSourcePlans; // parallel to noteSourceNodeIndices
@@ -122,13 +193,32 @@ namespace bespoke
          std::vector<int> audioInputSlots; // source audio buffer slot
          std::vector<int> audioInputPorts; // destination input port, parallel
          std::vector<PlanChannelMix> audioInputMix; // parallel
-         std::vector<int> modulationSourceSlots;
+         std::vector<PlanSignal> modulationInputs;
          std::vector<int> noteScratchSlots; // note emitter scratch slot
          std::vector<int> notePortFilters; // parallel; -1 = any, else WasmNoteEvent::outputPort
          std::vector<int> pulseScratchSlots;
          std::vector<int> auxOutputSlots; // audio buffer slot per extra Audio output, in port order
+         /**
+          * Parallel to audioInputSlots: frames the engine delays that input so it lines up with the
+          * step's slowest input (latency compensation). 0 for feedback inputs and aligned ones.
+          */
+         std::vector<int> audioInputDelays;
+         int compensationFrames = 0; // sum of audioInputDelays (sizes the engine's delay rings)
+         int outputLatency = 0; // the Output step's latency: what the graph adds before the host
          /** Largest audio fan-in of any step (sizes the engine's per-step input scratch). */
          int maxAudioFanIn = 0;
+
+         /** Every modulation cable onto a control, grouped by destination node, in connection order. */
+         std::vector<PlanParamRoute> paramRoutes;
+         /** By node index: that node's run of paramRoutes (the ordinal of a depth change is within it). */
+         std::vector<PlanRange> paramRoutesByNode;
+         std::vector<int> heldRouteIndices; // PlanStep::heldRoutes
+         /** Cables that close a loop, in connection order (each has a kFeedbackDelayFrames ring). */
+         std::vector<PlanFeedbackLine> feedbackLines;
+         std::vector<int> feedbackLineIndices; // PlanStep::feedbackWrites
+         /** Largest param table of a modulated node, and most kParamAudioRate controls modulated on one. */
+         int maxModulatedParams = 0;
+         int maxAudioRateParams = 0;
 
          std::span<const int> slice(const std::vector<int>& list, PlanRange range) const
          {
@@ -138,10 +228,26 @@ namespace bespoke
          }
          std::span<const int> audioInputSlotsOf(const PlanStep& step) const { return slice(audioInputSlots, step.audioInputs); }
          std::span<const int> audioInputPortsOf(const PlanStep& step) const { return slice(audioInputPorts, step.audioInputs); }
-         std::span<const int> modulationSlotsOf(const PlanStep& step) const
+         template <typename T>
+         std::span<const T> sliceOf(const std::vector<T>& list, PlanRange range) const
          {
-            return slice(modulationSourceSlots, step.modulationSources);
+            if (range.begin > list.size() || range.count > list.size() - range.begin)
+               return {};
+            return { list.data() + range.begin, range.count };
          }
+         std::span<const PlanSignal> modulationInputsOf(const PlanStep& step) const
+         {
+            return sliceOf(modulationInputs, step.modulationSources);
+         }
+         PlanRange paramRoutesOfNode(int nodeIndex) const
+         {
+            if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= paramRoutesByNode.size())
+               return {};
+            const PlanRange range = paramRoutesByNode[static_cast<size_t>(nodeIndex)];
+            return range.begin <= paramRoutes.size() && range.count <= paramRoutes.size() - range.begin ? range
+                                                                                                        : PlanRange{};
+         }
+         std::span<const int> heldRoutesOf(const PlanStep& step) const { return slice(heldRouteIndices, step.heldRoutes); }
          std::span<const int> noteScratchSlotsOf(PlanRange range) const { return slice(noteScratchSlots, range); }
          std::span<const int> notePortFiltersOf(PlanRange range) const { return slice(notePortFilters, range); }
          std::span<const int> pulseScratchSlotsOf(PlanRange range) const { return slice(pulseScratchSlots, range); }

@@ -68,6 +68,28 @@ export const AUDIO_BACKEND_WORKLET_WASM = 3;
 /** Web Audio's render quantum: the only buffering between the engine and the device. */
 const QUANTUM_FRAMES = 128;
 const READY_TIMEOUT_MS = 15000;
+/** Floats per sample chunk (256 KB): what one message may copy on the audio thread. */
+const SAMPLE_CHUNK_FLOATS = 1 << 16;
+
+/** A sample on its way to the worklet: planar PCM copied out of the UI heap, sent from `offset`. */
+interface SampleTransfer {
+  id: number;
+  generation: number;
+  channels: number;
+  frames: number;
+  rate: number;
+  pcm: Float32Array;
+  offset: number;
+}
+
+/** What the engine processor posts back (wasm/audio_worklet/engineProcessor.js). */
+interface EngineMessage {
+  type: string;
+  message?: string;
+  id?: number;
+  generation?: number;
+  remaining?: number;
+}
 
 const assetUrl = (file: string) => versionedAssetUrl(`wasm/${file}`, window.location.href);
 
@@ -136,6 +158,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let pendingReset = false;
   /** Generation of each sample id the engine holds (index = id; 0 or absent = none). */
   let sentGenerations: number[] = [];
+  /** Samples on their way to the worklet, one chunk in flight each. */
+  const sampleTransfers = new Map<number, SampleTransfer>();
   let analysisTotal = 0;
   const analysisScratch = new Float32Array(ANALYSIS_RING_FRAMES);
   let scratchPtr = 0;
@@ -151,6 +175,18 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     return scratchPtr;
   };
 
+  /** Posts the next chunk of a sample transfer; the worklet acknowledges each before the next. */
+  const sendSampleChunk = (transfer: SampleTransfer) => {
+    if (!node) return;
+    const end = Math.min(transfer.pcm.length, transfer.offset + SAMPLE_CHUNK_FLOATS);
+    const chunk = transfer.pcm.slice(transfer.offset, end);
+    const { id, generation, channels, frames, rate, offset } = transfer;
+    node.port.postMessage({ type: 'sampleChunk', id, generation, channels, frames, rate, offset, pcm: chunk }, [
+      chunk.buffer,
+    ]);
+    transfer.offset = end;
+  };
+
   /** Samples the UI module (re)loaded since the last call, under the same ids and generations. */
   const sendNewSamples = () => {
     if (!node) return;
@@ -162,9 +198,23 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       if (!module._bespoke_get_sample_info(id, infoPtr)) continue;
       const [channels, frames, rate, planarPtr] = new Int32Array(module.HEAPU8.buffer, infoPtr, 4);
       const pcm = new Float32Array(module.HEAPU8.buffer, planarPtr, channels * frames).slice();
-      node.port.postMessage({ type: 'sample', id, generation, channels, frames, rate, pcm }, [pcm.buffer]);
+      const transfer: SampleTransfer = { id, generation, channels, frames, rate, pcm, offset: 0 };
+      sampleTransfers.set(id, transfer);
+      sendSampleChunk(transfer);
       sentGenerations[id] = generation;
     }
+  };
+
+  /** The worklet took a chunk: send the next, or finish (remaining 0) or give up (-1). */
+  const onSampleAck = (id: number, generation: number, remaining: number) => {
+    const transfer = sampleTransfers.get(id);
+    if (!transfer || transfer.generation !== generation) return; // superseded or evicted
+    if (remaining > 0 && transfer.offset < transfer.pcm.length) {
+      sendSampleChunk(transfer);
+      return;
+    }
+    sampleTransfers.delete(id);
+    if (remaining !== 0) console.error(`Audio engine: sample ${id} did not load`);
   };
 
   /** Samples the UI module evicted: after the snapshot that stopped naming them, drop the engine's copy. */
@@ -173,6 +223,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     for (let id = 0; id < sentGenerations.length; id += 1) {
       if (!sentGenerations[id] || module._bespoke_get_sample_generation(id) !== 0) continue;
       node.port.postMessage({ type: 'evictSample', id });
+      sampleTransfers.delete(id);
       sentGenerations[id] = 0;
     }
   };
@@ -202,7 +253,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   const waitForReady = (target: AudioWorkletNode) =>
     new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error('audio engine did not start in time')), READY_TIMEOUT_MS);
-      target.port.onmessage = (event: MessageEvent<{ type: string; message?: string }>) => {
+      target.port.onmessage = (event: MessageEvent<EngineMessage>) => {
         if (event.data.type === 'ready') {
           window.clearTimeout(timer);
           target.port.onmessage = onEngineMessage;
@@ -210,14 +261,20 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         } else if (event.data.type === 'error') {
           window.clearTimeout(timer);
           reject(new Error(event.data.message || 'audio engine failed'));
+        } else {
+          // Chunks posted before the engine started are acknowledged before 'ready'.
+          onEngineMessage(event);
         }
       };
     });
 
-  const onEngineMessage = (event: MessageEvent<{ type: string; message?: string }>) => {
-    if (event.data.type === 'error') {
-      lastError = event.data.message ?? 'audio engine error';
+  const onEngineMessage = (event: MessageEvent<EngineMessage>) => {
+    const data = event.data;
+    if (data.type === 'error') {
+      lastError = data.message ?? 'audio engine error';
       console.error('Audio engine:', lastError);
+    } else if (data.type === 'sampleAck') {
+      onSampleAck(data.id ?? -1, data.generation ?? 0, data.remaining ?? -1);
     }
   };
 
@@ -261,6 +318,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       analysis = createAnalysisRing();
       status = createStatusBlock();
       sentGenerations = [];
+      sampleTransfers.clear();
       analysisTotal = 0;
 
       try {

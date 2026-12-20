@@ -142,13 +142,12 @@ namespace bespoke
          for (const auto& conn : mConnections)
          {
             if (conn.sourceModuleId == moduleId || conn.destModuleId == moduleId)
-               command.connections.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex });
+               command.connections.push_back(cableOf(conn));
          }
          for (const auto& cable : mDanglingConnections)
          {
             if (cable.sourceModuleId == moduleId || cable.destModuleId == moduleId)
-               command.connections.push_back({ cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId,
-                                               cable.destPortIndex });
+               command.connections.push_back(cable);
          }
          for (const auto& binding : mMidiCcMap)
          {
@@ -221,7 +220,7 @@ namespace bespoke
          for (const auto& conn : mConnections)
          {
             if (included(conn.sourceModuleId) && included(conn.destModuleId))
-               snapshot.connections.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex });
+               snapshot.connections.push_back(cableOf(conn));
          }
          for (const auto& cable : mDanglingConnections)
          {
@@ -284,15 +283,16 @@ namespace bespoke
                const auto dest = idMap.find(cable.destModuleId);
                if (source == idMap.end() || dest == idMap.end())
                   continue;
-               const UndoConnection connection{ source->second, cable.sourcePortIndex, dest->second, cable.destPortIndex };
+               UndoConnection connection = cable;
+               connection.sourceModuleId = source->second;
+               connection.destModuleId = dest->second;
                if (isPlaceholderLocked(connection.sourceModuleId) || isPlaceholderLocked(connection.destModuleId))
                {
                   // Kept as a dangling cable; deleting the placeholder (undo) drops it with it.
                   restoreCableLocked(connection);
                   continue;
                }
-               if (connectLocked(connection.sourceModuleId, connection.sourcePortIndex, connection.destModuleId,
-                                 connection.destPortIndex))
+               if (connectLocked(connection))
                   group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Connect, connection));
             }
          }
@@ -474,6 +474,24 @@ namespace bespoke
          mContextMenuRenderY = screenY;
          mContextMenuSelected = 0;
          mHoverModuleId = -1;
+         // A right-click on a modulated control also offers its cables' polarity and removal.
+         mContextMenuControl.clear();
+         const Module& module = *mModules[moduleId];
+         const float worldX = canvasToWorldX(screenX);
+         const float worldY = canvasToWorldY(screenY);
+         if (!module.isMinimized() && !module.hitTitleBar(worldX, worldY))
+         {
+            const std::string control = module.controlNameAt(worldX, worldY);
+            const int port = control.empty() ? -1 : controlPortOf(module, control);
+            for (const Connection& conn : mConnections)
+            {
+               if (port >= 0 && conn.destModuleId == moduleId && conn.destPortIndex == port)
+               {
+                  mContextMenuControl = control;
+                  break;
+               }
+            }
+         }
       }
 
       bool ModuleCanvas::isContextMenuOpen() const
@@ -498,6 +516,19 @@ namespace bespoke
          const Module& module = *it->second;
          const bool permanent = isPermanentLocked(module.getId());
          const size_t count = mSelection.size();
+         if (!mContextMenuControl.empty())
+         {
+            const auto mods = modulationsOf(module.getId(), mContextMenuControl);
+            const bool anyBipolar = std::any_of(mods.begin(), mods.end(), [](const ModulationInfo& m)
+                                                {
+                                                   return m.bipolar;
+                                                });
+            if (!mods.empty())
+            {
+               items.push_back(anyBipolar ? "Mod: make unipolar" : "Mod: make bipolar");
+               items.push_back("Mod: remove");
+            }
+         }
          items.push_back("Rename");
          if (module.getType() == "comment")
             items.push_back("Edit text");
@@ -533,7 +564,11 @@ namespace bespoke
          const std::string item = items[static_cast<size_t>(index)];
          closeContextMenu();
          Module& module = *mModules[moduleId];
-         if (item == "Rename")
+         if (item == "Mod: make unipolar" || item == "Mod: make bipolar")
+            setControlModulationBipolarLocked(moduleId, mContextMenuControl, item == "Mod: make bipolar");
+         else if (item == "Mod: remove")
+            removeControlModulationLocked(moduleId, mContextMenuControl);
+         else if (item == "Rename")
             beginRename(moduleId);
          else if (item == "Edit text")
             beginCommentEdit(moduleId);
@@ -771,7 +806,7 @@ namespace bespoke
             const Connection& conn = mConnections[static_cast<size_t>(i)];
             if (conn.destModuleId != destId || conn.destPortIndex != destPort)
                continue;
-            mRedragOriginal = { conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex };
+            mRedragOriginal = cableOf(conn);
             mConnections.erase(mConnections.begin() + i);
             publishAudioGraphSnapshotLocked();
             mRedragActive = true;

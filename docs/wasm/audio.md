@@ -45,9 +45,59 @@ Oscillator is 8-voice (oldest-age steal, pitch-matched note-off). Sampler still 
 Each adapter declares a `constexpr ParamDescriptor` table (`WasmParams.h`): `{ .id, .name, .minValue, .maxValue, .defaultValue, .kind, .offset, .smoothingMs, .flags }`. The id is the row index (`paramTableIdsAreIndices`) and is stable across builds; `.offset` places the value in the adapter's POD params struct, and `.kind` says how a float is stored there (`Float`, `Int`, `Bool`, ...). A row with no offset is UI-only (serialized, never read by audio). Adapters derive from `AdapterStorage<TParams, TState>` (`AdapterStorage.h`), which generates the block sizes, placement-new and destruction. Port lists are `constexpr PortDescriptor` spans too, so compatibility checks don't allocate.
 
 - **Topology republishes.** Spawn, delete, connect, disconnect, enable and type changes rebuild the snapshot and compile a new plan (`publishAudioGraphSnapshotLocked`).
-- **Values don't.** A control change sends `{moduleId, paramId, value, seq}` through the canvas param sink (`ModuleCanvas::setParamSink`): an SPSC queue into the UI module's engine, or the event ring into the worklet engine. `AudioGraphEngine` applies queued changes at block start; params with `smoothingMs > 0` glide with a one-pole, block-rate smoother. A full queue falls back to a republish.
+- **Values don't.** A control change sends `{moduleId, paramId, value, seq}` through the canvas param sink (`ModuleCanvas::setParamSink`): an SPSC queue into the UI module's engine, or the event ring into the worklet engine. `AudioGraphEngine` applies queued changes at block start; params with `smoothingMs > 0` glide with a one-pole smoother that steps once a piece. A `kParamAudioRate` control also gets that glide [sample by sample](#per-sample-ramps-and-delay-time). A full queue falls back to a republish.
 - **Adoption.** Each snapshot carries `generation` and the `paramSeq` it already contains. The engine keeps a short history of applied changes and re-applies any newer than the snapshot after adopting it, so a knob value is never rolled back by a publish that crossed it in flight.
 - **Counters.** `__bespoke.getEngineStats()` reports plan compiles, publishes, `prepareRuntimeStates` calls, param changes sent/applied/dropped/stale, and resident resource bytes. A knob drag compiles no plans.
+
+### Per-parameter modulation
+
+Any control with an `.offset` (an audio control) takes modulation cables (`ModuleCanvas::connectModulation`). A cable onto a control is an ordinary connection whose destination port is `paramPort(id)` (`kParamPortBase + id`, `WasmParams.h`), with a **depth** (−1..1, a fraction of the control's range) and a **polarity**.
+
+- **Value.** Each piece, the engine sums `depth × signal` over a control's cables and applies it with `modulateParamValue`: `base + amount × (max − min)`, or `base × (max / min)^amount` for a `.logarithmic` control, clamped to the range. The knob value stays the base; the panel and saved patch never see the modulated value.
+- **Polarity.** A bipolar cable maps its signal to −1..1, a unipolar one to 0..1. Sources declare their range with `PortDescriptor::unipolar` (envelope and ramper are 0..1, LFOs and audio −1..1). A new cable takes its source's polarity; `setModulationBipolar` changes it.
+- **Rate.** Every control follows at block rate: the node runs on a copy of its params where the modulated values are written at the piece's first sample (then `finalizeParams`). A control flagged `kParamAudioRate` also gets the value per sample through `paramSignal(context, id)` (`gain.gain`, `filter.cutoff`, `panner.pan`, `delay.time`). Add the flag only where `processAudio` reads that buffer.
+- **Order.** Modulation sources are plan steps in the same topological order as audio steps (`PlanStepKind::Modulation`), so an LFO on another LFO's rate runs first. An Audio output can drive a control or a Modulation port; a stereo slot is read as (L + R) / 2.
+- **Event emitters** (note and pulse sources) run before every step, so a cable onto one of their controls reads the value its source held at the end of the previous piece (`kPlanRouteHeld`).
+- **Depth fast path.** A depth change is a `ParamChange` with `paramId = kModDepthParamBase + ordinal`, where the ordinal counts the cables onto that module's controls in connection order. It compiles no plan. Polarity changes and new cables republish.
+- **Patch JSON.** A cable onto a control saves `"param"` (the control name, which wins on load), `"depth"` and `"bipolar"`. A cable saved without `"bipolar"` takes its source's polarity.
+- **Loops.** A modulation loop (A modulates B, B modulates A) is a [feedback cable](#feedback-cables): the cable that closed it reads its source one 128-frame quantum late.
+
+### Feedback cables
+
+A cable whose destination already feeds its source (or a module cabled into itself) closes a loop. It used to make the plan a cycle and silence the patch; now it is a **feedback line** with a fixed delay of `kFeedbackDelayFrames` (128 frames, one render quantum).
+
+- **Which cable.** The compiler takes cables in connection order and makes a cable a feedback line when its destination already reaches its source (`compileAudioProcessPlan`, `reaches`). The cable you connect last to close a loop is the delayed one, so the rest of the loop keeps its order and its zero delay. Audio cables, cables into Modulation ports and cables onto controls can all close a loop.
+- **Plan.** `AudioProcessPlan::feedbackLines` holds each line's ends (module, port), the source's output slot and a dedicated `delayed` slot (an audio buffer slot for an Audio source, a modulation slot for a Mod one). The destination reads `delayed` like any other input, so no adapter knows about feedback. `PlanStep::feedbackWrites` names the lines a step feeds.
+- **Engine** (`AudioGraphFeedback.cpp`). Each line has a ring of exactly 128 frames per channel. At the start of every piece the engine copies the ring's next frames into `delayed`, and right after the source step runs it writes the source's output over them. A plan with feedback lines cuts every block into pieces of at most 128 frames, so the delay is exact at any host block size (`test_feedback` checks 64 to 1024 and odd sizes); without feedback lines nothing changes.
+- **Lifetime.** Rings are sized by `prepareRuntimeStates`. They are cleared when the transport starts and when the set of feedback cables changes, and kept across a republish that leaves the loops as they were, so an echo tail survives adding a module elsewhere.
+- **Canvas.** Every publish marks `Connection::feedback` from the plan; such a cable is drawn dashed with an amber bead at its middle. The flag is not saved: it follows from the cables and their order.
+- **Codec.** Wire version 5 carries `feedbackLines` and `feedbackLineIndices`; `planIsWellFormed` checks their slots and indices.
+
+### Per-sample ramps and delay time
+
+A smoothed control moves once a piece: the smoother advances by the piece's length and the node sees the new value from the piece's first sample. For most controls that is inaudible; for gain, cutoff, pan and delay time a step every 128 frames is a zipper.
+
+- **Ramps.** `advanceSmoothers` records each moving smoother's start and end value for the piece (`PieceRamp`). A `kParamAudioRate` control then gets a linear ramp between them through `paramSignal(context, id)`, `from + (to − from) × (k + 1) / n` at sample `k`, whether or not a cable modulates it. Under a cable the ramp is the base the cable's signal is added to. A control that is not audio rate, or not moving, costs nothing (`test_param_ramps`).
+- **Delay time.** `delay.time` is audio rate. A knob change (or patch automation) crossfades from the old read head to the new one over 30 ms instead of sliding the head, so a jump neither clicks nor bends the pitch of the echo. A cable on `time` moves the head every sample through a 2 ms smoother, which bends the pitch like a tape delay; that is the effect a modulated delay is for.
+
+### Runtime state
+
+Each module's runtime state (`WasmModuleAdapter::runtimeStateSize`) is its own zeroed, 16-byte aligned allocation, made by `prepareRuntimeStates` on the thread that publishes. Adding or removing other modules neither moves nor copies it, so a publish costs the new modules' init and nothing per playing module. A module that leaves the graph frees its state at the next prepare; one that comes back under its id (undo) starts fresh, and an id that changes type gets the new type's state. `getEngineStats()` reports `runtimeStateBytes`. `test_runtime_states` checks that forty modules added one publish at a time leave a playing path bit-identical and its state where it was, and that add / remove cycles do not grow the engine.
+
+### Latency compensation
+
+An adapter that delays its output reports it with `WasmModuleAdapter::latencySamples()` (the vocoder: one FFT frame, 1024 samples, and its dry signal is delayed by the same frame so the mix knob blends aligned signals).
+
+- **Plan.** `compileAudioProcessPlan` gives every audio step a `latency`: its slowest audio input plus its own `latencySamples()`. Each audio input that arrives sooner than the slowest one gets a delay of the difference in `audioInputDelays` (parallel to `audioInputSlots`, at most `kMaxLatencyCompensationFrames` = 8192); `compensationFrames` is their sum and `outputLatency` the Output step's latency. A feedback input is neither delayed nor counted: its delay is the loop's.
+- **Engine** (`AudioGraphLatency.cpp`). `prepareRuntimeStates` sizes one two-channel ring per delayed input from `compensationFrames`; `gatherAudioInputs` passes a delayed input through its ring before the destination reads it, so a dry path beside a vocoder meets the wet path aligned at any block size (`test_latency`). Rings are cleared when the delays change. Latency carried by modulation and event cables is not compensated.
+- **Params.** `latencySamples(params)` gets the node's params block, so latency can follow a control (oversampling). Such a control is flagged `kParamRepublish`: a change republishes and recompiles the plan instead of taking the control fast path, and it takes no modulation cable (`ParamDescriptor::isModulatable`).
+- **Reporting.** `__bespoke.getEngineStats().graphLatencyFrames` is the published plan's `outputLatency`. The codec (wire version 6) carries the delays; `planIsWellFormed` checks they are in range and add up to `compensationFrames`.
+
+## Band limiting and oversampling
+
+- **Oscillator.** The `oscillator` adapter draws its shapes with `dsp/BlepOscillator.h`, owned by the WASM build (desktop `Source/Oscillator` is unchanged and still drives the LFO). Sine and triangle are the desktop shapes sample for sample. Saw and square subtract a two-sample PolyBLEP at each jump, which cuts what folds back below Nyquist by 14 to 17 dB at A6 and A7 (`test_sound_quality`); away from a jump the samples are the naive ones. A voice that starts from silence plays its first sample unsmoothed, so a note still starts on its frame.
+- **Oversampling.** `waveshaper`, `distortion` and `fmsynth` have an `oversample` control: off, 2x or 4x (`dsp/Oversampler.h`). Linear-phase halfband FIR stages: 63 taps between the host rate and 2x (about −80 dB above 0.29 fs, so aliases land above 20 kHz at 48 kHz) and 19 taps between 2x and 4x. The effects run their curve at the high rate on upsampled input; the FM synth runs its operators at the high rate and decimates. A tanh waveshaper on a 4.5 kHz sine drops from −21 dB of aliasing to −46 dB at 2x and −98 dB at 4x.
+- **Latency.** Up and down delays an effect by 31 samples at 2x and 36 at 4x; the FM synth's decimation by 16 and 19. The adapters report it (`latencySamples(params)`), the control is `kParamRepublish`, and the plan delays parallel paths to match ([latency compensation](#latency-compensation)). The waveshaper's dry signal goes through the same filters, so its mix knob stays aligned.
 
 ## Stereo bus
 
@@ -255,3 +305,5 @@ Cross-Origin-Resource-Policy: same-origin
 ## Adding note-driven modules
 
 Prefer a new `WasmModuleAdapter` with `WasmAudioRole::NoteSource`, `NoteProcessor` or `PulseSource` (or consume notes/pulses in `processAudio` via `WasmAudioProcessContext`). Do not special-case types inside `ModuleCanvas`. See [module-porting.md](module-porting.md).
+
+Give every note you emit its beat (`noteAtBeat`, or `NoteWriter::atBeat` / `NoteWriter::at` in a processor) so the engine starts it on its own frame rather than at the block start; see [Graph events on their frame](../wasm-audio.md#timed-notes).

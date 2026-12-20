@@ -121,15 +121,18 @@ namespace bespoke
          {
             if (!state.sounding)
                return;
+            // At the time the caller set on the writer (a step, the gate end, the last key up).
             writer.push(state.soundingPitch, 0.0f, false, state.soundingChannel);
             state.sounding = false;
             state.noteOffBeat = -1.0;
          };
 
          // Held notes follow the input; the pattern walks whatever is held when a step fires.
+         const WasmNoteEvent* lastInput = nullptr;
          for (int n = 0; n < block.noteCount; ++n)
          {
             const WasmNoteEvent& in = block.notes[n];
+            lastInput = &in;
             // A bend belongs to one held key; the arp replays keys as new notes, so it does not follow.
             if (in.pitch < 0 || in.pitch > 127 || isPitchBendEvent(in))
                continue;
@@ -164,12 +167,19 @@ namespace bespoke
          }
          // Nothing left to play: do not let the last arp note ring until its gate runs out.
          if (state.heldCount == 0)
+         {
+            if (lastInput)
+               writer.at(*lastInput);
             stopSounding();
+         }
 
          auto releaseDue = [&](double limitBeat)
          {
             if (state.sounding && state.noteOffBeat >= 0.0 && state.noteOffBeat <= limitBeat + kBeatEpsilon)
+            {
+               writer.atBeat(state.noteOffBeat);
                stopSounding();
+            }
          };
 
          const long long firstStep = static_cast<long long>(std::ceil(block.beatStart / step - kBeatEpsilon));
@@ -184,6 +194,7 @@ namespace bespoke
 
             releaseDue(stepBeat);
             // A step that arrives before the gate closed still ends the previous note.
+            writer.atBeat(stepBeat);
             stopSounding();
             if (state.heldCount == 0)
                continue;

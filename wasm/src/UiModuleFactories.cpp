@@ -113,6 +113,7 @@ namespace bespoke
                               { "fuzz", "Fuzz", SliderFormat::Decimal },
                               { "centerInput", "Center input", SliderFormat::Choice, { "off", "on" } },
                               { "level", "Level", SliderFormat::Percent },
+                              { "oversample", "Oversample", SliderFormat::Choice, { "off", "2x", "4x" } },
                               });
             return specs;
          }
@@ -152,6 +153,7 @@ namespace bespoke
             { "modDecay", "Mod decay", SliderFormat::Millis, {}, true },
             { "modSustain", "Mod sustain", SliderFormat::Percent },
             { "voices", "Voices", SliderFormat::Integer },
+            { "oversample", "Oversample", SliderFormat::Choice, { "off", "2x", "4x" } },
             });
             return specs;
          }
@@ -346,6 +348,7 @@ namespace bespoke
                                                                            { "mode", "Mode", SliderFormat::Choice, { "Soft", "Tanh", "Fold", "Hard" } },
                                                                            { "mix", "Mix", SliderFormat::Percent },
                                                                            { "level", "Level", SliderFormat::Percent },
+                                                                           { "oversample", "Oversample", SliderFormat::Choice, { "off", "2x", "4x" } },
                                                                            });
             return specs;
          }

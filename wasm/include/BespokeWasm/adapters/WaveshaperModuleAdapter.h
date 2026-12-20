@@ -8,6 +8,7 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
+#include "BespokeWasm/dsp/Oversampler.h"
 
 namespace bespoke
 {
@@ -28,9 +29,16 @@ namespace bespoke
          int mode = kWaveshaperTanh;
          float mix = 1.0f;
          float level = 0.7f;
+         int oversample = 0; // 0 off, 1 2x, 2 4x
       };
 
-      class WaveshaperModuleAdapter : public AdapterStorage<WaveshaperParams>
+      struct WaveshaperRuntimeState
+      {
+         dsp::Oversampler oversampler[2];
+         int factor = 1;
+      };
+
+      class WaveshaperModuleAdapter : public AdapterStorage<WaveshaperParams, WaveshaperRuntimeState>
       {
       public:
          const char* typeId() const override { return "waveshaper"; }
@@ -46,6 +54,7 @@ namespace bespoke
                            const void* params,
                            float* const* channels,
                            const WasmAudioProcessContext& context) const override;
+         int latencySamples(const void* params) const override;
 
          static float shape(float x, int mode);
       };

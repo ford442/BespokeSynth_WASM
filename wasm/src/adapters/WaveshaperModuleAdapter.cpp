@@ -18,6 +18,7 @@ namespace bespoke
             { .id = 1, .name = "mode", .minValue = 0.0f, .maxValue = 3.0f, .defaultValue = static_cast<float>(kWaveshaperTanh), .kind = ParamKind::IntRound, .offset = offsetof(WaveshaperParams, mode), .flags = kParamClamp },
             { .id = 2, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(WaveshaperParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
             { .id = 3, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(WaveshaperParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 4, .name = "oversample", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(WaveshaperParams, oversample), .flags = kParamClamp | kParamRepublish },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -61,18 +62,31 @@ namespace bespoke
          return kOutputs;
       }
 
+      int WaveshaperModuleAdapter::latencySamples(const void* params) const
+      {
+         return params ? dsp::Oversampler::latency(dsp::Oversampler::factorOf(paramsOf(params).oversample)) : 0;
+      }
+
       void WaveshaperModuleAdapter::processAudio(void* runtimeState,
                                                  const void* paramsPtr,
                                                  float* const* channels,
                                                  const WasmAudioProcessContext& context) const
       {
-         (void)runtimeState;
          if (!paramsPtr || !channels)
             return;
 
-         const auto& params = *static_cast<const WaveshaperParams*>(paramsPtr);
+         // Without a runtime state (a direct call) there is nothing to oversample with.
+         WaveshaperRuntimeState* state = runtimeState ? &stateOf(runtimeState) : nullptr;
+         const auto& params = paramsOf(paramsPtr);
+         const int factor = state ? dsp::Oversampler::factorOf(params.oversample) : 1;
+         if (state && factor != state->factor)
+         {
+            for (auto& oversampler : state->oversampler)
+               oversampler.reset();
+            state->factor = factor;
+         }
          const float dry = 1.0f - params.mix;
-         for (int ch = 0; ch < context.numChannels; ++ch)
+         for (int ch = 0; ch < context.numChannels && ch < 2; ++ch)
          {
             float* buffer = channels[ch];
             for (int i = 0; i < context.numSamples; ++i)
@@ -81,8 +95,12 @@ namespace bespoke
                float drive = params.drive;
                if (context.modulationBuffer)
                   drive = std::max(0.0f, drive * (1.0f + context.modulationBuffer[i]));
-               const float x = buffer[i];
-               buffer[i] = (x * dry + shape(x * drive, params.mode) * params.mix) * params.level;
+               // Dry and shaped both pass the oversampling filters, so the mix stays aligned.
+               auto shaped = [&](float x)
+               {
+                  return (x * dry + shape(x * drive, params.mode) * params.mix) * params.level;
+               };
+               buffer[i] = state ? state->oversampler[ch].process(buffer[i], factor, shaped) : shaped(buffer[i]);
             }
          }
       }

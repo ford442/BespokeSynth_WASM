@@ -80,14 +80,11 @@ namespace bespoke
          const int steps = clampInt(params.steps, 1, kDrumSeqMaxSteps);
          const double gateBeats = static_cast<double>(params.gate) / kStepsPerBeat;
 
-         auto push = [&](int track, int pitch, float velocity, bool on)
+         auto push = [&](int track, int pitch, float velocity, bool on, double beat)
          {
             if (outCount >= maxNotes)
                return;
-            WasmNoteEvent event;
-            event.pitch = pitch;
-            event.velocity = velocity;
-            event.isNoteOn = on;
+            WasmNoteEvent event = noteAtBeat(pitch, velocity, on, beat);
             event.outputPort = track;
             outNotes[outCount++] = event;
          };
@@ -99,7 +96,7 @@ namespace bespoke
                if (state.noteIsOn[track] && state.noteOffBeat[track] > beatStart &&
                    state.noteOffBeat[track] <= limitBeat)
                {
-                  push(track, state.activePitch[track], 0.0f, false);
+                  push(track, state.activePitch[track], 0.0f, false, state.noteOffBeat[track]);
                   state.noteIsOn[track] = false;
                   state.noteOffBeat[track] = -1.0;
                }
@@ -109,7 +106,7 @@ namespace bespoke
          for (int i = 0; i < pulseCount && pulses; ++i)
          {
             const double pulseBeat = pulses[i].timeBeats;
-            if (pulseBeat < beatStart || pulseBeat >= beatEnd)
+            if (!pulseInBeatRange(pulseBeat, beatStart, beatEnd))
                continue;
             releaseDue(pulseBeat);
 
@@ -119,8 +116,8 @@ namespace bespoke
                if ((params.patternMask[track] & (1 << step)) == 0)
                   continue;
                if (state.noteIsOn[track])
-                  push(track, state.activePitch[track], 0.0f, false);
-               push(track, params.pitch[track], pulses[i].strength, true);
+                  push(track, state.activePitch[track], 0.0f, false, pulseBeat);
+               push(track, params.pitch[track], pulses[i].strength, true, pulseBeat);
                state.noteIsOn[track] = true;
                state.activePitch[track] = params.pitch[track];
                state.noteOffBeat[track] = pulseBeat + gateBeats;

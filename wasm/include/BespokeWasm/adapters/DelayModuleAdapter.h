@@ -36,6 +36,12 @@ namespace bespoke
          size_t usedCapacity = kMaxSamples;
          float lastSampleRate = 0.0f;
          int lastChannels = 1;
+         /** Samples the read head trails the write head; < 0 until the first block. */
+         float activeDelay = -1.0f;
+         /** A time change crossfades from the old head to the new one over fadeLength samples. */
+         float fadeFromDelay = 0.0f;
+         int fadeRemaining = 0;
+         int fadeLength = 0;
          float lines[2][kMaxSamples]{};
       };
 
@@ -59,6 +65,10 @@ namespace bespoke
                            const WasmAudioProcessContext& context) const override;
 
          static constexpr float kMaxDelaySeconds = 2.0f;
+         /** A jump of the time knob crossfades between the two read heads (no click, no pitch sweep). */
+         static constexpr float kTimeCrossfadeSeconds = 0.03f;
+         /** A cable on the time knob moves the head per sample, smoothed this much (Doppler, no zipper). */
+         static constexpr float kTimeSignalSmoothingSeconds = 0.002f;
          static constexpr size_t kMaxDelaySamples = DelayAdapterRuntimeState::kMaxSamples;
       };
 
