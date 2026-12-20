@@ -29,6 +29,7 @@ namespace bespoke
          static_assert(std::is_trivially_copyable<GraphMusicScale>::value, "GraphMusicScale is copied verbatim");
          static_assert(std::is_trivially_copyable<PlanSignal>::value, "PlanSignal is copied verbatim");
          static_assert(std::is_trivially_copyable<PlanParamRoute>::value, "PlanParamRoute is copied verbatim");
+         static_assert(std::is_trivially_copyable<PlanFeedbackLine>::value, "PlanFeedbackLine is copied verbatim");
 
          class Writer
          {
@@ -175,6 +176,7 @@ namespace bespoke
                    static_cast<int>(step.audioInputs.count) > plan.maxAudioFanIn ||
                    !rangeOk(step.modulationSources, plan.modulationInputs.size()) ||
                    !rangeOk(step.heldRoutes, plan.heldRouteIndices.size()) ||
+                   !rangeOk(step.feedbackWrites, plan.feedbackLineIndices.size()) ||
                    (step.kind != PlanStepKind::Audio && step.kind != PlanStepKind::Modulation) ||
                    !rangeOk(step.noteSources, plan.noteScratchSlots.size()) ||
                    !rangeOk(step.pulseSources, plan.pulseScratchSlots.size()) ||
@@ -217,6 +219,19 @@ namespace bespoke
             }
             if (!slotsBelow(plan.heldRouteIndices, static_cast<int>(plan.paramRoutes.size())))
                return false;
+            // Feedback lines: both ends one kind of slot, the delayed one always present.
+            for (const PlanFeedbackLine& line : plan.feedbackLines)
+            {
+               if (!signalOk(line.source) || !signalOk(line.delayed) || !line.delayed.valid() ||
+                   (line.source.valid() && line.source.audio != line.delayed.audio))
+                  return false;
+            }
+            if (!std::all_of(plan.feedbackLineIndices.begin(), plan.feedbackLineIndices.end(),
+                             [&plan](int line)
+                             {
+                                return line >= 0 && line < static_cast<int>(plan.feedbackLines.size());
+                             }))
+               return false;
             for (const auto* indices : { &plan.noteSourceNodeIndices, &plan.pulseSourceNodeIndices, &plan.nodeIndexByModuleId })
             {
                if (!std::all_of(indices->begin(), indices->end(), nodeOk))
@@ -247,6 +262,7 @@ namespace bespoke
          hash = mixAbi(hash, sizeof(PlanChannelMix));
          hash = mixAbi(hash, sizeof(PlanSignal));
          hash = mixAbi(hash, sizeof(PlanParamRoute));
+         hash = mixAbi(hash, sizeof(PlanFeedbackLine));
          return hash;
       }
 
@@ -312,6 +328,8 @@ namespace bespoke
          w.array(plan.paramRoutes);
          w.array(plan.paramRoutesByNode);
          w.array(plan.heldRouteIndices);
+         w.array(plan.feedbackLines);
+         w.array(plan.feedbackLineIndices);
       }
 
       bool decodeAudioGraphSnapshot(const uint8_t* bytes,
@@ -407,6 +425,8 @@ namespace bespoke
          r.array(plan.paramRoutes);
          r.array(plan.paramRoutesByNode);
          r.array(plan.heldRouteIndices);
+         r.array(plan.feedbackLines);
+         r.array(plan.feedbackLineIndices);
          if (!r.ok())
          {
             error = "truncated audio graph snapshot";

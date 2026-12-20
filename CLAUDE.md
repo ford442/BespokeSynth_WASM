@@ -359,6 +359,7 @@ Edit `wasm/shaders/*.wgsl` directly. `scripts/embed_shaders.cmake` embeds them i
 - Avoid blocking operations in audio processing paths.
 - **Stop is a hard mute**: a stopped transport renders silence. Notes played while stopped fold into a per-key final state that plays once on Play (no burst). A full note ring drops the newest note (`noteDropCount`).
 - **Fan-in**: no cable limit; plan steps index flat input vectors sized at compile (see `docs/wasm-audio.md#fan-in`).
+- **Feedback**: a cable that closes a loop (connection order decides which) becomes a `PlanFeedbackLine` delayed exactly 128 frames, drawn dashed; loops no longer silence the patch. Plans with one cut blocks into pieces of at most 128 frames. See `docs/wasm/audio.md#feedback-cables`.
 - **Control fast path**: control changes travel as `ParamChange` records (SPSC queue / worklet events ring) applied at block start; only topology changes republish and recompile. Adapter params are `constexpr ParamDescriptor` tables (`WasmParams.h`, ids stable) - add a row there, not a hand-written name switch. See `docs/wasm/audio.md#params-and-the-control-fast-path`.
 - **Resource lifetime**: samples are addressed by `SampleHandle` (id + generation); `SampleStore` and `LooperArenaPool` evict unpinned buffers LRU against a 256 MB budget after the engine has moved past every snapshot that named them (`ResourceLifetime.h`, `docs/wasm/samples.md`). Report new resources from `WasmModuleAdapter::collectResources`.
 

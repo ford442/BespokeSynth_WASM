@@ -285,6 +285,13 @@ namespace bespoke
              plan.modulationSlotCount > mPreparedModulationSlots ||
              static_cast<int>(mInputScratch.size()) < numSamples)
             return;
+         if (mFeedbackRing.size() < plan.feedbackLines.size() * 2u * static_cast<size_t>(kFeedbackDelayFrames) ||
+             mFeedbackChannels.size() < plan.feedbackLines.size())
+         {
+            mSkippedNodes.fetch_add(graph.nodes.size(), std::memory_order_relaxed);
+            return;
+         }
+         syncFeedbackLines(plan);
          // Event and input scratch are sized by prepareRuntimeStates for this plan.
          if (mNoteSourceCounts.size() < plan.noteSourcePlans.size() ||
              mPulseSourceCounts.size() < plan.pulseSourceNodeIndices.size() ||
@@ -301,6 +308,7 @@ namespace bespoke
             // transport) are folded in now, then go out as one event per key.
             absorbQueuedNotesWhileStopped();
             mTransportWasPlaying = true;
+            clearFeedbackLines(); // a loop starts from silence, not from where it was stopped
          }
          if (mStoppedTouchedCount > 0)
          {
@@ -312,22 +320,25 @@ namespace bespoke
             collectBlockNotes(hostTimeSeconds, numSamples, sampleRate);
          }
 
-         // One piece per distinct note offset; without timed notes that is the whole block.
+         // One piece per distinct note offset; without timed notes that is the whole block. A plan
+         // with feedback cables also cuts pieces to the ring length, so their delay is exact.
          const auto& blockNotes = mScratch->blockNotes;
+         const int maxPiece = plan.feedbackLines.empty() ? numSamples : kFeedbackDelayFrames;
          int start = 0;
          int next = 0;
-         int pieces = 0;
+         int noteSplits = 0;
          while (start < numSamples)
          {
             mMidiNoteCount = 0;
             while (next < mBlockNoteCount && blockNotes[static_cast<size_t>(next)].offset <= start)
                deliverNote(graph, blockNotes[static_cast<size_t>(next++)].note);
-            const int end = next < mBlockNoteCount ? blockNotes[static_cast<size_t>(next)].offset : numSamples;
+            const int noteEnd = next < mBlockNoteCount ? blockNotes[static_cast<size_t>(next)].offset : numSamples;
+            noteSplits += noteEnd < numSamples ? 1 : 0;
+            const int end = std::min(noteEnd, start + maxPiece);
             processPiece(graph, output, hostChannels, start, end - start, sampleRate);
             start = end;
-            ++pieces;
          }
-         if (pieces > 1)
+         if (noteSplits > 0) // a timed note split the block (cuts for feedback rings don't count)
             mSplitBlocks.fetch_add(1, std::memory_order_relaxed);
          mBlockNoteCount = 0;
       }

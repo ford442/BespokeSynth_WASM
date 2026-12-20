@@ -268,7 +268,17 @@ namespace bespoke
                continue;
             }
             ++mRenderStats.cablesDrawn;
-            WidgetPainter(renderer).drawCableWithSag(srcX, srcY, dstX, dstY, conn.color, 2.5f * mScale, kCableSag);
+            WidgetPainter(renderer).drawCableWithSag(srcX, srcY, dstX, dstY, conn.color, 2.5f * mScale, kCableSag,
+                                                     conn.feedback);
+            if (conn.feedback)
+            {
+               // A feedback cable: dashed, with an amber bead at its middle (one quantum of delay).
+               float midX = 0.0f, midY = 0.0f;
+               CableCurve(srcX, srcY, dstX, dstY, kCableSag).point(0.5f, midX, midY);
+               renderer.fillColor(UITheme::kAccentAmber);
+               renderer.circle(midX, midY, 4.0f * mScale);
+               renderer.fill();
+            }
          }
 
          // Draw in-progress connection

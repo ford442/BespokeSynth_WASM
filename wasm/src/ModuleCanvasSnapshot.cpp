@@ -119,6 +119,19 @@ namespace bespoke
          AudioGraphSnapshot snapshot;
          buildAudioGraphSnapshotLocked(snapshot);
          compileAudioProcessPlan(snapshot, snapshot.processPlan);
+         // Cables the plan delays are drawn as such (ports are the same on both sides).
+         for (auto& conn : mConnections)
+         {
+            conn.feedback = std::any_of(snapshot.processPlan.feedbackLines.begin(),
+                                        snapshot.processPlan.feedbackLines.end(),
+                                        [&conn](const PlanFeedbackLine& line)
+                                        {
+                                           return line.sourceModuleId == conn.sourceModuleId &&
+                                                  line.sourcePortIndex == conn.sourcePortIndex &&
+                                                  line.destModuleId == conn.destModuleId &&
+                                                  line.destPortIndex == conn.destPortIndex;
+                                        });
+         }
          snapshot.generation = ++mGeneration;
          snapshot.paramSeq = mParamSeq;
          // Pin the samples / looper arenas this snapshot names; the host reclaims the rest.

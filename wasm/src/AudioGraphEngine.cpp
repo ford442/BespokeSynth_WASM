@@ -138,6 +138,8 @@ namespace bespoke
          growTo(mRouteHeld, plan.paramRoutes.size());
          growTo(mParamSignalPtrs, static_cast<size_t>(plan.maxModulatedParams));
          growTo(mParamSignalArena, static_cast<size_t>(plan.maxAudioRateParams) * static_cast<size_t>(mPreparedBlockSize));
+         growTo(mFeedbackRing, plan.feedbackLines.size() * 2u * static_cast<size_t>(kFeedbackDelayFrames));
+         growTo(mFeedbackChannels, plan.feedbackLines.size());
          uint32_t maxParamSize = 0;
          for (const auto& node : graph.nodes)
             maxParamSize = std::max(maxParamSize, node.paramSize);

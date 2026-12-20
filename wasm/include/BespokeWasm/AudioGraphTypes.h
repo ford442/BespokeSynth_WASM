@@ -101,6 +101,26 @@ namespace bespoke
          float depth = 0.0f; // the snapshot's depth; ParamChange kModDepthParamBase + ordinal updates it live
       };
 
+      /** Frames a feedback cable delays its signal: one 128-frame render quantum. */
+      constexpr int kFeedbackDelayFrames = 128;
+
+      /**
+       * A cable that closes a loop: its destination already feeds its source (directly or through
+       * other modules), or it runs from a module to itself. Cables are taken in connection order, so
+       * the cable that closed the loop is the one delayed. The destination reads the source's output
+       * kFeedbackDelayFrames late from `delayed`, a slot of its own that the engine fills from a ring
+       * at the start of every piece; the ring is written right after the source step runs.
+       */
+      struct PlanFeedbackLine
+      {
+         int32_t sourceModuleId = -1;
+         int32_t sourcePortIndex = 0;
+         int32_t destModuleId = -1;
+         int32_t destPortIndex = 0; // an input port, or paramPort(id) for a control
+         PlanSignal source; // the source step's output: an audio buffer slot or a modulation slot
+         PlanSignal delayed; // the dedicated slot the destination reads (same kind as `source`)
+      };
+
       /**
        * One module in topological order: audio steps and modulation sources share one order, so a
        * modulator runs before anything it modulates (another modulator's control included). Input
@@ -123,6 +143,8 @@ namespace bespoke
          PlanRange pulseSources; // pulseScratchSlots
          /** heldRouteIndices: routes from this step into event emitters, sampled once it has run. */
          PlanRange heldRoutes;
+         /** feedbackLineIndices: feedback cables from this step, written to their rings once it has run. */
+         PlanRange feedbackWrites;
          bool hasNoteCable = false;
          bool hasPulseCable = false;
       };
@@ -146,6 +168,7 @@ namespace bespoke
       struct AudioProcessPlan
       {
          bool valid = false;
+         /** The steps could not be ordered. Loops become feedbackLines, so this only marks a broken plan. */
          bool hasCycle = false;
          int outputNodeIndex = -1;
          int outputBufferSlot = -1;
@@ -178,6 +201,9 @@ namespace bespoke
          /** By node index: that node's run of paramRoutes (the ordinal of a depth change is within it). */
          std::vector<PlanRange> paramRoutesByNode;
          std::vector<int> heldRouteIndices; // PlanStep::heldRoutes
+         /** Cables that close a loop, in connection order (each has a kFeedbackDelayFrames ring). */
+         std::vector<PlanFeedbackLine> feedbackLines;
+         std::vector<int> feedbackLineIndices; // PlanStep::feedbackWrites
          /** Largest param table of a modulated node, and most kParamAudioRate controls modulated on one. */
          int maxModulatedParams = 0;
          int maxAudioRateParams = 0;

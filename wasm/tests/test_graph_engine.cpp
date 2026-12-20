@@ -56,7 +56,9 @@ void test_audio_process_plan()
    AudioGraphSnapshot cyclic = graph;
    cyclic.connections.push_back({ 5, 0, 1, 0, PortType::Audio, PortType::Audio });
    compileAudioProcessPlan(cyclic, cyclic.processPlan);
-   TEST("Cycle detection rejects invalid plan", !cyclic.processPlan.valid && cyclic.processPlan.hasCycle);
+   TEST("A cable that closes a loop becomes a feedback line, not a broken plan",
+        cyclic.processPlan.valid && !cyclic.processPlan.hasCycle && cyclic.processPlan.feedbackLines.size() == 1 &&
+        cyclic.processPlan.feedbackLines[0].sourceModuleId == 5 && cyclic.processPlan.feedbackLines[0].destModuleId == 1);
 }
 
 void test_audio_graph_rt_allocations()

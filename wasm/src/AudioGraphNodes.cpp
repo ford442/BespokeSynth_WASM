@@ -162,6 +162,9 @@ namespace bespoke
 
       void AudioGraphEngine::runSteps(const Piece& piece)
       {
+         const bool feedback = !piece.plan.feedbackLines.empty();
+         if (feedback)
+            loadFeedbackLines(piece);
          // Modulators and audio modules in one order: a modulator runs before what it modulates.
          for (const auto& step : piece.plan.steps)
          {
@@ -169,7 +172,11 @@ namespace bespoke
                runModulationStep(piece, step);
             else
                runAudioStep(piece, step);
+            if (!step.feedbackWrites.empty())
+               storeFeedbackLines(piece, step);
          }
+         if (feedback)
+            mFeedbackPos = (mFeedbackPos + piece.numSamples) % kFeedbackDelayFrames;
       }
 
       WasmAudioProcessContext AudioGraphEngine::pieceContext(const Piece& piece) const

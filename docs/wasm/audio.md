@@ -60,7 +60,18 @@ Any control with an `.offset` (an audio control) takes modulation cables (`Modul
 - **Event emitters** (note and pulse sources) run before every step, so a cable onto one of their controls reads the value its source held at the end of the previous piece (`kPlanRouteHeld`).
 - **Depth fast path.** A depth change is a `ParamChange` with `paramId = kModDepthParamBase + ordinal`, where the ordinal counts the cables onto that module's controls in connection order. It compiles no plan. Polarity changes and new cables republish.
 - **Patch JSON.** A cable onto a control saves `"param"` (the control name, which wins on load), `"depth"` and `"bipolar"`. A cable saved without `"bipolar"` takes its source's polarity.
-- **Cycles.** A modulation loop (A modulates B, B modulates A) is still a cycle and silences the plan, as audio loops do.
+- **Loops.** A modulation loop (A modulates B, B modulates A) is a [feedback cable](#feedback-cables): the cable that closed it reads its source one 128-frame quantum late.
+
+### Feedback cables
+
+A cable whose destination already feeds its source (or a module cabled into itself) closes a loop. It used to make the plan a cycle and silence the patch; now it is a **feedback line** with a fixed delay of `kFeedbackDelayFrames` (128 frames, one render quantum).
+
+- **Which cable.** The compiler takes cables in connection order and makes a cable a feedback line when its destination already reaches its source (`compileAudioProcessPlan`, `reaches`). The cable you connect last to close a loop is the delayed one, so the rest of the loop keeps its order and its zero delay. Audio cables, cables into Modulation ports and cables onto controls can all close a loop.
+- **Plan.** `AudioProcessPlan::feedbackLines` holds each line's ends (module, port), the source's output slot and a dedicated `delayed` slot (an audio buffer slot for an Audio source, a modulation slot for a Mod one). The destination reads `delayed` like any other input, so no adapter knows about feedback. `PlanStep::feedbackWrites` names the lines a step feeds.
+- **Engine** (`AudioGraphFeedback.cpp`). Each line has a ring of exactly 128 frames per channel. At the start of every piece the engine copies the ring's next frames into `delayed`, and right after the source step runs it writes the source's output over them. A plan with feedback lines cuts every block into pieces of at most 128 frames, so the delay is exact at any host block size (`test_feedback` checks 64 to 1024 and odd sizes); without feedback lines nothing changes.
+- **Lifetime.** Rings are sized by `prepareRuntimeStates`. They are cleared when the transport starts and when the set of feedback cables changes, and kept across a republish that leaves the loops as they were, so an echo tail survives adding a module elsewhere.
+- **Canvas.** Every publish marks `Connection::feedback` from the plan; such a cable is drawn dashed with an amber bead at its middle. The flag is not saved: it follows from the cables and their order.
+- **Codec.** Wire version 5 carries `feedbackLines` and `feedbackLineIndices`; `planIsWellFormed` checks their slots and indices.
 
 ## Stereo bus
 

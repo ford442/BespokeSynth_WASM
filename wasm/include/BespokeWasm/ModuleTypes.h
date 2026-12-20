@@ -45,6 +45,8 @@ namespace bespoke
          /** A cable onto a control: depth (fraction of its range, -1..1) and polarity. */
          float modDepth = 0.0f;
          bool modBipolar = true;
+         /** Closes a loop, so the engine delays it one 128-frame quantum. Set at every publish; not saved. */
+         bool feedback = false;
 
          Connection()
          : sourceModuleId(-1)

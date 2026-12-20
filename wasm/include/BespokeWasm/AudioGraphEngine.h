@@ -329,6 +329,15 @@ namespace bespoke
          void accumulateSignal(float* dst, PlanSignal signal, float scale, float offset, int numSamples);
          float signalSample(PlanSignal signal, int index, int numSamples);
 
+         // Feedback cables (AudioGraphFeedback.cpp): a kFeedbackDelayFrames ring per line.
+         /** Zeroes the rings when the plan's set of feedback cables differs from the last one played. */
+         void syncFeedbackLines(const AudioProcessPlan& plan);
+         void clearFeedbackLines();
+         /** Copies each line's signal from kFeedbackDelayFrames ago into its delayed slot. */
+         void loadFeedbackLines(const Piece& piece);
+         /** Writes `step`'s output into the rings of the feedback cables leaving it. */
+         void storeFeedbackLines(const Piece& piece, const PlanStep& step);
+
          void pushMidiOut(const WasmNoteEvent* notes, int count);
          void flushMidiOutHeld();
          /** Planar slot: channel 0 at slot * 2 * block, channel 1 one block later. */
@@ -368,6 +377,12 @@ namespace bespoke
          std::vector<uint8_t> mModulatedParams; // one node's Params with its cables applied
          std::vector<const float*> mParamSignalPtrs; // by ParamId, for the step being run
          std::vector<float> mParamSignalArena; // maxAudioRateParams blocks
+
+         // Feedback rings (prepareRuntimeStates sizes them): 2 x kFeedbackDelayFrames per line.
+         std::vector<float> mFeedbackRing;
+         std::vector<uint8_t> mFeedbackChannels; // channels last written per line (1 = mono)
+         int mFeedbackPos = 0; // frame of the rings the next piece reads, then writes
+         uint64_t mFeedbackSignature = 0;
 
          // Live parameters: the adopted snapshot's arena with queued changes applied.
          std::vector<uint8_t> mLiveParams;

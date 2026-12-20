@@ -140,7 +140,7 @@ namespace bespoke
       }
 
       void WidgetPainter::drawCableWithSag(float x1, float y1, float x2, float y2, const Color& color, float thickness,
-                                           float sag)
+                                           float sag, bool dashed)
       {
          Renderer2D& r = mRenderer;
          if (r.getDebugMode() == WebGLDebugMode::ConnectionDebug)
@@ -164,6 +164,8 @@ namespace bespoke
          {
             for (int i = 0; i < CableCurve::kSegments; ++i)
             {
+               if (dashed && (i % 2) == 1)
+                  continue;
                const float ax = points[i * 2];
                const float ay = points[i * 2 + 1];
                const float dx = points[i * 2 + 2] - ax;

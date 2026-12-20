@@ -220,6 +220,7 @@ namespace bespoke
             int sourceId = -1;
             int sourceOutput = 0; // ordinal among the source's Audio outputs (audio sources)
             int destPort = 0;
+            int feedbackLine = -1; // >= 0: the cable closes a loop and reads plan.feedbackLines[line].delayed
          };
          // (source module id, port) pairs: source output port for note/pulse.
          std::unordered_map<int, std::vector<SignalEdge>> audioInputsByDest;
@@ -267,10 +268,58 @@ namespace bespoke
             return (conn.sourcePortType == PortType::Modulation && modulationModuleIds.count(conn.sourceModuleId)) ||
                    (conn.sourcePortType == PortType::Audio && audioModuleIds.count(conn.sourceModuleId));
          };
+         // Whether `to` is `from` or downstream of it over the step edges taken so far.
+         std::vector<int> reachStack;
+         std::unordered_set<int> reachSeen;
+         auto reaches = [&](int from, int to)
+         {
+            if (from == to)
+               return true;
+            reachStack.assign(1, from);
+            reachSeen.clear();
+            reachSeen.insert(from);
+            while (!reachStack.empty())
+            {
+               const int id = reachStack.back();
+               reachStack.pop_back();
+               const auto children = stepChildrenBySource.find(id);
+               if (children == stepChildrenBySource.end())
+                  continue;
+               for (int child : children->second)
+               {
+                  if (child == to)
+                     return true;
+                  if (reachSeen.insert(child).second)
+                     reachStack.push_back(child);
+               }
+            }
+            return false;
+         };
+         // False when the edge would close a loop: the caller makes the cable a feedback line instead.
          auto addStepEdge = [&](int sourceId, int destId)
          {
+            if (reaches(destId, sourceId))
+               return false;
             stepChildrenBySource[sourceId].push_back(destId);
             ++indegree[destId];
+            return true;
+         };
+         struct FeedbackSource
+         {
+            int sourceOutput = 0;
+            bool fromAudio = false;
+         };
+         std::vector<FeedbackSource> feedbackSources; // parallel to plan.feedbackLines
+         auto addFeedbackLine = [&](const AudioGraphConnection& conn, int sourceOutput)
+         {
+            PlanFeedbackLine line;
+            line.sourceModuleId = conn.sourceModuleId;
+            line.sourcePortIndex = conn.sourcePortIndex;
+            line.destModuleId = conn.destModuleId;
+            line.destPortIndex = conn.destPortIndex;
+            plan.feedbackLines.push_back(line);
+            feedbackSources.push_back({ sourceOutput, conn.sourcePortType == PortType::Audio });
+            return static_cast<int>(plan.feedbackLines.size()) - 1;
          };
          // A cable onto an audio control of an enabled module, from a control signal.
          auto paramRouteUsable = [&](const AudioGraphConnection& conn)
@@ -291,8 +340,10 @@ namespace bespoke
             int sourceId = -1;
             int sourceOutput = 0;
             bool fromAudio = false;
+            int feedbackLine = -1;
          };
          std::vector<std::vector<int>> paramConnectionsByNode(snapshot.nodes.size());
+         std::unordered_map<int, int> feedbackLineByConnection; // param-port cables that close a loop
 
          for (size_t connIndex = 0; connIndex < snapshot.connections.size(); ++connIndex)
          {
@@ -307,18 +358,22 @@ namespace bespoke
                   const int sourceOutput = conn.sourcePortType == PortType::Audio
                                            ? audioOutputOrdinal(adapterOf(conn.sourceModuleId), conn.sourcePortIndex)
                                            : 0;
-                  if (conn.sourcePortType == PortType::Audio)
+                  if (!addStepEdge(conn.sourceModuleId, conn.destModuleId))
+                     feedbackLineByConnection[static_cast<int>(connIndex)] = addFeedbackLine(conn, sourceOutput);
+                  else if (conn.sourcePortType == PortType::Audio)
                      ++cablesByAudioOutput[audioOutputKey(conn.sourceModuleId, sourceOutput)];
-                  addStepEdge(conn.sourceModuleId, conn.destModuleId);
                }
             }
             else if (conn.sourcePortType == PortType::Audio && conn.destPortType == PortType::Audio &&
                      audioModuleIds.count(conn.sourceModuleId) && audioModuleIds.count(conn.destModuleId))
             {
                const int sourceOutput = audioOutputOrdinal(adapterOf(conn.sourceModuleId), conn.sourcePortIndex);
-               audioInputsByDest[conn.destModuleId].push_back({ conn.sourceModuleId, sourceOutput, conn.destPortIndex });
-               ++cablesByAudioOutput[audioOutputKey(conn.sourceModuleId, sourceOutput)];
-               addStepEdge(conn.sourceModuleId, conn.destModuleId);
+               int line = -1;
+               if (!addStepEdge(conn.sourceModuleId, conn.destModuleId))
+                  line = addFeedbackLine(conn, sourceOutput);
+               else
+                  ++cablesByAudioOutput[audioOutputKey(conn.sourceModuleId, sourceOutput)];
+               audioInputsByDest[conn.destModuleId].push_back({ conn.sourceModuleId, sourceOutput, conn.destPortIndex, line });
             }
             else if (conn.destPortType == PortType::Modulation && isSignalSource(conn) && isStep(conn.destModuleId) &&
                      conn.sourceModuleId != conn.destModuleId)
@@ -327,10 +382,13 @@ namespace bespoke
                const int sourceOutput = conn.sourcePortType == PortType::Audio
                                         ? audioOutputOrdinal(adapterOf(conn.sourceModuleId), conn.sourcePortIndex)
                                         : 0;
-               if (conn.sourcePortType == PortType::Audio)
+               int line = -1;
+               if (!addStepEdge(conn.sourceModuleId, conn.destModuleId))
+                  line = addFeedbackLine(conn, sourceOutput);
+               else if (conn.sourcePortType == PortType::Audio)
                   ++cablesByAudioOutput[audioOutputKey(conn.sourceModuleId, sourceOutput)];
-               modulationInputsByDest[conn.destModuleId].push_back({ conn.sourceModuleId, sourceOutput, conn.destPortIndex });
-               addStepEdge(conn.sourceModuleId, conn.destModuleId);
+               modulationInputsByDest[conn.destModuleId].push_back(
+               { conn.sourceModuleId, sourceOutput, conn.destPortIndex, line });
             }
             else if (conn.sourcePortType == PortType::Note && conn.destPortType == PortType::Note)
             {
@@ -377,6 +435,9 @@ namespace bespoke
                   source.sourceId = conn.sourceModuleId;
                   source.fromAudio = conn.sourcePortType == PortType::Audio;
                   source.sourceOutput = source.fromAudio ? audioOutputOrdinal(sourceAdapter, conn.sourcePortIndex) : 0;
+                  const auto feedback = feedbackLineByConnection.find(connIndex);
+                  if (feedback != feedbackLineByConnection.end())
+                     source.feedbackLine = feedback->second;
                   if (isStep(node.id))
                   {
                      const bool firstForParam =
@@ -619,6 +680,18 @@ namespace bespoke
             range = rangeSince(plan.noteScratchSlots, begin);
          };
 
+         // Each feedback line's delayed signal gets a slot of its own (never handed out again).
+         for (size_t line = 0; line < plan.feedbackLines.size(); ++line)
+         {
+            PlanSignal& delayed = plan.feedbackLines[line].delayed;
+            delayed.audio = feedbackSources[line].fromAudio ? 1 : 0;
+            delayed.slot = delayed.audio ? nextSlot++ : plan.modulationSlotCount++;
+         }
+         auto feedbackSignal = [&plan](int line)
+         {
+            return line >= 0 ? plan.feedbackLines[static_cast<size_t>(line)].delayed : PlanSignal{};
+         };
+
          plan.steps.reserve(topoModuleIds.size());
          std::vector<int> readSlots;
 
@@ -646,13 +719,18 @@ namespace bespoke
                {
                   for (const SignalEdge& edge : audioInputs->second)
                   {
-                     auto slotIt = audioSlotByOutput.find(audioOutputKey(edge.sourceId, edge.sourceOutput));
-                     if (slotIt == audioSlotByOutput.end())
-                        continue;
-                     plan.audioInputSlots.push_back(slotIt->second);
+                     int slot = feedbackSignal(edge.feedbackLine).slot;
+                     if (edge.feedbackLine < 0)
+                     {
+                        auto slotIt = audioSlotByOutput.find(audioOutputKey(edge.sourceId, edge.sourceOutput));
+                        if (slotIt == audioSlotByOutput.end())
+                           continue;
+                        slot = slotIt->second;
+                     }
+                     plan.audioInputSlots.push_back(slot);
                      plan.audioInputPorts.push_back(edge.destPort);
                      plan.audioInputMix.push_back(channelMixFor(adapter, edge.destPort));
-                     readSlots.push_back(slotIt->second);
+                     readSlots.push_back(slot);
                   }
                }
                step.audioInputs = rangeSince(plan.audioInputSlots, begin);
@@ -666,7 +744,7 @@ namespace bespoke
                {
                   for (const SignalEdge& edge : modInputs->second)
                   {
-                     const PlanSignal signal = edgeSignal(edge);
+                     const PlanSignal signal = edge.feedbackLine >= 0 ? feedbackSignal(edge.feedbackLine) : edgeSignal(edge);
                      if (!signal.valid())
                         continue;
                      plan.modulationInputs.push_back(signal);
@@ -684,7 +762,9 @@ namespace bespoke
                const RouteSource& source = routeSources[r];
                if (source.sourceId < 0)
                   continue;
-               plan.paramRoutes[r].source = signalOf(source.sourceId, source.fromAudio, source.sourceOutput);
+               plan.paramRoutes[r].source = source.feedbackLine >= 0
+                                            ? feedbackSignal(source.feedbackLine)
+                                            : signalOf(source.sourceId, source.fromAudio, source.sourceOutput);
                if (plan.paramRoutes[r].source.audio)
                   readSlots.push_back(plan.paramRoutes[r].source.slot);
             }
@@ -731,6 +811,18 @@ namespace bespoke
                }
             }
             step.heldRoutes = rangeSince(plan.heldRouteIndices, heldBegin);
+
+            // Feedback cables from this step: the engine copies its output into their rings.
+            const size_t feedbackBegin = plan.feedbackLineIndices.size();
+            for (size_t line = 0; line < plan.feedbackLines.size(); ++line)
+            {
+               PlanFeedbackLine& feedback = plan.feedbackLines[line];
+               if (feedback.sourceModuleId != moduleId)
+                  continue;
+               feedback.source = signalOf(moduleId, feedbackSources[line].fromAudio, feedbackSources[line].sourceOutput);
+               plan.feedbackLineIndices.push_back(static_cast<int>(line));
+            }
+            step.feedbackWrites = rangeSince(plan.feedbackLineIndices, feedbackBegin);
 
             if (step.audioRole == WasmAudioRole::Sink)
             {
