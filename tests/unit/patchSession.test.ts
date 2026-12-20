@@ -25,7 +25,7 @@ function setup(
     recovery?: boolean;
   } = {},
 ) {
-  const host = new MemoryHost(options.initial, { normalize: options.normalize, samples: options.samples });
+  const host = new MemoryHost(options.initial, { normalize: options.normalize, samples: options.samples, generation: true });
   const store = new MemoryStore();
   const messages: string[] = [];
   const confirms: string[] = [];

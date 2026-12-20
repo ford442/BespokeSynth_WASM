@@ -128,6 +128,14 @@ namespace bespoke
          virtual std::vector<std::string> preservedControlNames() const { return {}; }
          virtual bool isPlaceholder() const { return false; }
 
+         /**
+          * The module draws something that moves without input (a meter, a level bar): while this is
+          * true, and the module is on screen, the canvas asks for frames at the live rate.
+          * `transportPlaying` is the transport state; a meter that is still falling after a stop
+          * answers true on its own.
+          */
+         virtual bool wantsLiveFrames(bool /*transportPlaying*/) const { return false; }
+
          virtual bool handleMouseDown(float /*worldX*/, float /*worldY*/) { return false; }
          virtual bool handleMouseDrag(float /*worldX*/, float /*worldY*/, float /*dx*/, float /*dy*/) { return false; }
          virtual void handleMouseUp() {}

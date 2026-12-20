@@ -30,6 +30,12 @@ namespace bespoke
          setSize(mWidth, mHeight + kStatusHeight);
       }
 
+      bool InputModule::wantsLiveFrames(bool /*transportPlaying*/) const
+      {
+         // The level bar follows the microphone whether or not the transport runs, and falls afterwards.
+         return InputAudioBus::instance().captureActive() || mLevel > 0.002f;
+      }
+
       void InputModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
       {
          SliderPanelModule::render(renderer, offsetX, offsetY, scale);

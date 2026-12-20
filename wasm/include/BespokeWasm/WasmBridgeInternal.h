@@ -20,6 +20,18 @@ namespace bespoke
       extern std::atomic<uint32_t> gHostMouseDownCallCount;
       extern float gFrameDeltaSeconds;
 
+      /**
+       * Something a frame shows changed outside the canvas's own mutations (theme, resize, renderer
+       * swap, a toggled overlay): the next bespoke_render_if_needed draws.
+       */
+      inline void requestRedraw()
+      {
+         auto& state = runtimeState();
+         state.redraw.request();
+         if (state.canvas)
+            state.canvas->requestRedraw();
+      }
+
       void reportInitProgress(const char* step, const char* detail);
       void reportInitComplete(int status);
       void wasmAudioCallback(const float* const* input, float* const* output,

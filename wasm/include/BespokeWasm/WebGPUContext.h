@@ -22,6 +22,10 @@ public:
    // Start asynchronous initialization. The provided callback will be invoked
    // on completion with 'true' for success or 'false' for failure.
    bool initializeAsync(const char* selector, std::function<void(bool)> onComplete);
+   // Adapter preference for initializeAsync: low power (the default) keeps a laptop's discrete GPU
+   // asleep for a UI that mostly sits still; high performance is chosen on request (?gpu=high) or
+   // by the host when measured frame times need it.
+   void setHighPerformance(bool enabled) { mHighPerformance = enabled; }
    bool isInitialized() const { return mDevice != nullptr; }
 
    // Process pending WebGPU events (for async callbacks)
@@ -78,6 +82,7 @@ public:
    void notifyDeviceLost(const char* reason);
 
 private:
+   bool mHighPerformance = false;
    // Called when the device request completes successfully
    void onDeviceReady();
 

@@ -207,6 +207,7 @@ namespace bespoke
 
          state.initState = InitState::FullyInitialized;
          state.initialized = true;
+         state.redraw.request();
          reportInitProgress("init_complete", "All subsystems ready");
          printf("BespokeSynth WASM: Initialization complete - all subsystems ready\n");
          return true;
@@ -247,6 +248,7 @@ static bool createWebGL2RendererOnCanvas(std::string& error)
    auto& state = runtimeState();
    state.webGL2Context = std::make_unique<WebGL2Context>();
    WebGL2Context::setPreserveDrawingBuffer(state.webGLPreserveDrawingBuffer);
+   WebGL2Context::setHighPerformance(state.gpuPowerPreference == 1);
    if (!state.webGL2Context->initialize("#canvas"))
    {
       error = WebGL2Context::getLastError();
@@ -339,6 +341,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    reportInitProgress("webgpu_requested", "Creating WebGPU instance and surface");
 
    state.context = std::make_unique<WebGPUContext>();
+   state.context->setHighPerformance(state.gpuPowerPreference == 1);
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
 
    const uint64_t generation = state.gpuInitGeneration.begin();
@@ -425,6 +428,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_reinit_renderer(int backend)
    state.context.reset();
    state.webGL2Context.reset();
    state.rendererBackend = RendererBackendType::WebGL2;
+   state.redraw.request(); // a fresh canvas context starts blank
 
    std::string error;
    if (!createWebGL2RendererOnCanvas(error))
@@ -492,11 +496,25 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_theme_color(int colorId, float r, float g,
 {
    auto id = static_cast<ThemeColorId>(colorId);
    runtimeState().theme.setColor(id, Color(r, g, b, a));
+   requestRedraw();
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_reset_theme(void)
 {
    runtimeState().theme.reset();
+   requestRedraw();
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference)
+{
+   auto& state = runtimeState();
+   // Read when an adapter or context is requested: effective at init, or at the next bespoke_reinit_renderer.
+   state.gpuPowerPreference = preference == 1 ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void)
+{
+   return runtimeState().gpuPowerPreference;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_renderer_backend(int backend)
@@ -551,6 +569,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_webgl_debug_mode(int mode)
    state.webGLDebugMode = static_cast<WebGLDebugMode>(mode);
    if (state.renderer)
       state.renderer->setDebugMode(state.webGLDebugMode);
+   requestRedraw();
 }
 
 EMSCRIPTEN_KEEPALIVE int bespoke_get_webgl_debug_mode(void)

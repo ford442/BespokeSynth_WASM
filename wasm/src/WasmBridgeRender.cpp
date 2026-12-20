@@ -161,6 +161,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_frame_delta(float deltaSeconds)
 EMSCRIPTEN_KEEPALIVE void bespoke_reset_host_counters(void)
 {
    gHostRenderCallCount.store(0, std::memory_order_relaxed);
+   runtimeState().redraw.resetCounters();
    gHostMouseDownCallCount.store(0, std::memory_order_relaxed);
 }
 
@@ -174,45 +175,112 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_host_mouse_down_count(void)
    return static_cast<int>(gHostMouseDownCallCount.load(std::memory_order_relaxed));
 }
 
-EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
+namespace
 {
-   auto& state = runtimeState();
-   // Delivers any AllowProcessEvents WebGPU callbacks (init requests); device-lost and
-   // error-scope callbacks are spontaneous and do not depend on this.
-   if (state.context)
-      state.context->processEvents();
-   if (state.initState != InitState::FullyInitialized)
-      return;
-
-   if (!state.renderer)
-      return;
-
-   if (state.context && state.context->isDeviceLost())
-      return;
-
-   gHostRenderCallCount.fetch_add(1, std::memory_order_relaxed);
-   // Render-test scenes are regression fixtures: shader animation stays at t = 0 so frames compare pixel for pixel.
-   if (!state.renderTestMode)
-      state.renderTime += gFrameDeltaSeconds;
-   state.renderer->beginFrame(state.width, state.height,
-                              static_cast<float>(emscripten_get_device_pixel_ratio()),
-                              state.renderTime);
-
-   state.renderer->fillColor(Color(0.12f, 0.12f, 0.14f, 1.0f));
-   state.renderer->rect(0, 0, static_cast<float>(state.width), static_cast<float>(state.height));
-   state.renderer->fill();
-
-   if (state.canvas)
+   // True when a frame can be drawn at all (initialized, a renderer, a live device).
+   bool canDrawFrame()
    {
-      // Engine-side peaks work for every backend (SDL, ring, worklet engine) and are measured pre-limit.
-      state.canvas->setOutputMeter(takePlayingOutputPeak(0), takePlayingOutputPeak(1));
-      state.canvas->render(*state.renderer, state.width, state.height);
+      auto& state = runtimeState();
+      // Delivers any AllowProcessEvents WebGPU callbacks (init requests); device-lost and
+      // error-scope callbacks are spontaneous and do not depend on this.
+      if (state.context)
+         state.context->processEvents();
+      if (state.initState != InitState::FullyInitialized)
+         return false;
+      if (!state.renderer)
+         return false;
+      if (state.context && state.context->isDeviceLost())
+         return false;
+      return true;
    }
 
-   if (state.fontTestVisible)
-      renderFontTestPanel();
+   void drawFrame()
+   {
+      auto& state = runtimeState();
+      gHostRenderCallCount.fetch_add(1, std::memory_order_relaxed);
+      // Render-test scenes are regression fixtures: shader animation stays at t = 0 so frames compare pixel for pixel.
+      if (!state.renderTestMode)
+         state.renderTime += gFrameDeltaSeconds;
+      state.renderer->beginFrame(state.width, state.height,
+                                 static_cast<float>(emscripten_get_device_pixel_ratio()),
+                                 state.renderTime);
 
-   state.renderer->endFrame();
+      state.renderer->fillColor(Color(0.12f, 0.12f, 0.14f, 1.0f));
+      state.renderer->rect(0, 0, static_cast<float>(state.width), static_cast<float>(state.height));
+      state.renderer->fill();
+
+      if (state.canvas)
+      {
+         // Engine-side peaks work for every backend (SDL, ring, worklet engine) and are measured pre-limit.
+         state.canvas->setOutputMeter(takePlayingOutputPeak(0), takePlayingOutputPeak(1));
+         state.canvas->render(*state.renderer, state.width, state.height);
+      }
+
+      if (state.fontTestVisible)
+         renderFontTestPanel();
+
+      state.renderer->endFrame();
+      state.redraw.noteDrawn(emscripten_get_now());
+   }
+
+   // The three facts RedrawGovernor decides from; the canvas owns them.
+   bool wantsFrame(double nowMs)
+   {
+      auto& state = runtimeState();
+      const bool dirty = state.canvas ? state.canvas->needsRedraw() : false;
+      const bool live = state.canvas ? state.canvas->hasLiveContent() : false;
+      return state.redraw.shouldDraw(dirty, false, live, nowMs);
+   }
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
+{
+   if (!canDrawFrame())
+      return;
+   drawFrame();
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_render_if_needed(void)
+{
+   if (!canDrawFrame())
+      return 0;
+   auto& state = runtimeState();
+   if (!wantsFrame(emscripten_get_now()))
+   {
+      state.redraw.noteSkipped();
+      return 0;
+   }
+   drawFrame();
+   return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_needs_redraw(void)
+{
+   const auto& state = runtimeState();
+   if (state.initState != InitState::FullyInitialized || !state.renderer)
+      return 0;
+   return wantsFrame(emscripten_get_now()) ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_request_redraw(void)
+{
+   requestRedraw();
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_set_live_redraw_hz(float hz)
+{
+   runtimeState().redraw.setLiveHz(hz);
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_host_render_skip_count(void)
+{
+   return static_cast<int>(runtimeState().redraw.skippedCount());
+}
+
+EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void)
+{
+   const auto& state = runtimeState();
+   return state.canvas ? static_cast<double>(state.canvas->editGeneration()) : 0.0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height)
@@ -225,6 +293,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height)
       state.context->resize(width, height);
    if (state.webGL2Context)
       state.webGL2Context->resize(width, height);
+   requestRedraw(); // resizing clears the canvas
 
    printf("BespokeSynth WASM: Resized to %dx%d\n", width, height);
 }
@@ -251,6 +320,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_render_test_mode(int scene)
    state.gainModuleId = state.canvas->findFirstModuleOfType("gain");
    if (state.renderTestMode)
       state.fontTestVisible = false;
+   requestRedraw();
 }
 
 EMSCRIPTEN_KEEPALIVE int bespoke_get_render_test_mode(void)
@@ -262,6 +332,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_render_test_mode(void)
 EMSCRIPTEN_KEEPALIVE void bespoke_set_font_test_visible(int visible)
 {
    runtimeState().fontTestVisible = visible != 0;
+   requestRedraw();
 }
 
 EMSCRIPTEN_KEEPALIVE int bespoke_get_font_test_visible(void)

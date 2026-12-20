@@ -14,6 +14,7 @@ import type { AudioHealth } from './audioHealth';
 import { wasmMalloc } from '../app/wasmStrings';
 import { versionedAssetUrl } from '../app/assetUrl';
 import { workletSupport } from './audioMode';
+import { sharedAudioContext } from './sharedAudioContext';
 import {
   ANALYSIS_RING_FRAMES,
   BLOCK_TIME_BUCKETS,
@@ -340,7 +341,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     }
     if (node) node.port.onmessage = null;
     node = null;
-    void ctx?.close();
+    // The AudioContext is the page's shared one: a failed or disposed backend leaves it for the next.
     ctx = null;
   };
 
@@ -351,7 +352,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       if (!gate.ok) throw new Error(gate.reason || 'worklet backend unavailable');
       const wasmModule = await compileWorkletEngine();
 
-      ctx = new AudioContext({ latencyHint: 'interactive' });
+      ctx = sharedAudioContext.acquire();
       events = createSabRing(EVENT_RING_WORDS);
       input = createSabRing(INPUT_RING_WORDS);
       midiOut = createSabRing(MIDI_OUT_RING_WORDS);

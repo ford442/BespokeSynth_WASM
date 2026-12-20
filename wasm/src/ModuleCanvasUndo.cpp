@@ -252,13 +252,13 @@ namespace bespoke
 
       int ModuleCanvas::undoDepth() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return static_cast<int>(mUndoStack.undoDepth());
       }
 
       int ModuleCanvas::redoDepth() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return static_cast<int>(mUndoStack.redoDepth());
       }
 

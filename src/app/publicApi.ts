@@ -143,7 +143,24 @@ export function createPublicApi(app: BespokeSynthApp) {
       mod?._bespoke_render();
     },
     renderFrame: () => app.getModule()?._bespoke_render(),
+    /** Frames drawn since the counters were reset; an idle patch draws none (render_if_needed). */
     getHostRenderCount: () => app.getModule()?._bespoke_get_host_render_count() ?? 0,
+    /** Animation frames `bespoke_render_if_needed` declined since the counters were reset. */
+    getHostRenderSkipCount: () => app.getModule()?._bespoke_get_host_render_skip_count() ?? 0,
+    /** Drawn-frame timing and counts, for the performance spec and the console. */
+    getRenderStats: () => ({
+      ...app.getFrameTimeStats(),
+      hostFrames: app.getHostFrameCount(),
+      drawnFrames: app.getHostDrawnFrameCount(),
+      renderCalls: app.getModule()?._bespoke_get_host_render_count() ?? 0,
+      skippedCalls: app.getModule()?._bespoke_get_host_render_skip_count() ?? 0,
+      needsRedraw: (app.getModule()?._bespoke_needs_redraw() ?? 0) === 1,
+      gpuPowerPreference: (app.getModule()?._bespoke_get_gpu_power_preference() ?? 0) === 1 ? 'high' : 'low',
+    }),
+    /** Advances on every change the saved patch could show; equal values mean no edit happened. */
+    getEditGeneration: () => app.getModule()?._bespoke_get_edit_generation() ?? 0,
+    requestRedraw: () => app.requestRedraw(),
+
     getHostMouseDownCount: () => app.getModule()?._bespoke_get_host_mouse_down_count() ?? 0,
     resetHostCounters: () => app.getModule()?._bespoke_reset_host_counters(),
     getHostFrameCount: () => app.getHostFrameCount(),

@@ -64,6 +64,7 @@ namespace bespoke
       public:
          InputModule(int id, std::vector<SliderSpec> specs);
          void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         bool wantsLiveFrames(bool transportPlaying) const override;
 
       private:
          float mLevel = 0.0f;

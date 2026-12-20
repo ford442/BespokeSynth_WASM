@@ -3,6 +3,7 @@
 #include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/AudioGraphEngine.h"
 #include "BespokeWasm/ModuleCanvas.h"
+#include "BespokeWasm/RedrawGovernor.h"
 #include "BespokeWasm/Renderer2D.h"
 #include "BespokeWasm/SDL2AudioBackend.h"
 #include "BespokeWasm/Theme.h"
@@ -84,6 +85,10 @@ namespace bespoke::wasm
       int height = 600;
       InitState initState = InitState::NotStarted;
       float renderTime = 0.0f;
+      /** Whether a frame is drawn at all: idle patches draw nothing (bespoke_render_if_needed). */
+      RedrawGovernor redraw;
+      /** Adapter preference for the next WebGPU init: 0 = low power (default), 1 = high performance. */
+      int gpuPowerPreference = 0;
       bool initialized = false;
       bool renderTestMode = false;
       int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus (?renderTest=2)

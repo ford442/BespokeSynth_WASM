@@ -24,7 +24,14 @@ namespace bespoke::wasm
 
    void syncSampleStoreRate()
    {
-      SampleStore::instance().setDeviceSampleRate(currentDeviceSampleRate());
+      auto& store = SampleStore::instance();
+      const int rate = currentDeviceSampleRate();
+      store.setDeviceSampleRate(rate);
+      // Samples decoded before the output existed (the bundled kit, restored patches) were resampled
+      // to a guessed rate: bring them to the device's, and let samplers rebind to the new buffers.
+      auto& state = runtimeState();
+      if (store.convertResidentTo(rate) > 0 && state.canvas)
+         state.canvas->republishAudioGraph();
    }
 
    void resetAudioGraphEngineForPatch()

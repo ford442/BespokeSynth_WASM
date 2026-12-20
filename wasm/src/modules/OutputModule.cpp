@@ -76,6 +76,14 @@ namespace bespoke
             --mClipHoldFrames;
       }
 
+      bool OutputModule::wantsLiveFrames(bool transportPlaying) const
+      {
+         // Playing: the meter follows the engine, which the UI cannot see change. Stopped: it still
+         // falls, and the CLIP light still holds, until both are at rest.
+         constexpr float kRest = 0.002f;
+         return transportPlaying || mMeter[0] > kRest || mMeter[1] > kRest || mClipHoldFrames > 0;
+      }
+
       bool OutputModule::hitLimitToggle(float worldX, float worldY) const
       {
          const float localX = worldX - mX;

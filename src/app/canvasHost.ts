@@ -12,6 +12,8 @@ import { installSampleDropTarget } from '../samples/sampleIo';
 import { updateRendererStatus } from './initProgress';
 import { installCanvasInput } from './inputBridge';
 import { startRenderLoop, type RenderLoopHandle } from './renderLoop';
+import { FrameTimeMonitor, type FrameTimeStats } from './frameTime';
+import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
 import { installStrayDropGuard } from './dropGuard';
 
 export interface CanvasHostOptions {
@@ -39,6 +41,7 @@ export class CanvasHost {
 
   private readonly options: CanvasHostOptions;
   private renderLoop: RenderLoopHandle | null = null;
+  private readonly frameTimes = new FrameTimeMonitor();
   private initialized = false;
   // A context lost before init completes: bespoke_reinit_renderer needs a finished init.
   private pendingContextLoss: RendererBackend | null = null;
@@ -154,6 +157,10 @@ export class CanvasHost {
       module,
       canvas: this.canvas,
       beforeFrame: this.options.beforeFrame,
+      onDraw: (ms) => {
+        this.frameTimes.record(ms);
+        if (this.frameTimes.shouldEscalate()) this.suggestHighPerformanceGpu();
+      },
       onError: (error) => {
         this.renderLoop = null;
         const detail = error instanceof Error ? error.message : String(error);
@@ -173,6 +180,33 @@ export class CanvasHost {
 
   getFrameCount(): number {
     return this.renderLoop?.getFrameCount() ?? 0;
+  }
+
+  /** Frames the loop actually drew (idle animation frames draw nothing). */
+  getDrawnFrameCount(): number {
+    return this.renderLoop?.getDrawnCount() ?? 0;
+  }
+
+  getFrameTimeStats(): FrameTimeStats {
+    return this.frameTimes.stats();
+  }
+
+  /** The next animation frame draws, whatever the module thinks changed. */
+  requestRedraw(): void {
+    this.renderLoop?.requestRedraw();
+  }
+
+  /**
+   * Drawn frames were slow on the low-power GPU for several windows in a row: remember that the
+   * high-performance one is wanted (it applies when the renderer is created, i.e. on the next load).
+   * The page is never reloaded behind the user's back.
+   */
+  private suggestHighPerformanceGpu(): void {
+    if (resolveGpuPowerPreference() === 'high') return;
+    setStoredGpuPreference('high');
+    const stats = this.frameTimes.stats();
+    console.warn(`Drawing is slow on the low-power GPU (p95 ${stats.p95Ms.toFixed(1)} ms); high performance is chosen next load`);
+    this.options.notify('Drawing is slow on the low-power GPU. Reload to use the high-performance GPU.', 8000);
   }
 
   // ---- per-canvas hooks and renderer recovery ---------------------------------------------------

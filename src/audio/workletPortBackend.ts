@@ -16,6 +16,7 @@ import { portWorkletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
 import type { WorkletRingBackend } from './workletRingBackend';
 import type { BlockTap } from '../recording/blockTap';
+import { sharedAudioContext } from './sharedAudioContext';
 
 const BLOCK_FRAMES = 128;
 /** Blocks rendered per producer tick at most, so a long stall catches up in steps, not one long task. */
@@ -103,35 +104,31 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
     const gate = canUseWorkletPortBackend();
     if (!gate.ok) throw new Error(gate.reason || 'worklet port backend unavailable');
 
-    const context = new AudioContext({ latencyHint: 'interactive' });
-    try {
-      const sr = context.sampleRate;
-      await context.audioWorklet.addModule(portPlayerUrl());
-      const newNode = new AudioWorkletNode(context, 'bespoke-port-player', {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-      });
-      newNode.port.onmessage = onPlayerMessage;
-      newNode.onprocessorerror = () => {
-        const message = 'port player processor threw; output is silent';
-        console.error(message);
-        processorErrorHandler?.(message);
-      };
-      newNode.connect(context.destination);
-      ctx = context;
-      node = newNode;
-      capacityFrames = Math.max(8192, Math.floor(sr * 0.5));
-      lookahead = new LookaheadController(
-        Math.max(BLOCK_FRAMES * 8, Math.floor(sr * 0.03)),
-        capacityFrames - BLOCK_FRAMES,
-        Math.floor(sr * 0.08),
-        performance.now(),
-      );
-    } catch (error) {
-      void context.close();
-      throw error;
-    }
+    // The page's shared context: a failure below leaves it for the next backend.
+    const context = sharedAudioContext.acquire();
+    const sr = context.sampleRate;
+    await context.audioWorklet.addModule(portPlayerUrl());
+    const newNode = new AudioWorkletNode(context, 'bespoke-port-player', {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    newNode.port.onmessage = onPlayerMessage;
+    newNode.onprocessorerror = () => {
+      const message = 'port player processor threw; output is silent';
+      console.error(message);
+      processorErrorHandler?.(message);
+    };
+    newNode.connect(context.destination);
+    ctx = context;
+    node = newNode;
+    capacityFrames = Math.max(8192, Math.floor(sr * 0.5));
+    lookahead = new LookaheadController(
+      Math.max(BLOCK_FRAMES * 8, Math.floor(sr * 0.03)),
+      capacityFrames - BLOCK_FRAMES,
+      Math.floor(sr * 0.08),
+      performance.now(),
+    );
   };
 
   let starting: Promise<void> | null = null;
@@ -189,7 +186,7 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
       }
       if (node) node.port.onmessage = null;
       node = null;
-      void ctx?.close();
+      // The shared AudioContext outlives this backend; the page closes it on shutdown.
       ctx = null;
       if (heapBufferPtr) {
         module._free(heapBufferPtr);

@@ -47,36 +47,45 @@ test.describe('Host layer single path', () => {
     expect(counts.mouseDown).toBe(1);
   });
 
-  test('render call count tracks host requestAnimationFrame frames', async ({ page }) => {
-    await gotoApp(page);
+  test('an idle patch draws nothing while host frames keep ticking', async ({ page }) => {
+    await gotoApp(page, 'recover=0');
     await waitForBespokeReady(page);
 
     const counts = await page.evaluate(async () => {
-      const waitFrames = (n: number) =>
-        new Promise<void>((resolve) => {
-          let remaining = n;
-          const tick = () => {
-            remaining -= 1;
-            if (remaining <= 0) resolve();
-            else requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        });
-
-      const startWasm = window.__bespoke?.getHostRenderCount() ?? 0;
-      const startHost = window.__bespoke?.getHostFrameCount() ?? 0;
-
-      await waitFrames(8);
-
+      const api = window.__bespoke;
+      // Let the first frames and any tooltip dwell settle, then count a quiet window.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      api?.resetHostCounters();
+      const startHost = api?.getHostFrameCount() ?? 0;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       return {
-        wasmDelta: (window.__bespoke?.getHostRenderCount() ?? 0) - startWasm,
-        hostDelta: (window.__bespoke?.getHostFrameCount() ?? 0) - startHost,
+        wasmDelta: api?.getHostRenderCount() ?? 0,
+        hostDelta: (api?.getHostFrameCount() ?? 0) - startHost,
+        skipped: api?.getHostRenderSkipCount() ?? 0,
       };
     });
 
-    expect(counts.wasmDelta).toBeGreaterThanOrEqual(5);
     expect(counts.hostDelta).toBeGreaterThanOrEqual(5);
-    expect(Math.abs(counts.wasmDelta - counts.hostDelta)).toBeLessThanOrEqual(2);
+    expect(counts.wasmDelta).toBeLessThanOrEqual(1);
+    expect(counts.skipped).toBeGreaterThanOrEqual(counts.hostDelta - 2);
+  });
+
+  test('input marks the canvas dirty so frames follow pointer moves', async ({ page }) => {
+    await gotoApp(page, 'recover=0');
+    await waitForBespokeReady(page);
+
+    const box = await page.locator('#canvas').boundingBox();
+    if (!box) throw new Error('canvas has no box');
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await page.evaluate(() => window.__bespoke?.resetHostCounters());
+
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.move(box.x + 100 + i * 7, box.y + 120 + i * 5);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
+    }
+
+    const drawn = await page.evaluate(() => window.__bespoke?.getHostRenderCount() ?? 0);
+    expect(drawn).toBeGreaterThanOrEqual(3);
   });
 
   test('keydown and keyup use the same key identity', async ({ page }) => {

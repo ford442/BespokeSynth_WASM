@@ -111,7 +111,7 @@ namespace bespoke
 
       int ModuleCanvas::placeholderCount() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          int count = 0;
          for (const auto& [id, module] : mModules)
             count += module->isPlaceholder() ? 1 : 0;
@@ -209,7 +209,7 @@ namespace bespoke
 
       int ModuleCanvas::findFirstModuleOfType(const std::string& type) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          for (const auto& [id, module] : mModules)
          {
             if (module->getType() == type)
@@ -235,7 +235,7 @@ namespace bespoke
 
       bool ModuleCanvas::getModuleControlValue(int moduleId, const std::string& name, float& value) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          auto it = mModules.find(moduleId);
          if (it == mModules.end())
             return false;
@@ -264,7 +264,7 @@ namespace bespoke
 
       bool ModuleCanvas::getModuleStringProperty(int moduleId, const std::string& name, std::string& value) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          auto it = mModules.find(moduleId);
          if (it == mModules.end())
             return false;
@@ -281,13 +281,13 @@ namespace bespoke
 
       bool ModuleCanvas::isScriptingEnabled() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mScriptingEnabled;
       }
 
       bool ModuleCanvas::hasOutgoingConnection(int moduleId) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return std::any_of(mConnections.begin(), mConnections.end(),
                             [moduleId](const Connection& conn)
                             {
@@ -541,7 +541,7 @@ namespace bespoke
 
       ModuleCanvas::StateSnapshot ModuleCanvas::createStateSnapshot() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
 
          StateSnapshot snapshot;
          snapshot.schemaVersion = kPatchSchemaVersion;
@@ -750,7 +750,8 @@ namespace bespoke
 
       void ModuleCanvas::setOutputMeter(float peakLeft, float peakRight)
       {
-         Lock lock(mMutex);
+         // Pulled once per drawn frame; whether the meter still moves is Module::wantsLiveFrames.
+         ReadLock lock(mMutex);
          for (auto& [id, module] : mModules)
          {
             if (module->getType() == "output")

@@ -13,7 +13,7 @@ namespace bespoke
    {
       bool ModuleCanvas::isTransportPlaying() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mTransport && mTransport->isPlaying();
       }
 
@@ -35,7 +35,7 @@ namespace bespoke
 
       float ModuleCanvas::getTransportBPM() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mTransport ? mTransport->getBPM() : 120.0f;
       }
 

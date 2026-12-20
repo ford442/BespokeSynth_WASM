@@ -623,6 +623,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_dsp_tuning.cpp
     ${BESPOKE_WASM_DIR}/tests/test_canvas.cpp
     ${BESPOKE_WASM_DIR}/tests/test_canvas_editor.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_redraw.cpp
     ${BESPOKE_WASM_DIR}/tests/test_stereo.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_worklet.cpp

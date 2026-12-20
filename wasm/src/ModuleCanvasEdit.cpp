@@ -75,13 +75,13 @@ namespace bespoke
 
       std::vector<int> ModuleCanvas::selection() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mSelection;
       }
 
       bool ModuleCanvas::isSelected(int moduleId) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return std::find(mSelection.begin(), mSelection.end(), moduleId) != mSelection.end();
       }
 
@@ -117,7 +117,7 @@ namespace bespoke
 
       std::vector<int> ModuleCanvas::zOrder() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mZOrder;
       }
 
@@ -232,7 +232,7 @@ namespace bespoke
 
       std::string ModuleCanvas::copySelectionJson() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return copyModulesJsonLocked(mSelection);
       }
 
@@ -415,7 +415,7 @@ namespace bespoke
 
       std::vector<int> ModuleCanvas::stemArmedModules() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          std::vector<int> ids;
          for (const auto& [id, module] : mModules)
          {
@@ -434,7 +434,7 @@ namespace bespoke
 
       bool ModuleCanvas::isRecordingActive() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mRecordingActive;
       }
 
@@ -546,7 +546,7 @@ namespace bespoke
 
       bool ModuleCanvas::isContextMenuOpen() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mContextMenuModuleId >= 0;
       }
 
@@ -558,7 +558,7 @@ namespace bespoke
 
       std::vector<std::string> ModuleCanvas::contextMenuItems() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          std::vector<std::string> items;
          const auto it = mModules.find(mContextMenuModuleId);
          if (it == mModules.end())
@@ -732,13 +732,13 @@ namespace bespoke
 
       bool ModuleCanvas::isEditingText() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mTextEditKind != TextEditKind::None;
       }
 
       bool ModuleCanvas::isTextEntryActive() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mSpawnMenuOpen || mTextEditKind != TextEditKind::None;
       }
 

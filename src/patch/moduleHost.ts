@@ -13,6 +13,7 @@ import type { PatchHost } from './patchSession';
 export function createModulePatchHost(getModule: () => BespokeSynthModule | null): PatchHost {
   return {
     getJson: () => getPatchStateJson(getModule()),
+    editGeneration: () => getModule()?._bespoke_get_edit_generation() ?? null,
     loadJson: (json) => loadPatchStateJson(getModule(), json),
     loadBundled: (path) => loadBundledLayout(getModule(), path),
     importDesktop: (bytes) => importDesktopSavestate(getModule(), bytes),

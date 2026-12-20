@@ -19,6 +19,7 @@ import {
 import { workletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
 import type { BlockTap } from '../recording/blockTap';
+import { sharedAudioContext } from './sharedAudioContext';
 
 function ringPlayerUrl(): string {
   return versionedAssetUrl('audio/ringPlayer.worklet.js', window.location.href);
@@ -107,37 +108,33 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
     const gate = canUseWorkletRingBackend();
     if (!gate.ok) throw new Error(gate.reason || 'worklet backend unavailable');
 
-    const context = new AudioContext({ latencyHint: 'interactive' });
-    try {
-      const sr = context.sampleRate;
-      // Capacity is the growth ceiling (0.5 s); the live lookahead starts at ~50 ms.
-      const capacityFrames = Math.max(8192, Math.floor(sr * 0.5));
-      const newRing = createAudioRingBuffer(capacityFrames, sr);
-      await context.audioWorklet.addModule(ringPlayerUrl());
-      const newNode = new AudioWorkletNode(context, 'bespoke-ring-player', {
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-        processorOptions: { sab: newRing.sab },
-      });
-      newNode.onprocessorerror = () => {
-        const message = 'ring player processor threw; output is silent';
-        console.error(message);
-        processorErrorHandler?.(message);
-      };
-      newNode.connect(context.destination);
-      ctx = context;
-      ring = newRing;
-      node = newNode;
-      lookahead = new LookaheadController(
-        Math.max(blockFrames * 4, Math.floor(sr * 0.02)),
-        capacityFrames - blockFrames,
-        Math.floor(sr * 0.05),
-        performance.now(),
-      );
-    } catch (error) {
-      void context.close();
-      throw error;
-    }
+    // The page's shared context: a failure below leaves it for the next backend.
+    const context = sharedAudioContext.acquire();
+    const sr = context.sampleRate;
+    // Capacity is the growth ceiling (0.5 s); the live lookahead starts at ~50 ms.
+    const capacityFrames = Math.max(8192, Math.floor(sr * 0.5));
+    const newRing = createAudioRingBuffer(capacityFrames, sr);
+    await context.audioWorklet.addModule(ringPlayerUrl());
+    const newNode = new AudioWorkletNode(context, 'bespoke-ring-player', {
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      processorOptions: { sab: newRing.sab },
+    });
+    newNode.onprocessorerror = () => {
+      const message = 'ring player processor threw; output is silent';
+      console.error(message);
+      processorErrorHandler?.(message);
+    };
+    newNode.connect(context.destination);
+    ctx = context;
+    ring = newRing;
+    node = newNode;
+    lookahead = new LookaheadController(
+      Math.max(blockFrames * 4, Math.floor(sr * 0.02)),
+      capacityFrames - blockFrames,
+      Math.floor(sr * 0.05),
+      performance.now(),
+    );
   };
 
   let starting: Promise<void> | null = null;
@@ -194,7 +191,7 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
         // ignore
       }
       node = null;
-      void ctx?.close();
+      // The shared AudioContext outlives this backend; the page closes it on shutdown.
       ctx = null;
       if (heapBufferPtr) {
         module._free(heapBufferPtr);

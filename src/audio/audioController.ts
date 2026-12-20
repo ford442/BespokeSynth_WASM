@@ -20,6 +20,7 @@ import {
 import { AUDIO_BACKEND_PORT, readAudioHealth, type AudioHealth } from './audioHealth';
 import { AudioStatusMonitor, type AudioContextStateLike, type AudioStatus } from './audioStatus';
 import { startInputCapture, type InputCaptureHandle } from './inputCapture';
+import { sharedAudioContext } from './sharedAudioContext';
 import { MicController } from './micController';
 import type { LiveInstrument } from '../app/liveInstrument';
 
@@ -89,7 +90,12 @@ export class AudioController {
 
   /** The AudioContext that plays now (SDL2 keeps its own); null before Play. */
   currentContext(): AudioContext | null {
-    return this.workletEngine?.getContext() ?? this.workletRing?.getContext() ?? this.module?.bespokeGetSdlAudioContext?.() ?? null;
+    return (
+      this.workletEngine?.getContext() ??
+      this.workletRing?.getContext() ??
+      this.module?.bespokeGetSdlAudioContext?.() ??
+      sharedAudioContext.peek()
+    );
   }
 
   getStatus(): AudioStatus {
@@ -383,7 +389,7 @@ export class AudioController {
       module,
       engine && ring
         ? { ring, setActive: (active) => engine.setInputActive(active), context: engine.getContext() }
-        : { context: this.workletRing?.getContext() },
+        : { context: this.workletRing?.getContext() ?? sharedAudioContext.peek() },
     );
   }
 
@@ -397,5 +403,7 @@ export class AudioController {
     this.workletEngine = null;
     this.workletRing?.dispose();
     this.workletRing = null;
+    // After the backends: the one context every backend and the microphone shared.
+    void sharedAudioContext.close();
   }
 }
