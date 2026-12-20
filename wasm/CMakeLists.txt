@@ -220,6 +220,10 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_ADAPTER_SOURCES}
     ${BESPOKE_WASM_DIR}/src/AudioProcessPlan.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphEngineParams.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphScheduler.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphEvents.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphNodes.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp

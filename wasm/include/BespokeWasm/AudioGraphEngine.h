@@ -258,6 +258,46 @@ namespace bespoke
                            int offset,
                            int numSamples,
                            float sampleRate);
+
+         // One piece, in order (AudioGraphEvents.cpp, AudioGraphNodes.cpp).
+         struct Piece;
+         void runPulseSources(const Piece& piece);
+         void runNoteSources(const Piece& piece);
+         void runModulationSources(const Piece& piece);
+         void runAudioStep(const Piece& piece, const PlanStep& step);
+         void writeHostOutput(const Piece& piece, float* const* output, int hostChannels);
+
+         WasmAudioProcessContext pieceContext(const Piece& piece) const;
+         WasmNoteEvent* noteSourceEvents(int slot);
+         WasmPulseEvent* pulseSourceEvents(int slot);
+         static void quantizeNotes(const AudioGraphSnapshot& graph, WasmNoteEvent* notes, int count);
+         /** Pulses of the emitters in `sources` with a scratch slot below `limit` (those already ran). */
+         void mergePulses(const AudioProcessPlan& plan,
+                          PlanRange sources,
+                          int limit,
+                          const WasmPulseEvent*& merged,
+                          int& mergedCount);
+         void mergeNotes(const AudioProcessPlan& plan,
+                         PlanRange sources,
+                         int limit,
+                         const WasmNoteEvent*& merged,
+                         int& mergedCount);
+         /** The cabled notes, or the performance notes when the module has no Note cable. */
+         void notesFor(const Piece& piece,
+                       bool hasNoteCable,
+                       PlanRange sources,
+                       int limit,
+                       const WasmNoteEvent*& notes,
+                       int& count);
+         /** Fills the step's audio input scratch; returns the input count and the widest input. */
+         int gatherAudioInputs(const Piece& piece, const PlanStep& step, int& inputChannels);
+         /** Zeroes the step's extra Audio outputs; returns how many it handed out in `auxChannels`. */
+         int prepareAuxOutputs(const Piece& piece, const PlanStep& step, int numChannels, float** auxChannels);
+         /** Sum of the step's modulation cables, or null without any. */
+         const float* sumModulation(const Piece& piece, const PlanStep& step);
+         /** Silences the outputs of a step that cannot run. */
+         void silenceStep(const Piece& piece, const PlanStep& step);
+
          void pushMidiOut(const WasmNoteEvent* notes, int count);
          void flushMidiOutHeld();
          /** Planar slot: channel 0 at slot * 2 * block, channel 1 one block later. */
