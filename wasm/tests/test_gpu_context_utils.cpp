@@ -1,5 +1,6 @@
 #include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/GpuErrorCounter.h"
+#include "BespokeWasm/InitPhase.h"
 
 #include <cassert>
 #include <limits>
@@ -32,6 +33,23 @@ int main()
    assert(physicalPixels(0, 2.0) == 1);
    assert(physicalPixels(100, std::numeric_limits<double>::infinity()) == 100);
    assert(physicalPixels(max, 2.0) == max);
+
+   {
+      using bespoke::wasm::InitPhase;
+      using bespoke::wasm::legacyInitState;
+      using bespoke::wasm::RendererBackendType;
+      for (const auto backend : { RendererBackendType::WebGPU, RendererBackendType::WebGL2 })
+      {
+         const bool gl = backend == RendererBackendType::WebGL2;
+         assert(legacyInitState(InitPhase::NotStarted, backend) == 0);
+         assert(legacyInitState(InitPhase::ContextRequested, backend) == (gl ? 6 : 1));
+         assert(legacyInitState(InitPhase::ContextReady, backend) == (gl ? 7 : 2));
+         assert(legacyInitState(InitPhase::RendererReady, backend) == 3);
+         assert(legacyInitState(InitPhase::AudioReady, backend) == 4);
+         assert(legacyInitState(InitPhase::FullyInitialized, backend) == 5);
+         assert(legacyInitState(InitPhase::Failed, backend) == -1);
+      }
+   }
 
    uintptr_t staleToken;
    {

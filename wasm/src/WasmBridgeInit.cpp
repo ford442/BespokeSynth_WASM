@@ -127,7 +127,7 @@ namespace bespoke
             state.externalSampleRate = static_cast<float>(sampleRate);
          printf("WasmBridge: Audio engine ready (output is opened on Play)\n");
          syncSampleStoreRate();
-         state.initState = InitState::AudioReady;
+         state.initPhase = InitPhase::AudioReady;
          reportInitProgress("audio_ready", "Audio engine ready - output opens on Play");
 
          printf("WasmBridge: Creating modular canvas...\n");
@@ -205,7 +205,7 @@ namespace bespoke
          // The default patch is the starting point, not an undoable edit.
          state.canvas->clearUndoHistory();
 
-         state.initState = InitState::FullyInitialized;
+         state.initPhase = InitPhase::FullyInitialized;
          state.initialized = true;
          state.redraw.request();
          reportInitProgress("init_complete", "All subsystems ready");
@@ -242,7 +242,7 @@ bespoke::wasm::Color bespoke::wasm::RuntimeTheme::resolve(bespoke::wasm::ThemeCo
    }
 }
 
-/** Context + renderer on #canvas; leaves initState alone so a recovery can reuse it. */
+/** Context + renderer on #canvas; leaves initPhase alone so a recovery can reuse it. */
 static bool createWebGL2RendererOnCanvas(std::string& error)
 {
    auto& state = runtimeState();
@@ -275,18 +275,18 @@ static bool createWebGL2RendererOnCanvas(std::string& error)
 static bool initializeWebGL2Renderer(int sampleRate, int bufferSize)
 {
    auto& state = runtimeState();
-   state.initState = InitState::WebGL2Requested;
+   state.initPhase = InitPhase::ContextRequested;
    reportInitProgress("webgl_requested", "Creating WebGL2 context on #canvas");
 
    std::string error;
    if (!createWebGL2RendererOnCanvas(error))
    {
-      state.initState = InitState::Failed;
+      state.initPhase = InitPhase::Failed;
       state.initErrorMessage = error;
       reportInitProgress(state.webGL2Context ? "renderer_failed" : "webgl_failed", error.c_str());
       return false;
    }
-   state.initState = InitState::WebGL2Ready;
+   state.initPhase = InitPhase::ContextReady;
 
    const auto& caps = state.webGL2Context->getCapabilities();
    char readyDetail[256];
@@ -297,7 +297,7 @@ static bool initializeWebGL2Renderer(int sampleRate, int bufferSize)
             caps.instancedArrays ? "yes" : "no");
    reportInitProgress("webgl_ready", readyDetail);
 
-   state.initState = InitState::RendererReady;
+   state.initPhase = InitPhase::RendererReady;
    reportInitProgress("renderer_ready", "WebGL2 renderer ready");
    return initializeAudioAndControls(sampleRate, bufferSize);
 }
@@ -311,10 +311,10 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
           width, height, sampleRate, bufferSize, static_cast<int>(state.rendererBackend));
    reportInitProgress("init_start", "Beginning initialization");
 
-   if (state.initState != InitState::NotStarted)
+   if (state.initPhase != InitPhase::NotStarted)
    {
-      printf("BespokeSynth WASM: Already initialized or in progress (state=%d)\n", static_cast<int>(state.initState));
-      return state.initState == InitState::FullyInitialized ? 0 : 1;
+      printf("BespokeSynth WASM: Already initialized or in progress (state=%d)\n", legacyInitState(state.initPhase, state.rendererBackend));
+      return state.initPhase == InitPhase::FullyInitialized ? 0 : 1;
    }
 
    state.width = width;
@@ -332,12 +332,12 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    {
       printf("BespokeSynth WASM: navigator.gpu is unavailable\n");
       reportInitProgress("webgpu_start_failed", "WebGPU is not available in this browser");
-      state.initState = InitState::Failed;
+      state.initPhase = InitPhase::Failed;
       state.initErrorMessage = "WebGPU is not available in this browser (navigator.gpu is missing)";
       return -4;
    }
 
-   state.initState = InitState::WebGPURequested;
+   state.initPhase = InitPhase::ContextRequested;
    reportInitProgress("webgpu_requested", "Creating WebGPU instance and surface");
 
    state.context = std::make_unique<WebGPUContext>();
@@ -355,14 +355,14 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
                                                     {
                                                        printf("BespokeSynth WASM: Failed to initialize WebGPU\n");
                                                        reportInitProgress("webgpu_failed", "WebGPU initialization failed - browser may not support WebGPU");
-                                                       rt.initState = InitState::Failed;
+                                                       rt.initPhase = InitPhase::Failed;
                                                        rt.initErrorMessage = "WebGPU initialization failed";
                                                        reportInitComplete(-1);
                                                        return;
                                                     }
 
                                                     printf("WasmBridge: WebGPU context ready, proceeding with remaining initialization\n");
-                                                    rt.initState = InitState::WebGPUReady;
+                                                    rt.initPhase = InitPhase::ContextReady;
                                                     reportInitProgress("webgpu_ready", "GPU adapter and device acquired successfully");
                                                     rt.context->resize(rt.width, rt.height);
 
@@ -383,7 +383,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
                                                                                   {
                                                                                      printf("BespokeSynth WASM: WebGPU pipeline creation failed: %s\n", error.c_str());
                                                                                      st.renderer.reset();
-                                                                                     st.initState = InitState::Failed;
+                                                                                     st.initPhase = InitPhase::Failed;
                                                                                      st.initErrorMessage = "Shader pipeline creation failed";
                                                                                      if (!error.empty())
                                                                                         st.initErrorMessage += ": " + error;
@@ -393,7 +393,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
                                                                                   }
 
                                                                                   reportInitProgress("renderer_ready", "All shader pipelines compiled successfully");
-                                                                                  st.initState = InitState::RendererReady;
+                                                                                  st.initPhase = InitPhase::RendererReady;
                                                                                   if (!initializeAudioAndControls(sampleRate, bufferSize))
                                                                                   {
                                                                                      reportInitComplete(-3);
@@ -407,7 +407,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    {
       printf("BespokeSynth WASM: Failed to start WebGPU initialization\n");
       reportInitProgress("webgpu_start_failed", "Failed to start WebGPU initialization");
-      state.initState = InitState::Failed;
+      state.initPhase = InitPhase::Failed;
       state.initErrorMessage = "Failed to start async WebGPU initialization";
       return -4;
    }
@@ -418,7 +418,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
 EMSCRIPTEN_KEEPALIVE int bespoke_reinit_renderer(int backend)
 {
    auto& state = runtimeState();
-   if (backend != 1 || state.initState != InitState::FullyInitialized)
+   if (backend != 1 || state.initPhase != InitPhase::FullyInitialized)
       return -1;
 
    printf("BespokeSynth WASM: Re-initializing the renderer on WebGL2\n");
@@ -471,7 +471,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_shutdown(void)
    state.webGL2Context.reset();
 
    state.initialized = false;
-   state.initState = InitState::NotStarted;
+   state.initPhase = InitPhase::NotStarted;
    state.initErrorMessage.clear();
 
    printf("BespokeSynth WASM: Shutdown complete\n");
@@ -479,7 +479,8 @@ EMSCRIPTEN_KEEPALIVE void bespoke_shutdown(void)
 
 EMSCRIPTEN_KEEPALIVE int bespoke_get_init_state(void)
 {
-   return static_cast<int>(runtimeState().initState);
+   const auto& state = runtimeState();
+   return legacyInitState(state.initPhase, state.rendererBackend);
 }
 
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_init_error(void)
@@ -489,7 +490,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_init_error(void)
 
 EMSCRIPTEN_KEEPALIVE int bespoke_is_fully_initialized(void)
 {
-   return (runtimeState().initState == InitState::FullyInitialized) ? 1 : 0;
+   return (runtimeState().initPhase == InitPhase::FullyInitialized) ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_theme_color(int colorId, float r, float g, float b, float a)
@@ -520,13 +521,13 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void)
 EMSCRIPTEN_KEEPALIVE void bespoke_set_renderer_backend(int backend)
 {
    auto& state = runtimeState();
-   if (state.initState == InitState::NotStarted)
+   if (state.initPhase == InitPhase::NotStarted)
       state.rendererBackend = (backend == 1) ? RendererBackendType::WebGL2 : RendererBackendType::WebGPU;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_font_mode(int mode)
 {
-   if (runtimeState().initState == InitState::NotStarted)
+   if (runtimeState().initPhase == InitPhase::NotStarted)
       setUiFontMode(mode == 1 ? UiFontMode::Pixel : UiFontMode::Sdf);
 }
 
@@ -548,7 +549,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_webgl2_error(void)
 EMSCRIPTEN_KEEPALIVE void bespoke_set_webgl_preserve_drawing_buffer(int enabled)
 {
    auto& state = runtimeState();
-   if (state.initState == InitState::NotStarted)
+   if (state.initPhase == InitPhase::NotStarted)
       state.webGLPreserveDrawingBuffer = enabled != 0;
 }
 

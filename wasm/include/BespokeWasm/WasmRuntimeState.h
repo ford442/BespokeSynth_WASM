@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BespokeWasm/GpuContextUtils.h"
+#include "BespokeWasm/InitPhase.h"
 #include "BespokeWasm/AudioGraphEngine.h"
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/RedrawGovernor.h"
@@ -18,19 +19,6 @@
 
 namespace bespoke::wasm
 {
-   enum class InitState
-   {
-      NotStarted = 0,
-      WebGPURequested = 1,
-      WebGPUReady = 2,
-      RendererReady = 3,
-      AudioReady = 4,
-      FullyInitialized = 5,
-      WebGL2Requested = 6,
-      WebGL2Ready = 7,
-      Failed = -1
-   };
-
    // The sole owner of mutable WASM runtime state. Internal subsystems receive
    // this object through runtimeState(), avoiding cross-translation-unit globals.
    struct WasmRuntimeState
@@ -81,7 +69,7 @@ namespace bespoke::wasm
       int gainModuleId = -1;
       int width = 800;
       int height = 600;
-      InitState initState = InitState::NotStarted;
+      InitPhase initPhase = InitPhase::NotStarted;
       float renderTime = 0.0f;
       /** Whether a frame is drawn at all: idle patches draw nothing (bespoke_render_if_needed). */
       RedrawGovernor redraw;
