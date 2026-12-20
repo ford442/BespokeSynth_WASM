@@ -183,6 +183,23 @@ namespace bespoke
           */
          float takeOutputPeak(int channel);
 
+         static constexpr int kMaxStemTaps = 8;
+         /**
+          * Stem recording: each block copies the main Audio output of up to kMaxStemTaps modules
+          * into stemChannel(stem, 0/1), stereo (a mono output fills both channels), at the frames
+          * the block rendered. Call on the thread that runs processBlock, between blocks; the first
+          * call with taps allocates the buffers, so do it outside the audio callback's RT scope.
+          * Duplicate and negative ids are dropped; returns the number of taps now set. With none
+          * set, processBlock does no stem work at all. A tapped module that did not run in a block
+          * (stopped transport, bypassed, or on no path the plan schedules) records silence there.
+          */
+         int setStemTaps(const int* moduleIds, int count);
+         int stemTapCount() const { return mStemCount; }
+         /** The module stem `stem` taps, or -1. */
+         int stemTapModule(int stem) const;
+         /** Stem `stem`, channel 0 or 1, for the last processBlock's frames; nullptr when not set. */
+         const float* stemChannel(int stem, int channel) const;
+
          /**
           * Stopped transport is a hard mute: the block is silent and nothing (delay or reverb
           * tails included) keeps rendering until Play. Sequencers reset, held MIDI-out notes get
@@ -366,8 +383,16 @@ namespace bespoke
          int audioSlotChannels(int slot) const;
          float* modulationSlotBuffer(int slot, int numSamples);
          void publishOutputPeaks(const float* const* channels, int numChannels, int numSamples);
+         /** Copies a step's main output into the stem that taps `moduleId`, if one does. */
+         void captureStem(const Piece& piece, int moduleId, float* const* channels, int numChannels);
+         float* stemBuffer(int stem, int channel);
 
          struct ProcessScratch;
+
+         // Stem taps (setStemTaps): planar stereo, kMaxBlockSize frames per channel and stem.
+         int mStemModules[kMaxStemTaps] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+         int mStemCount = 0;
+         std::vector<float> mStemArena;
 
          std::vector<RuntimeSlot> mRuntimeSlots;
          std::vector<int> mFreeSlots; // released mRuntimeSlots indices, reused first

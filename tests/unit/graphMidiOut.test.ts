@@ -168,6 +168,49 @@ function fakeSink(initial: boolean) {
   assert.deepEqual(idleCapture, [], 'no output selected: nothing to capture');
 }
 
+// A take's MIDI capture: notes are captured with no port selected (none go out), and with one
+// selected both get them; the capture sees the drain time, the port the time plus queued audio.
+{
+  const { module, queue, calls } = fakeModule();
+  const sink = fakeSink(false);
+  const pump = new GraphNotePump(() => module, sink, { now: () => 500, latencyMs: () => 40 });
+  const captured: Array<{ bytes: number[]; atMs: number }> = [];
+  pump.setCaptureListener((bytes, atMs) => captured.push({ bytes, atMs }));
+  assert.deepEqual(calls.capture, [1], 'a listener alone turns capture on, at once');
+  queue.push(pack(36, 100, 9, true));
+  pump.tick();
+  assert.deepEqual(captured, [{ bytes: [0x99, 36, 100], atMs: 500 }]);
+  assert.deepEqual(sink.sent, [], 'no port: nothing is sent');
+
+  sink.hasOutputValue = true;
+  queue.push(pack(36, 0, 9, false));
+  pump.tick();
+  assert.deepEqual(captured.at(-1), { bytes: [0x89, 36, 0], atMs: 500 });
+  assert.deepEqual(sink.sent, [{ bytes: [0x89, 36, 0], timestamp: 540 }]);
+
+  pump.setCaptureListener(null);
+  sink.hasOutputValue = false;
+  pump.tick();
+  assert.deepEqual(calls.capture, [1, 0], 'no listener and no port: capture off');
+
+  // The worklet engine's ring works the same way.
+  const sourceCapture: boolean[] = [];
+  const ring = [pack(40, 80, 0, true)];
+  const enginePump = new GraphNotePump(() => module, fakeSink(false), { now: () => 7 });
+  enginePump.setSource({
+    setCapture: (enabled) => sourceCapture.push(enabled),
+    drain: (out) => {
+      const got = ring.length;
+      for (let i = 0; i < got; i += 1) out[i] = ring.shift() as number;
+      return got;
+    },
+  });
+  const seen: number[][] = [];
+  enginePump.setCaptureListener((bytes) => seen.push(bytes));
+  assert.deepEqual(sourceCapture, [true]);
+  assert.deepEqual(seen, [[0x90, 40, 80]], 'setting the listener drains what is queued');
+}
+
 // Performance notes are echoed raw unless a Note processor owns the performance.
 {
   const out: number[][] = [];

@@ -63,6 +63,8 @@ export class GraphNotePump {
   private source: GraphNoteSource | null = null;
   private readonly sourceBuffer = new Int32Array(GRAPH_NOTE_BATCH);
   private latency: () => number;
+  /** A take's MIDI capture: gets every graph note at the time it was drained, port or no port. */
+  private listener: ((bytes: number[], atMs: number) => void) | null = null;
   private readonly now: () => number;
   private readonly getModule: () => BespokeSynthModule | null;
   private readonly sink: GraphNoteSink;
@@ -93,6 +95,26 @@ export class GraphNotePump {
     return this.capturing;
   }
 
+  /**
+   * Also hands every graph note to `listener` (a take's MIDI capture) until set to null. The engine
+   * records notes while a port is selected or a listener is set; the port only gets them while selected.
+   */
+  setCaptureListener(listener: ((bytes: number[], atMs: number) => void) | null): void {
+    this.listener = listener;
+    // Start capturing now: a sequencer note in the next few ms belongs to the take.
+    if (listener) this.tick();
+  }
+
+  private captureWanted(): boolean {
+    return this.listener !== null || this.sink.hasOutput();
+  }
+
+  private deliver(packed: number, output: boolean, timestamp: number, drainedAt: number): void {
+    const bytes = graphNoteBytes(unpackGraphNote(packed));
+    if (output) this.sink.send(bytes, timestamp);
+    this.listener?.(bytes, drainedAt);
+  }
+
   /** Switches to (or, with null, away from) a worklet engine's note ring. */
   setSource(source: GraphNoteSource | null): void {
     if (source === this.source) return;
@@ -101,7 +123,7 @@ export class GraphNotePump {
     this.source = source;
     // Capture now, not on the next poll: notes the engine plays before then (Play right after the
     // switch) would otherwise never reach the port.
-    if (source && this.sink.hasOutput()) {
+    if (source && this.captureWanted()) {
       source.setCapture(true);
       this.capturing = true;
     }
@@ -119,7 +141,7 @@ export class GraphNotePump {
       this.capturing = false;
     }
 
-    const wanted = this.sink.hasOutput();
+    const wanted = this.captureWanted();
     if (wanted !== this.capturing) {
       module._bespoke_set_graph_note_capture(wanted ? 1 : 0);
       this.capturing = wanted;
@@ -128,14 +150,16 @@ export class GraphNotePump {
 
     if (!this.bufferPtr) this.bufferPtr = module._malloc(GRAPH_NOTE_BATCH * 4);
     if (!this.bufferPtr) return 0; // heap exhausted; try again next tick
-    const timestamp = this.now() + Math.max(0, this.latency());
+    const output = this.sink.hasOutput();
+    const drainedAt = this.now();
+    const timestamp = drainedAt + Math.max(0, this.latency());
     let sent = 0;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const got = module._bespoke_drain_graph_notes(this.bufferPtr, GRAPH_NOTE_BATCH);
       // The build exports HEAPU8 but not HEAP32, and growth replaces the buffer, so view it after the call.
       const packed = new Int32Array(module.HEAPU8.buffer, this.bufferPtr, got);
       for (let i = 0; i < got; i += 1) {
-        this.sink.send(graphNoteBytes(unpackGraphNote(packed[i])), timestamp);
+        this.deliver(packed[i], output, timestamp, drainedAt);
         sent += 1;
       }
       if (got < GRAPH_NOTE_BATCH) break;
@@ -144,18 +168,20 @@ export class GraphNotePump {
   }
 
   private tickSource(source: GraphNoteSource): number {
-    const wanted = this.sink.hasOutput();
+    const wanted = this.captureWanted();
     if (wanted !== this.capturing) {
       source.setCapture(wanted);
       this.capturing = wanted;
     }
     if (!wanted) return 0;
-    const timestamp = this.now() + Math.max(0, this.latency());
+    const output = this.sink.hasOutput();
+    const drainedAt = this.now();
+    const timestamp = drainedAt + Math.max(0, this.latency());
     let sent = 0;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const got = source.drain(this.sourceBuffer);
       for (let i = 0; i < got; i += 1) {
-        this.sink.send(graphNoteBytes(unpackGraphNote(this.sourceBuffer[i])), timestamp);
+        this.deliver(this.sourceBuffer[i], output, timestamp, drainedAt);
         sent += 1;
       }
       if (got < GRAPH_NOTE_BATCH) break;

@@ -23,6 +23,9 @@ import { importAudioFile } from '../samples/sampleIo';
 import { getLastKeyCodes } from './inputBridge';
 import { readCString, readJson, withCStrings } from './wasmStrings';
 import { loadTuningText, type TuningKind } from '../samples/tuningIo';
+import { deleteTake, listTakes, readTakeFile } from '../recording/takeStore';
+import { loadTakeIntoSampler, takeDropTarget } from '../recording/takeSampler';
+import { readArmedStems } from '../recording/takeRecorder';
 
 /** The `window.__bespoke` surface (console, Playwright). Its type is BespokePublicApi. */
 export function createPublicApi(app: BespokeSynthApp) {
@@ -235,6 +238,37 @@ export function createPublicApi(app: BespokeSynthApp) {
     sharePatch: async () => {
       const json = getPatchStateJson(app.getModule());
       return writeShareUrl(json);
+    },
+    // ---- recording (src/recording/, docs/wasm/samples.md#recording) ----
+    /** Rec: starts Play and a take; resolves true once frames reach the writer. */
+    startRecording: () => app.recorder.start(),
+    /** Ends the take; resolves with its take.json (null if nothing was saved). */
+    stopRecording: () => app.recorder.stop(),
+    getRecordingState: () => ({
+      state: app.recorder.state,
+      seconds: app.recorder.elapsedSeconds(),
+      takeId: app.recorder.activeTakeId(),
+      error: app.recorder.lastErrorMessage(),
+    }),
+    listTakes: () => listTakes(app.recorder.activeTakeId()),
+    /** One file of a take (master.wav, stem-*.wav, take.mid) as bytes, or null. */
+    readTakeFile: async (takeId: string, file: string) => {
+      const blob = await readTakeFile(takeId, file);
+      return blob ? blob.arrayBuffer() : null;
+    },
+    deleteTake: (takeId: string) => deleteTake(takeId),
+    /** Loads a take's WAV into a Sampler; with (x, y) in canvas CSS pixels, as a drop there would. */
+    loadTakeIntoSampler: async (takeId: string, file: string, x?: number, y?: number) => {
+      const mod = app.getModule();
+      if (!mod) return null;
+      const target = x !== undefined && y !== undefined ? takeDropTarget(mod, x, y) : null;
+      return loadTakeIntoSampler(mod, takeId, file, `${takeId} ${file}`, target);
+    },
+    setStemArmed: (moduleId: number, armed: boolean) =>
+      (app.getModule()?._bespoke_set_module_stem_armed(moduleId, armed ? 1 : 0) ?? 0) === 1,
+    getStemArmed: () => {
+      const mod = app.getModule();
+      return mod ? readArmedStems(mod) : [];
     },
     loadSharedPatch: async (hash?: string) => {
       const decoded = await parsePatchFragment(hash ?? window.location.hash);

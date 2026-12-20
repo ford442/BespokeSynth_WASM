@@ -16,5 +16,7 @@ bespoke_audio_set_midi_out_capture
 bespoke_audio_process
 bespoke_audio_drain_midi_out
 bespoke_audio_read_status
+bespoke_audio_set_stem_taps
+bespoke_audio_stem_buffer
 malloc
 free

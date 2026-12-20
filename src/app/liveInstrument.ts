@@ -27,6 +27,8 @@ export class LiveInstrument {
   private readonly echo: PerformanceEcho;
   private readonly getModule: () => BespokeSynthModule | null;
   private readonly listeners = new Set<(state: QwertyPianoState) => void>();
+  /** A take's MIDI capture: every performance note as played (QWERTY, script notes with no cable). */
+  private performanceListener: ((bytes: number[], atMs: number) => void) | null = null;
 
   constructor(getModule: () => BespokeSynthModule | null) {
     this.getModule = getModule;
@@ -52,13 +54,18 @@ export class LiveInstrument {
   noteOn(channel: number, pitch: number, velocity: number, eventTime?: number): void {
     const ch = this.playChannel(channel);
     this.getModule()?._bespoke_midi_note_on(ch, pitch, velocity, this.noteTime(eventTime));
-    this.echoPerformanceNote(true, ch, pitch, velocity);
+    this.echoPerformanceNote(true, ch, pitch, velocity, eventTime);
   }
 
   noteOff(channel: number, pitch: number, eventTime?: number): void {
     const ch = this.playChannel(channel);
     this.getModule()?._bespoke_midi_note_off(ch, pitch, this.noteTime(eventTime));
-    this.echoPerformanceNote(false, ch, pitch, 0);
+    this.echoPerformanceNote(false, ch, pitch, 0, eventTime);
+  }
+
+  /** Hands every performance note to `listener` as played (a take's MIDI capture), until set to null. */
+  setPerformanceListener(listener: ((bytes: number[], atMs: number) => void) | null): void {
+    this.performanceListener = listener;
   }
 
   /** AudioContext seconds to start a note played at `eventTime`, or 0 (at once) without the AudioWorklet engine. */
@@ -75,8 +82,13 @@ export class LiveInstrument {
    * Sends a performance note (QWERTY, or a script note with no cable) to the MIDI output as played.
    * Held back when a Note processor owns the performance: the graph reports its output instead.
    */
-  echoPerformanceNote(on: boolean, channel: number, pitch: number, velocity: number): void {
+  echoPerformanceNote(on: boolean, channel: number, pitch: number, velocity: number, eventTime?: number): void {
     this.echo.echo(on, channel, pitch, velocity);
+    if (this.performanceListener) {
+      const status = (on ? 0x90 : 0x80) | (channel & 0x0f);
+      const vel = on ? Math.max(1, Math.min(127, Math.round(velocity * 127))) : 0;
+      this.performanceListener([status, pitch & 0x7f, vel], eventTime ?? performance.now());
+    }
   }
 
   /** Delay graph notes by the audio still queued ahead of the speakers, so MIDI lands with the sound. */

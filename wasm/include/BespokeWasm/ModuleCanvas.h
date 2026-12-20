@@ -235,6 +235,11 @@ namespace bespoke
          void bringToFront(int moduleId);
          /** Topmost module under a screen point, or -1. */
          int moduleAtScreen(float screenX, float screenY) const;
+         /**
+          * Where something dropped at a screen point lands: the topmost module there (or -1) and
+          * the world position under the point (to place a new module). False above the canvas.
+          */
+         bool dropTarget(float screenX, float screenY, int& moduleId, float& worldX, float& worldY) const;
 
          // --- Clipboard (patch JSON, so it also works across tabs) --------------------------------
          /** The selected modules, the cables between them and their CC bindings as patch JSON ("" if none). */
@@ -252,6 +257,21 @@ namespace bespoke
          bool setModuleEnabled(int moduleId, bool enabled);
          bool setModuleMinimized(int moduleId, bool minimized);
          bool setModuleTitle(int moduleId, const std::string& title);
+
+         // --- Stem recording (session only: not saved, not undoable) ------------------------------
+         /** At most this many modules are armed at once (AudioGraphEngine::kMaxStemTaps). */
+         static constexpr int kMaxStemArmed = 8;
+         /**
+          * Arms a module's main Audio output for stem recording (the context menu's "Arm stem").
+          * False for modules with no Audio output, the Output module, or when kMaxStemArmed are
+          * armed already. Takes started afterwards record it next to the master.
+          */
+         bool setModuleStemArmed(int moduleId, bool armed);
+         /** Armed module ids, ascending. */
+         std::vector<int> stemArmedModules() const;
+         /** A take is recording: armed modules show a lit record dot instead of a dim one. */
+         void setRecordingActive(bool active);
+         bool isRecordingActive() const;
 
          // --- View --------------------------------------------------------------------------------
          /** Frames every module (or the selection, when there is one) in the last rendered view. */
@@ -518,6 +538,7 @@ namespace bespoke
 
          bool mSpawnMenuOpen = false;
          bool mShowAnalyzer = false;
+         bool mRecordingActive = false;
          int mViewWidth = 0;
          float mSpawnMenuX = 0.0f, mSpawnMenuY = 0.0f;
          int mSpawnMenuCategory = -1;

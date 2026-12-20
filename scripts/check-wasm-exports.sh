@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_DIR="$ROOT/wasm/src"
 AUDIO_SOURCES=("$SRC_DIR/AudioWorkletEngine.cpp")
 
-KEEPALIVE_RE='EMSCRIPTEN_KEEPALIVE[[:space:]]+(?:const[[:space:]]+)?(?:unsigned[[:space:]]+)?(?:char\*|int|float|double|void)[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)'
+KEEPALIVE_RE='EMSCRIPTEN_KEEPALIVE[[:space:]]+(?:const[[:space:]]+)?(?:unsigned[[:space:]]+)?(?:char\*|float\*|int|float|double|void)[[:space:]]+([a-zA-Z_][a-zA-Z0-9_]*)'
 
 manifest_symbols() {
   grep -v '^\s*#' "$1" | grep -v '^\s*$' | sort -u

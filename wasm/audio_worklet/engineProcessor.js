@@ -15,11 +15,16 @@
  *   script   worker -> worklet  per running Script module: a ring of note records its
  *                               worker writes directly, and a clock this processor
  *                               publishes after every quantum (beat, tempo, frame)
+ *   record   worklet -> take writer worker  while a take records: interleaved frames of the
+ *                               master (L, R) and each armed stem (L, R), for
+ *                               src/audio/processors/takeWriter.worker.js
  * Messages in: { type: 'snapshot', bytes, reset }, { type: 'sampleChunk', id, generation,
- * channels, frames, rate, offset, pcm }, { type: 'evictSample', id } and { type: 'scriptChannel',
- * moduleId, ring, clock }. Messages out: { type: 'ready', abi }, { type: 'error', message } and
- * { type: 'sampleAck', id, generation, remaining } after every chunk: the host sends a sample's
- * next chunk only then, so a long sample never holds the audio thread for more than one chunk.
+ * channels, frames, rate, offset, pcm }, { type: 'evictSample', id }, { type: 'scriptChannel',
+ * moduleId, ring, clock }, { type: 'recordStart', ring, stems } and { type: 'recordStop' }.
+ * Messages out: { type: 'ready', abi }, { type: 'error', message }, { type: 'recordStarted',
+ * stems }, { type: 'recordError', message }, { type: 'recordStopped', frames, dropped } and { type: 'sampleAck', id, generation, remaining } after every chunk: the
+ * host sends a sample's next chunk only then, so a long sample never holds the audio thread for
+ * more than one chunk.
  * process() never allocates: every view over the WASM heap is cached and only rebuilt
  * after the heap grows (which only happens while applying a message).
  *
@@ -81,6 +86,8 @@ const MAX_EVENTS_PER_QUANTUM = 256;
 const MAX_INPUT_PER_QUANTUM = 4096;
 const MIDI_BATCH = 64;
 const MAX_BLOCK = 2048;
+/** AudioGraphEngine::kMaxStemTaps */
+const MAX_STEMS = 8;
 
 function ringViews(sab) {
   if (!sab) return null;
@@ -111,6 +118,8 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._midiCapture = 0;
     this._inputActive = 0;
     this._heap = null;
+    /** The take being recorded: ring views, frame width, stem views, frames written and dropped. */
+    this._rec = null;
     this.port.onmessage = (event) => this._onMessage(event.data || {});
 
     if (typeof createBespokeAudioEngine !== 'function' || !o.wasmModule) {
@@ -181,6 +190,103 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._inputView = new Float32Array(buffer, this._inputPtr, MAX_INPUT_PER_QUANTUM);
     this._midiView = new Int32Array(buffer, this._midiPtr, MIDI_BATCH);
     this._statusView = new Float64Array(buffer, this._statusPtr, STATUS_SLOT_COUNT);
+    if (this._rec) this._refreshStemViews(m);
+  }
+
+  _refreshStemViews(m) {
+    const rec = this._rec;
+    rec.stemViews.length = 0;
+    for (let s = 0; s < rec.stems; ++s) {
+      for (let ch = 0; ch < 2; ++ch) {
+        const ptr = m._bespoke_audio_stem_buffer(s, ch);
+        rec.stemViews.push(ptr ? new Float32Array(m.HEAPU8.buffer, ptr, MAX_BLOCK) : null);
+      }
+    }
+  }
+
+  /**
+   * A take starts: the armed modules become stem taps and every following quantum goes into the
+   * take writer's ring. The ring's capacity is a multiple of the frame width, so a frame never
+   * wraps; a quantum that does not fit is dropped whole and counted.
+   */
+  _recordStart(m, data) {
+    this._recordStop(m, false);
+    if (!(data.ring instanceof SharedArrayBuffer)) {
+      this.port.postMessage({ type: 'recordError', message: 'no record ring' });
+      return;
+    }
+    const ids = Array.isArray(data.stems) ? data.stems.filter((id) => Number.isInteger(id) && id >= 0).slice(0, MAX_STEMS) : [];
+    let stems = 0;
+    if (ids.length > 0) {
+      const ptr = m._malloc(ids.length * 4);
+      if (ptr) {
+        new Int32Array(m.HEAPU8.buffer, ptr, ids.length).set(ids);
+        stems = m._bespoke_audio_set_stem_taps(ptr, ids.length);
+        m._free(ptr);
+      }
+    }
+    const header = new Int32Array(data.ring, 0, 4);
+    const width = 2 + stems * 2;
+    const capacity = Atomics.load(header, RING_CAPACITY);
+    let problem = null;
+    // The host sized its frames for every stem it asked for: any id left out would shift them.
+    const requested = Array.isArray(data.stems) ? data.stems.length : 0;
+    if (stems !== ids.length || stems !== requested) problem = 'the engine could not tap every armed stem';
+    else if (capacity <= 0 || capacity % width !== 0 || capacity > (data.ring.byteLength - RING_HEADER_BYTES) / 4) {
+      problem = 'record ring does not fit its frame width';
+    }
+    if (problem) {
+      if (stems > 0) m._bespoke_audio_set_stem_taps(0, 0);
+      this.port.postMessage({ type: 'recordError', message: problem });
+      return;
+    }
+    this._rec = {
+      header,
+      floats: new Float32Array(data.ring, RING_HEADER_BYTES, capacity),
+      capacity,
+      width,
+      stems,
+      stemViews: [],
+      frames: 0,
+      dropped: 0,
+    };
+    this._refreshStemViews(m);
+    this.port.postMessage({ type: 'recordStarted', stems });
+  }
+
+  _recordStop(m, report) {
+    const rec = this._rec;
+    this._rec = null;
+    if (rec && rec.stems > 0) m._bespoke_audio_set_stem_taps(0, 0);
+    if (report) this.port.postMessage({ type: 'recordStopped', frames: rec ? rec.frames : 0, dropped: rec ? rec.dropped : 0 });
+  }
+
+  _writeRecording(left, right, frames) {
+    const rec = this._rec;
+    const { header, floats, capacity, width, stemViews } = rec;
+    const read = Atomics.load(header, RING_READ);
+    let write = Atomics.load(header, RING_WRITE);
+    let used = write - read;
+    if (used < 0) used += capacity;
+    // One frame stays empty so a full ring is not mistaken for an empty one.
+    if (capacity - width - used < frames * width) {
+      rec.dropped += frames;
+      Atomics.add(header, RING_DROPPED, frames);
+      return;
+    }
+    const stemCount = stemViews.length;
+    for (let i = 0; i < frames; ++i) {
+      floats[write] = left[i];
+      floats[write + 1] = right ? right[i] : left[i];
+      for (let v = 0; v < stemCount; ++v) {
+        const view = stemViews[v];
+        floats[write + 2 + v] = view ? view[i] : 0;
+      }
+      write += width;
+      if (write >= capacity) write = 0;
+    }
+    Atomics.store(header, RING_WRITE, write);
+    rec.frames += frames;
   }
 
   _onMessage(data) {
@@ -214,6 +320,10 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
       this._sampleChunk(m, data);
     } else if (data.type === 'evictSample') {
       m._bespoke_audio_evict_sample(data.id);
+    } else if (data.type === 'recordStart') {
+      this._recordStart(m, data);
+    } else if (data.type === 'recordStop') {
+      this._recordStop(m, true);
     }
   }
 
@@ -455,6 +565,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     if (m.HEAPU8.buffer !== this._heap) this._refreshViews(frames);
     left.set(this._leftView);
     if (right) right.set(this._rightView);
+    if (this._rec) this._writeRecording(this._leftView, this._rightView, frames);
     this._publishAnalysis(this._leftView, this._rightView, frames);
     this._drainMidiOut(m);
     this._publishStatus(m);

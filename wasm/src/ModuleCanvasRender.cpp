@@ -330,6 +330,16 @@ namespace bespoke
                            "BYPASSED", Color(1.0f, 0.7f, 0.3f, 0.9f), 8.0f);
                }
             }
+            if (module.isStemArmed())
+            {
+               // Armed for stem recording: a record dot at the right of the title bar, lit while a take records.
+               const float radius = std::max(2.5f, 4.0f * mScale);
+               const float dotX = x + module.getWidth() * mScale - radius - 4.0f * mScale;
+               const float dotY = y + Module::kTitleBarHeight * 0.5f * mScale;
+               renderer.fillColor(mRecordingActive ? Color(1.0f, 0.22f, 0.2f, 1.0f) : Color(0.78f, 0.22f, 0.22f, 0.6f));
+               renderer.circle(dotX, dotY, radius);
+               renderer.fill();
+            }
          }
 
          renderSelectionOverlay(renderer);

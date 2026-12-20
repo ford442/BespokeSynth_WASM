@@ -30,6 +30,14 @@ export interface AudioControllerOptions {
   live: LiveInstrument;
 }
 
+/**
+ * Where a take's audio comes from (src/recording/takeRecorder.ts): the AudioWorklet engine writes
+ * frames into a record ring itself; a main-thread player hands each block it renders to a tap.
+ */
+export type RecordingSource =
+  | { kind: 'engine'; sampleRate: number; engine: WorkletEngineBackend }
+  | { kind: 'main'; sampleRate: number; player: WorkletRingBackend };
+
 const BACKEND_IDS: Record<AudioBackendId, number> = {
   worklet: AUDIO_BACKEND_WORKLET_WASM,
   ring: 1,
@@ -113,6 +121,17 @@ export class AudioController {
   /** The worklet engine while it plays, for components that talk to it (the script panel). */
   runningEngine(): WorkletEngineBackend | null {
     return this.workletEngine?.isRunning() ? this.workletEngine : null;
+  }
+
+  /** What plays the graph now, if a take can record from it; null before Play and on SDL2. */
+  recordingSource(): RecordingSource | null {
+    const engine = this.runningEngine();
+    const engineContext = engine?.getContext();
+    if (engine && engineContext) return { kind: 'engine', sampleRate: engineContext.sampleRate, engine };
+    const player = this.workletRing;
+    const playerContext = player?.getContext();
+    if (player?.isRunning() && playerContext) return { kind: 'main', sampleRate: playerContext.sampleRate, player };
+    return null;
   }
 
   /** Mirrors the worklet engine's beat, meters and scope samples into the UI module now. */

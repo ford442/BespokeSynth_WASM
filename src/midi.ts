@@ -120,8 +120,20 @@ export function routeMidiMessage(module: BespokeSynthModule, data: ArrayLike<num
   else if (command === 0xb0) module._bespoke_midi_cc(channel, data1, data2 / 127);
 }
 
+/** Sees every incoming MIDI message after it is routed (a take's MIDI capture); `atMs` is its timeStamp. */
+export type MidiInputObserver = (data: ArrayLike<number>, atMs: number) => void;
+
+let midiInputObserver: MidiInputObserver | null = null;
+
+export function setMidiInputObserver(observer: MidiInputObserver | null): void {
+  midiInputObserver = observer;
+}
+
 function attachMidiHandlers(module: BespokeSynthModule, input: MidiInput, noteTime?: NoteTimeSource): void {
-  input.onmidimessage = (event) => routeMidiMessage(module, event.data, noteTime?.(event.timeStamp) ?? 0);
+  input.onmidimessage = (event) => {
+    routeMidiMessage(module, event.data, noteTime?.(event.timeStamp) ?? 0);
+    midiInputObserver?.(event.data, event.timeStamp);
+  };
 }
 
 let midiAccess: MidiAccess | null = null;

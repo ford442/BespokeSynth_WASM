@@ -89,7 +89,21 @@ interface EngineMessage {
   id?: number;
   generation?: number;
   remaining?: number;
+  /** recordStopped: frames the processor wrote into the take's ring, and quanta it dropped (in frames). */
+  frames?: number;
+  dropped?: number;
+  /** recordStarted: the stems it taps. */
+  stems?: number;
 }
+
+/** How a take's tap in the engine processor ended. */
+export interface EngineRecordResult {
+  frames: number;
+  dropped: number;
+}
+
+/** How long Rec and Stop wait for the processor's answer (Stop then drains what reached the ring). */
+const RECORD_REPLY_TIMEOUT_MS = 2000;
 
 const assetUrl = (file: string) => versionedAssetUrl(`wasm/${file}`, window.location.href);
 
@@ -115,6 +129,13 @@ export interface WorkletEngineBackend extends ScriptEngineLink {
   outputLatencySeconds(): number;
   /** Timed notes the engine found already rendered (NoteClock widens its margin on these). */
   lateNoteCount(): number;
+  /**
+   * A take starts: from the next quantum the processor writes master and stem frames (`stems`:
+   * module ids, AudioGraphEngine::setStemTaps) into `ring` (createRecordRing) for the take writer.
+   */
+  startRecording(ring: SharedArrayBuffer, stems: number[]): Promise<void>;
+  /** Ends the tap; resolves with what it wrote (null if the processor did not answer in time). */
+  stopRecording(): Promise<EngineRecordResult | null>;
 }
 
 let compiledEngine: Promise<WebAssembly.Module> | null = null;
@@ -165,6 +186,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let scratchPtr = 0;
   let scratchBytes = 0;
   let lastError: string | null = null;
+  let recordStopped: ((result: EngineRecordResult | null) => void) | null = null;
+  let recordStarted: ((error: string | null) => void) | null = null;
 
   /** One grow-only main-heap scratch buffer for the small int/float hand-offs below. */
   const scratch = (bytes: number): number => {
@@ -275,6 +298,14 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       console.error('Audio engine:', lastError);
     } else if (data.type === 'sampleAck') {
       onSampleAck(data.id ?? -1, data.generation ?? 0, data.remaining ?? -1);
+    } else if (data.type === 'recordStarted' || data.type === 'recordError') {
+      const settle = recordStarted;
+      recordStarted = null;
+      settle?.(data.type === 'recordError' ? (data.message ?? 'the engine could not start recording') : null);
+    } else if (data.type === 'recordStopped') {
+      const resolve = recordStopped;
+      recordStopped = null;
+      resolve?.({ frames: data.frames ?? 0, dropped: data.dropped ?? 0 });
     }
   };
 
@@ -291,6 +322,12 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
 
   const teardown = () => {
     running = false;
+    const resolve = recordStopped;
+    recordStopped = null;
+    resolve?.(null);
+    const settle = recordStarted;
+    recordStarted = null;
+    settle?.('the audio engine stopped');
     if (module.bespokeAudioRemote) delete module.bespokeAudioRemote;
     module._bespoke_set_audio_remote(0);
     try {
@@ -444,6 +481,41 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
 
     lateNoteCount() {
       return status ? status.doubles[SLOT_LATE_NOTES] : 0;
+    },
+
+    startRecording(ring: SharedArrayBuffer, stems: number[]) {
+      if (!node) return Promise.reject(new Error('the audio engine is not running'));
+      recordStarted?.('a newer take started');
+      const target = node;
+      return new Promise<void>((resolve, reject) => {
+        let timer = 0;
+        const settle = (error: string | null) => {
+          window.clearTimeout(timer);
+          if (recordStarted === settle) recordStarted = null;
+          if (error) reject(new Error(error));
+          else resolve();
+        };
+        timer = window.setTimeout(() => settle('the audio engine did not answer'), RECORD_REPLY_TIMEOUT_MS);
+        recordStarted = settle;
+        target.port.postMessage({ type: 'recordStart', ring, stems });
+      });
+    },
+
+    stopRecording() {
+      if (!node) return Promise.resolve(null);
+      recordStopped?.(null);
+      const target = node;
+      return new Promise<EngineRecordResult | null>((resolve) => {
+        let timer = 0;
+        const finish = (result: EngineRecordResult | null) => {
+          window.clearTimeout(timer);
+          if (recordStopped === finish) recordStopped = null;
+          resolve(result);
+        };
+        timer = window.setTimeout(() => finish(null), RECORD_REPLY_TIMEOUT_MS);
+        recordStopped = finish;
+        target.port.postMessage({ type: 'recordStop' });
+      });
     },
 
     openScriptChannel(moduleId: number) {

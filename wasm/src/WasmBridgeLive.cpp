@@ -184,6 +184,84 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId)
    return runtimeState().liveJsonBuffer.c_str();
 }
 
+// --- Recording: stem arming and taps (docs/wasm/samples.md#recording) -----------------------
+
+/** Arms (1) or disarms (0) a module for stem recording; 1 when that changed it. Session only. */
+EMSCRIPTEN_KEEPALIVE int bespoke_set_module_stem_armed(int moduleId, int armed)
+{
+   auto* c = canvas();
+   return c && c->setModuleStemArmed(moduleId, armed != 0) ? 1 : 0;
+}
+
+/** Armed modules, ascending: [{"id":3,"type":"oscillator","name":"Oscillator 3"}]. */
+EMSCRIPTEN_KEEPALIVE const char* bespoke_get_stem_armed_json(void)
+{
+   runtimeState().liveJsonBuffer = "[]";
+   auto* c = canvas();
+   if (!c)
+      return runtimeState().liveJsonBuffer.c_str();
+   std::ostringstream out;
+   out << "[";
+   bool first = true;
+   for (const int id : c->stemArmedModules())
+   {
+      const Module* module = c->getModule(id);
+      if (!module)
+         continue;
+      out << (first ? "" : ",") << "{\"id\":" << id << ",\"type\":\"" << escapeJson(module->getType())
+          << "\",\"name\":\"" << escapeJson(module->displayName()) << "\"}";
+      first = false;
+   }
+   out << "]";
+   runtimeState().liveJsonBuffer = out.str();
+   return runtimeState().liveJsonBuffer.c_str();
+}
+
+/** A take is recording (1) or not (0): armed modules draw a lit record dot while it does. */
+EMSCRIPTEN_KEEPALIVE void bespoke_set_recording_active(int active)
+{
+   if (auto* c = canvas())
+      c->setRecordingActive(active != 0);
+}
+
+/**
+ * Stem taps on this module's own engine, for the main-thread players (the AudioWorklet engine has
+ * bespoke_audio_set_stem_taps). Call between blocks; returns the taps set.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_set_stem_taps(const int* moduleIds, int count)
+{
+   auto& state = runtimeState();
+   return state.audioGraphEngine ? state.audioGraphEngine->setStemTaps(moduleIds, count) : 0;
+}
+
+/** Stem `stem`, channel 0/1, of the last bespoke_process_audio_block (planar floats); 0 when none. */
+EMSCRIPTEN_KEEPALIVE const float* bespoke_get_stem_buffer(int stem, int channel)
+{
+   auto& state = runtimeState();
+   return state.audioGraphEngine ? state.audioGraphEngine->stemChannel(stem, channel) : nullptr;
+}
+
+/**
+ * What lands under a drop at a canvas point (CSS pixels, the pointer-input space):
+ * {"moduleId":-1|id,"type":"sampler","worldX":..,"worldY":..}, or {} above the canvas.
+ */
+EMSCRIPTEN_KEEPALIVE const char* bespoke_drop_target_json(float x, float y)
+{
+   runtimeState().liveJsonBuffer = "{}";
+   auto* c = canvas();
+   int moduleId = -1;
+   float worldX = 0.0f, worldY = 0.0f;
+   if (!c || runtimeState().viewMode != 0 || !c->dropTarget(x, y, moduleId, worldX, worldY))
+      return runtimeState().liveJsonBuffer.c_str();
+   const Module* module = moduleId >= 0 ? c->getModule(moduleId) : nullptr;
+   std::ostringstream out;
+   out << "{\"moduleId\":" << (module ? moduleId : -1) << ",\"type\":\""
+       << escapeJson(module ? module->getType() : std::string()) << "\",\"worldX\":" << worldX
+       << ",\"worldY\":" << worldY << "}";
+   runtimeState().liveJsonBuffer = out.str();
+   return runtimeState().liveJsonBuffer.c_str();
+}
+
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_modules_json(void)
 {
    runtimeState().liveJsonBuffer = "[]";

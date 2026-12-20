@@ -1,6 +1,6 @@
-# Samples, looper, and export
+# Samples, looper, recording, and export
 
-The WASM host can import audio, play it from a Sampler, record a transport-quantized loop, and bounce the compiled graph faster than realtime.
+The WASM host can import audio, play it from a Sampler, record a transport-quantized loop, record takes of what plays (master, stems and MIDI), and bounce the compiled graph faster than realtime.
 
 ## Import
 
@@ -36,6 +36,20 @@ Note-triggered, 8-voice, allocation-free callback. Modes: one-shot, loop, gate. 
 Record / overdub / play, length quantized to bars from transport BPM. The record arena is preallocated on the UI thread (`LooperArenaPool`). Live input arrives through `bespoke_push_input_audio` (header **Mic** button): `src/audio/inputCapture.ts` runs `src/audio/processors/micCapture.worklet.js` as an AudioWorklet, which batches 512-frame mono chunks and posts them to the main thread, which pushes them into `InputAudioBus`. No SharedArrayBuffer is needed, so it works without cross-origin isolation. With the worklet engine (the cross-origin-isolated default) the capture worklet writes samples straight into the engine's shared input ring instead, and the main thread never sees them.
 
 The arena is planar stereo (2 × 16 s at 48 kHz, ~6 MB per looper). A loop records at the width of its audio input (the mic bus is mono); overdubbing a stereo input onto a mono loop widens it by copying L to R first.
+
+## Recording
+
+**● Rec** in the header records a *take*: what the engine renders, for as long as it runs, into the Origin Private File System. **■ m:ss** (or header **Stop**) ends it. **Takes** lists the saved ones.
+
+- **Files.** Each take is a directory `bespokesynth-takes/<takeId>/` holding `master.wav`, one `stem-<id>-<name>.wav` per armed module, `take.mid` when notes were played, and `take.json` (name, rate, frames, files, dropped frames, `complete`). WAVs are 32-bit float stereo at the context rate with the 58-byte IEEE-float header (RIFF, `fmt ` of 18 bytes, `fact`, `data`), so their data starts at byte 58. The WAV size field is the only length limit (4 GiB, about 3 h at 48 kHz); nothing is held in the WASM heap.
+- **Rendered, not re-captured.** A take is the signal the engine rendered, so an underrun on the way to the speakers never reaches the file. Rec presses Play first. SDL2 audio cannot record (Rec says so).
+- **Worklet engine (default).** `TakeRecorder` (`src/recording/takeRecorder.ts`) opens a take in `src/audio/processors/takeWriter.worker.js`, a dedicated Worker, and hands it and the engine processor one SharedArrayBuffer ring (`createRecordRing`: 4 s, a whole number of frames). After every quantum the processor copies the master and each stem into the ring as interleaved frames (`[L, R, stem0 L, stem0 R, ...]`); the worker drains it every 20 ms and writes with an OPFS sync access handle. A quantum that does not fit is dropped whole and counted (`droppedFrames`, shown in the takes list), never written in part. On Stop the processor reports the frames it wrote, and the worker finishes once all of them have arrived.
+- **Main-thread players** (`?audio=ring` / `port`). The graph already renders on the main thread, so the player hands every block it renders to a `MainThreadBlockTap` (`src/recording/blockTap.ts`), which batches 8192 frames and transfers each batch to the same worker.
+- **Crash safety.** The worker rewrites the WAV headers every second and `take.json` says `complete: false` until Stop, so a tab that closes mid-take leaves WAVs that open; the takes list reads their length from the file size and marks them incomplete.
+- **Stems.** Right-click a module with an audio output and choose **Arm stem** (at most 8; `output` and note/control modules cannot be armed). Armed modules show a dot in the title bar, lit red while a take records. Arming is per session (it is not saved in the patch) and is read when Rec starts; arming during a take applies to the next one. A stem is the module's own output (`AudioGraphEngine::setStemTaps`: `runAudioStep` copies its channels after `processAudio`, mono to both sides), so it holds what the module made, before the cables that follow it and whatever else they mix in. A module removed mid-take leaves its stem silent from then on.
+- **MIDI.** `take.mid` is a Standard MIDI File, format 1, 480 PPQ at the take's starting tempo: a tempo track, then **Performance** (QWERTY piano, MIDI in, script notes with no cable, as played) and **Graph** (what the patch played: sequencers, arpeggiator, chorder output and so on, from the same capture the MIDI output uses, `GraphNotePump.setCaptureListener`). A note still held at Stop gets its note-off there; a release whose press came before the take is left out.
+- **Into a Sampler.** **→ Sampler** on a take's WAV loads it into the patch's first Sampler (made if there is none). Dragging the row onto the canvas loads it into the Sampler under the pointer, or places a new Sampler at the drop point (`bespoke_drop_target_json`, `installTakeDropTarget`). The bytes are also stored by content hash like an imported sample, so a saved patch reloads them. Takes over 128 MB stay files (download them instead).
+- **API.** `__bespoke.startRecording()`, `stopRecording()`, `getRecordingState()`, `listTakes()`, `readTakeFile(takeId, file)`, `deleteTake(takeId)`, `loadTakeIntoSampler(takeId, file, x?, y?)`, `setStemArmed(id, armed)`, `getStemArmed()`. Tests: `tests/e2e/recording.spec.ts` (worklet, ring and port), `tests/unit/takeWriter.test.ts`, `takeRecorder.test.ts`, `recording.test.ts`, the recording section of `engineProcessor.test.ts`, and `test_stems` (C++).
 
 ## Offline render
 

@@ -254,6 +254,12 @@ namespace bespoke
             if (output[ch])
                std::memset(output[ch], 0, static_cast<size_t>(numSamples) * sizeof(float));
          }
+         // Stems are silent wherever their module does not run this block (stopped, bypassed).
+         for (int stem = 0; stem < mStemCount; ++stem)
+         {
+            for (int ch = 0; ch < 2; ++ch)
+               std::memset(stemBuffer(stem, ch), 0, static_cast<size_t>(std::min(numSamples, kMaxBlockSize)) * sizeof(float));
+         }
 
          adoptSnapshot(graph);
          drainParamQueue(graph);

@@ -88,6 +88,7 @@ int main()
    test_timed_notes();
    test_modulation();
    test_feedback();
+   test_stems();
    test_param_ramps();
    test_latency();
    test_sound_quality();

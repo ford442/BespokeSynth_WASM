@@ -141,6 +141,7 @@ void test_audio_worklet_engine_abi();
 void test_timed_notes();
 void test_modulation();
 void test_feedback();
+void test_stems();
 void test_param_ramps();
 void test_latency();
 void test_sound_quality();

@@ -15,6 +15,7 @@ import { AUDIO_BACKEND_PORT } from './audioHealth';
 import { portWorkletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
 import type { WorkletRingBackend } from './workletRingBackend';
+import type { BlockTap } from '../recording/blockTap';
 
 const BLOCK_FRAMES = 128;
 /** Blocks rendered per producer tick at most, so a long stall catches up in steps, not one long task. */
@@ -54,6 +55,7 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
   let framesSent = 0;
   let framesConsumed = 0;
   let underrunFrames = 0;
+  let blockTap: BlockTap | null = null;
 
   const syncHealth = () => {
     module._bespoke_set_audio_queue_stats(Math.max(0, framesSent - framesConsumed), capacityFrames, underrunFrames);
@@ -76,6 +78,7 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
       const chunk = new Float32Array(blocks * BLOCK_FRAMES * 2);
       for (let b = 0; b < blocks; b += 1) {
         module._bespoke_process_audio_block(heapBufferPtr, BLOCK_FRAMES);
+        blockTap?.captureBlock(module, heapBufferPtr, BLOCK_FRAMES);
         // Emscripten replaces module.HEAPF32 when the heap grows, so read it after the call.
         const start = heapBufferPtr >> 2;
         chunk.set(module.HEAPF32.subarray(start, start + BLOCK_FRAMES * 2), b * BLOCK_FRAMES * 2);
@@ -204,6 +207,10 @@ export function createWorkletPortBackend(module: BespokeSynthModule): WorkletRin
 
     setProcessorErrorHandler(handler) {
       processorErrorHandler = handler;
+    },
+
+    setBlockTap(tap) {
+      blockTap = tap;
     },
 
     getContext() {

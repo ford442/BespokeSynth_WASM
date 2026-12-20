@@ -63,6 +63,18 @@ namespace bespoke
          return moduleAtWorldLocked(canvasToWorldX(screenX), canvasToWorldY(screenY));
       }
 
+      bool ModuleCanvas::dropTarget(float screenX, float screenY, int& moduleId, float& worldX, float& worldY) const
+      {
+         Lock lock(mMutex);
+         moduleId = -1;
+         if (screenY < kTitleBarHeight)
+            return false;
+         worldX = canvasToWorldX(screenX);
+         worldY = canvasToWorldY(screenY);
+         moduleId = moduleAtWorldLocked(worldX, worldY);
+         return true;
+      }
+
       void ModuleCanvas::onMouseDown(float x, float y, int button, int modifiers)
       {
          Lock lock(mMutex);
