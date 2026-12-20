@@ -59,5 +59,6 @@ flowchart LR
 | `wasm/src/AudioGraphNodes.cpp` | One piece: modulation and audio steps in plan order, host output |
 | `wasm/src/AudioGraphModulation.cpp` | Modulation cables onto controls: per-piece params, audio-rate signals, held values |
 | `wasm/src/AudioGraphFeedback.cpp` | Feedback cables: a 128-frame ring per loop-closing cable, read into its delayed slot each piece |
+| `wasm/src/AudioGraphLatency.cpp` | Latency compensation: delay rings for audio inputs that arrive ahead of a step's slowest input |
 
 For desktop architecture, see [`docs/DEVELOPER_CONTEXT.md`](../DEVELOPER_CONTEXT.md). For WASM-specific decisions, this directory is canonical.

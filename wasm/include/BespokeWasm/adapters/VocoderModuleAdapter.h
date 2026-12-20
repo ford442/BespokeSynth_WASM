@@ -50,6 +50,9 @@ namespace bespoke
          float overlap[kFrame]{};
          float outFifo[kHop]{};
          int hopFill = 0;
+         /** The dry carrier, kFrame samples late so it lines up with the wet output. */
+         float dryDelay[kFrame]{};
+         int dryPos = 0;
 
          int bandCount = 0;
          int bandStart[kMaxBands + 1]{};
@@ -66,6 +69,8 @@ namespace bespoke
          ModuleCategory category() const override { return ModuleCategory::AudioEffect; }
          WasmAudioRole audioRole() const override { return WasmAudioRole::AudioProcessor; }
          bool sumsAudioInputs() const override { return false; }
+         /** A sample reaches the wet output one STFT frame later (it enters the last hop of the frame). */
+         int latencySamples() const override { return VocoderAdapterRuntimeState::kFrame; }
          int outputChannelCount(const void* params, const WasmAudioProcessContext& context) const override;
 
          ParamTable paramTable() const override;

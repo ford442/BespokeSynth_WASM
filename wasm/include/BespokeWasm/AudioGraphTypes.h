@@ -101,6 +101,9 @@ namespace bespoke
          float depth = 0.0f; // the snapshot's depth; ParamChange kModDepthParamBase + ordinal updates it live
       };
 
+      /** Most frames the plan delays one audio input to line it up with a slower path. */
+      constexpr int kMaxLatencyCompensationFrames = 8192;
+
       /** Frames a feedback cable delays its signal: one 128-frame render quantum. */
       constexpr int kFeedbackDelayFrames = 128;
 
@@ -145,6 +148,8 @@ namespace bespoke
          PlanRange heldRoutes;
          /** feedbackLineIndices: feedback cables from this step, written to their rings once it has run. */
          PlanRange feedbackWrites;
+         /** Frames the step's audio output lags the graph's sources (its slowest input plus its own latency). */
+         int32_t latency = 0;
          bool hasNoteCable = false;
          bool hasPulseCable = false;
       };
@@ -193,6 +198,13 @@ namespace bespoke
          std::vector<int> notePortFilters; // parallel; -1 = any, else WasmNoteEvent::outputPort
          std::vector<int> pulseScratchSlots;
          std::vector<int> auxOutputSlots; // audio buffer slot per extra Audio output, in port order
+         /**
+          * Parallel to audioInputSlots: frames the engine delays that input so it lines up with the
+          * step's slowest input (latency compensation). 0 for feedback inputs and aligned ones.
+          */
+         std::vector<int> audioInputDelays;
+         int compensationFrames = 0; // sum of audioInputDelays (sizes the engine's delay rings)
+         int outputLatency = 0; // the Output step's latency: what the graph adds before the host
          /** Largest audio fan-in of any step (sizes the engine's per-step input scratch). */
          int maxAudioFanIn = 0;
 

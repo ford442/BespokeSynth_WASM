@@ -265,6 +265,10 @@ namespace bespoke
             input.channels[1] = input.numChannels == 2 ? audioSlotBuffer(inputSlot, 1, numSamples) : left;
             input.port = inputPorts[inputIndex];
             const size_t mixIndex = step.audioInputs.begin + inputIndex;
+            // A faster path waits for the step's slowest input (latency compensation).
+            const int delay = mixIndex < plan.audioInputDelays.size() ? plan.audioInputDelays[mixIndex] : 0;
+            if (delay > 0)
+               delayAudioInput(piece, mixIndex, delay, audioInputCount, input);
             const PlanChannelMix mix =
             mixIndex < plan.audioInputMix.size() ? plan.audioInputMix[mixIndex] : PlanChannelMix::AsIs;
             if (mix == PlanChannelMix::ToMono && input.numChannels == 2)

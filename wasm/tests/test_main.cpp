@@ -88,6 +88,8 @@ int main()
    test_timed_notes();
    test_modulation();
    test_feedback();
+   test_param_ramps();
+   test_latency();
    // Last: it re-initializes the shared health counters and SampleStore device rate.
    test_audio_worklet_engine_abi();
 

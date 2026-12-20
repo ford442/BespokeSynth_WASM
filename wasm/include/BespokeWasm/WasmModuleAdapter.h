@@ -275,6 +275,12 @@ namespace bespoke
           */
          virtual bool sumsAudioInputs() const { return true; }
          /**
+          * Frames this module's audio output lags its input (an FFT frame, a lookahead). A constant:
+          * the plan adds it up along each path and delays the faster inputs of any module where
+          * paths meet, so they arrive together (AudioProcessPlan::audioInputDelays).
+          */
+         virtual int latencySamples() const { return 0; }
+         /**
           * Channels this module writes this block (1 or 2). Called on the audio
           * thread with audioInputs/inputChannels filled; numChannels is not set
           * yet. The default follows the widest input, so mono chains stay mono

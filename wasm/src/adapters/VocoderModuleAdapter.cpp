@@ -217,7 +217,11 @@ namespace bespoke
             const int at = State::kFrame - State::kHop + state.hopFill;
             state.carrierHistory[at] = carrier;
             state.modulatorHistory[at] = modulator;
-            out[i] = state.outFifo[state.hopFill] * wetGain + carrier * dryGain;
+            // Dry and wet both one frame late, so the mix knob blends aligned signals.
+            const float dry = state.dryDelay[state.dryPos];
+            state.dryDelay[state.dryPos] = carrier;
+            state.dryPos = state.dryPos + 1 == State::kFrame ? 0 : state.dryPos + 1;
+            out[i] = state.outFifo[state.hopFill] * wetGain + dry * dryGain;
             if (++state.hopFill == State::kHop)
             {
                state.hopFill = 0;

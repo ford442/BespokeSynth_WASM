@@ -286,12 +286,17 @@ namespace bespoke
              static_cast<int>(mInputScratch.size()) < numSamples)
             return;
          if (mFeedbackRing.size() < plan.feedbackLines.size() * 2u * static_cast<size_t>(kFeedbackDelayFrames) ||
-             mFeedbackChannels.size() < plan.feedbackLines.size())
+             mFeedbackChannels.size() < plan.feedbackLines.size() ||
+             mCompensationArena.size() < static_cast<size_t>(plan.compensationFrames) * 2u ||
+             mCompensationOffset.size() < plan.audioInputDelays.size() ||
+             mCompensationScratch.size() <
+             static_cast<size_t>(plan.maxAudioFanIn) * 2u * static_cast<size_t>(mPreparedBlockSize))
          {
             mSkippedNodes.fetch_add(graph.nodes.size(), std::memory_order_relaxed);
             return;
          }
          syncFeedbackLines(plan);
+         syncCompensation(plan);
          // Event and input scratch are sized by prepareRuntimeStates for this plan.
          if (mNoteSourceCounts.size() < plan.noteSourcePlans.size() ||
              mPulseSourceCounts.size() < plan.pulseSourceNodeIndices.size() ||

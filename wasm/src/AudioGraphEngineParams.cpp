@@ -202,6 +202,7 @@ namespace bespoke
 
       void AudioGraphEngine::advanceSmoothers(const AudioGraphSnapshot& graph, int numSamples, float sampleRate)
       {
+         mPieceRampCount = 0;
          if (!mLiveParamsValid)
             return;
          auto& registry = WasmModuleAdapterRegistry::instance();
@@ -217,6 +218,7 @@ namespace bespoke
             }
             const float blockMs = 1000.0f * static_cast<float>(numSamples) / sampleRate;
             const float coeff = 1.0f - std::exp(-blockMs / smoother.smoothingMs);
+            const float from = smoother.current;
             smoother.current += (smoother.target - smoother.current) * coeff;
             const float span = std::max(std::fabs(smoother.target), 1.0f);
             if (std::fabs(smoother.target - smoother.current) <= span * 1.0e-4f)
@@ -226,6 +228,12 @@ namespace bespoke
             }
             std::memcpy(mLiveParams.data() + smoother.liveOffset, &smoother.current, sizeof(float));
             const AudioGraphNode& node = graph.nodes[static_cast<size_t>(smoother.nodeIndex)];
+            if (smoother.liveOffset >= node.paramOffset && mPieceRampCount < kMaxParamSmoothers)
+            {
+               mScratch->pieceRamps[static_cast<size_t>(mPieceRampCount++)] = {
+                  smoother.nodeIndex, smoother.liveOffset - node.paramOffset, from, smoother.current
+               };
+            }
             if (const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex))
                adapter->finalizeParams(mLiveParams.data() + node.paramOffset);
          }

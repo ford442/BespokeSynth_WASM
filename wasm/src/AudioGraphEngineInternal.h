@@ -70,6 +70,7 @@ namespace bespoke
          std::array<ParamChange, kParamQueueCapacity> paramQueue{};
          std::array<ParamChange, kRecentParamCapacity> recentParams{};
          std::array<ParamSmoother, kMaxParamSmoothers> smoothers{};
+         std::array<PieceRamp, kMaxParamSmoothers> pieceRamps{}; // mPieceRampCount used
       };
 
       /** One piece of a block: frames [offset, offset + numSamples) rendered with one set of notes. */

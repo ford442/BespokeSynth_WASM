@@ -223,6 +223,15 @@ namespace bespoke
             bool active = false;
          };
 
+         /** A smoothed control's move over the current piece: a kParamAudioRate control ramps per sample. */
+         struct PieceRamp
+         {
+            int nodeIndex = -1;
+            uint32_t paramOffset = 0; // byte offset of the float in the node's Params
+            float from = 0.0f; // the value the previous piece ended on
+            float to = 0.0f; // the value this piece ends on (the live param)
+         };
+
          void* stateFor(const AudioGraphNode& node);
          /** Prepared runtime state of `node` (no allocation); false when it was never prepared. */
          bool preparedState(int nodeIndex, const AudioGraphNode& node, void*& state);
@@ -322,6 +331,7 @@ namespace bespoke
                                     const WasmModuleAdapter& adapter,
                                     WasmAudioProcessContext* context);
          void clearParamSignals(const Piece& piece, int nodeIndex);
+         const PieceRamp* pieceRampFor(int nodeIndex, uint32_t paramOffset) const;
          /** Stores the last value of each route from `step` into an event emitter (read next piece). */
          void sampleHeldRoutes(const Piece& piece, const PlanStep& step);
          float routeDepth(const AudioProcessPlan& plan, uint32_t routeIndex) const;
@@ -337,6 +347,10 @@ namespace bespoke
          void loadFeedbackLines(const Piece& piece);
          /** Writes `step`'s output into the rings of the feedback cables leaving it. */
          void storeFeedbackLines(const Piece& piece, const PlanStep& step);
+         /** Lays out (and clears) the compensation rings when the plan's input delays differ from the last. */
+         void syncCompensation(const AudioProcessPlan& plan);
+         /** `input` read `delay` frames late through the ring of plan input `inputIndex`. */
+         void delayAudioInput(const Piece& piece, size_t inputIndex, int delay, int scratchIndex, WasmAudioInput& input);
 
          void pushMidiOut(const WasmNoteEvent* notes, int count);
          void flushMidiOutHeld();
@@ -377,11 +391,20 @@ namespace bespoke
          std::vector<uint8_t> mModulatedParams; // one node's Params with its cables applied
          std::vector<const float*> mParamSignalPtrs; // by ParamId, for the step being run
          std::vector<float> mParamSignalArena; // maxAudioRateParams blocks
+         bool mParamSignalsSet = false; // mParamSignalPtrs holds a signal (clearParamSignals resets)
+         int mPieceRampCount = 0; // ProcessScratch::pieceRamps filled by advanceSmoothers this piece
 
          // Feedback rings (prepareRuntimeStates sizes them): 2 x kFeedbackDelayFrames per line.
          std::vector<float> mFeedbackRing;
          std::vector<uint8_t> mFeedbackChannels; // channels last written per line (1 = mono)
          int mFeedbackPos = 0; // frame of the rings the next piece reads, then writes
+
+         // Latency compensation (prepareRuntimeStates sizes it): a 2-channel ring per delayed input.
+         std::vector<float> mCompensationArena; // 2 x compensationFrames
+         std::vector<int> mCompensationOffset; // parallel to audioInputSlots: ring start, -1 for none
+         std::vector<int> mCompensationPos;
+         std::vector<float> mCompensationScratch; // maxAudioFanIn x 2 blocks: the delayed inputs
+         uint64_t mCompensationSignature = 0;
          uint64_t mFeedbackSignature = 0;
 
          // Live parameters: the adopted snapshot's arena with queued changes applied.

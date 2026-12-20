@@ -136,10 +136,32 @@ namespace bespoke
          growTo(mDownmixScratch, static_cast<size_t>(plan.maxAudioFanIn) * static_cast<size_t>(mPreparedBlockSize));
          growTo(mRouteDepth, plan.paramRoutes.size());
          growTo(mRouteHeld, plan.paramRoutes.size());
-         growTo(mParamSignalPtrs, static_cast<size_t>(plan.maxModulatedParams));
-         growTo(mParamSignalArena, static_cast<size_t>(plan.maxAudioRateParams) * static_cast<size_t>(mPreparedBlockSize));
+         // Signals per audio-rate control: from its cables, or the ramp of its smoother (any node).
+         size_t maxTable = static_cast<size_t>(plan.maxModulatedParams);
+         size_t maxAudioRate = static_cast<size_t>(plan.maxAudioRateParams);
+         for (const auto& node : graph.nodes)
+         {
+            const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
+            if (!adapter)
+               continue;
+            const ParamTable table = adapter->paramTable();
+            const size_t audioRate = static_cast<size_t>(std::count_if(table.begin(), table.end(),
+                                                                       [](const ParamDescriptor& param)
+                                                                       {
+                                                                          return (param.flags & kParamAudioRate) != 0;
+                                                                       }));
+            if (audioRate > 0)
+               maxTable = std::max(maxTable, table.size());
+            maxAudioRate = std::max(maxAudioRate, audioRate);
+         }
+         growTo(mParamSignalPtrs, maxTable);
+         growTo(mParamSignalArena, maxAudioRate * static_cast<size_t>(mPreparedBlockSize));
          growTo(mFeedbackRing, plan.feedbackLines.size() * 2u * static_cast<size_t>(kFeedbackDelayFrames));
          growTo(mFeedbackChannels, plan.feedbackLines.size());
+         growTo(mCompensationArena, static_cast<size_t>(plan.compensationFrames) * 2u);
+         growTo(mCompensationOffset, plan.audioInputDelays.size());
+         growTo(mCompensationPos, plan.audioInputDelays.size());
+         growTo(mCompensationScratch, static_cast<size_t>(plan.maxAudioFanIn) * 2u * static_cast<size_t>(mPreparedBlockSize));
          uint32_t maxParamSize = 0;
          for (const auto& node : graph.nodes)
             maxParamSize = std::max(maxParamSize, node.paramSize);

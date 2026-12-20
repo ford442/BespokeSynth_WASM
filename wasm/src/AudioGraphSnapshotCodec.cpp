@@ -165,6 +165,7 @@ namespace bespoke
                return false;
             const size_t audioInputs = plan.audioInputSlots.size();
             if (plan.audioInputPorts.size() != audioInputs || plan.audioInputMix.size() != audioInputs ||
+                plan.audioInputDelays.size() != audioInputs ||
                 plan.notePortFilters.size() != plan.noteScratchSlots.size())
                return false;
             if (!slotsBelow(plan.noteScratchSlots, static_cast<int>(plan.noteSourcePlans.size())) ||
@@ -218,6 +219,16 @@ namespace bespoke
                   return false;
             }
             if (!slotsBelow(plan.heldRouteIndices, static_cast<int>(plan.paramRoutes.size())))
+               return false;
+            // Latency compensation: each delay bounded, and their sum is what sizes the engine's rings.
+            int64_t compensation = 0;
+            for (int delay : plan.audioInputDelays)
+            {
+               if (delay < 0 || delay > kMaxLatencyCompensationFrames)
+                  return false;
+               compensation += delay;
+            }
+            if (compensation != plan.compensationFrames || plan.outputLatency < 0)
                return false;
             // Feedback lines: both ends one kind of slot, the delayed one always present.
             for (const PlanFeedbackLine& line : plan.feedbackLines)
@@ -311,6 +322,8 @@ namespace bespoke
          w.value(static_cast<int32_t>(plan.maxAudioFanIn));
          w.value(static_cast<int32_t>(plan.maxModulatedParams));
          w.value(static_cast<int32_t>(plan.maxAudioRateParams));
+         w.value(static_cast<int32_t>(plan.compensationFrames));
+         w.value(static_cast<int32_t>(plan.outputLatency));
          w.array(plan.steps);
          w.array(plan.noteSourceNodeIndices);
          w.array(plan.noteSourcePlans);
@@ -320,6 +333,7 @@ namespace bespoke
          w.array(plan.audioInputSlots);
          w.array(plan.audioInputPorts);
          w.array(plan.audioInputMix);
+         w.array(plan.audioInputDelays);
          w.array(plan.modulationInputs);
          w.array(plan.noteScratchSlots);
          w.array(plan.notePortFilters);
@@ -398,6 +412,8 @@ namespace bespoke
          int32_t maxAudioFanIn = 0;
          int32_t maxModulatedParams = 0;
          int32_t maxAudioRateParams = 0;
+         int32_t compensationFrames = 0;
+         int32_t outputLatency = 0;
          r.value(valid);
          r.value(hasCycle);
          r.value(performanceNotes);
@@ -408,6 +424,8 @@ namespace bespoke
          r.value(maxAudioFanIn);
          r.value(maxModulatedParams);
          r.value(maxAudioRateParams);
+         r.value(compensationFrames);
+         r.value(outputLatency);
          r.array(plan.steps);
          r.array(plan.noteSourceNodeIndices);
          r.array(plan.noteSourcePlans);
@@ -417,6 +435,7 @@ namespace bespoke
          r.array(plan.audioInputSlots);
          r.array(plan.audioInputPorts);
          r.array(plan.audioInputMix);
+         r.array(plan.audioInputDelays);
          r.array(plan.modulationInputs);
          r.array(plan.noteScratchSlots);
          r.array(plan.notePortFilters);
@@ -442,6 +461,8 @@ namespace bespoke
          plan.maxAudioFanIn = maxAudioFanIn;
          plan.maxModulatedParams = maxModulatedParams;
          plan.maxAudioRateParams = maxAudioRateParams;
+         plan.compensationFrames = compensationFrames;
+         plan.outputLatency = outputLatency;
 
          for (auto& node : decoded.nodes)
          {

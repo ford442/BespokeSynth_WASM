@@ -226,6 +226,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphNodes.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphModulation.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphFeedback.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphLatency.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
@@ -607,6 +608,8 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
     ${BESPOKE_WASM_DIR}/tests/test_modulation.cpp
     ${BESPOKE_WASM_DIR}/tests/test_feedback.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_param_ramps.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_adapters.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_correctness.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_io.cpp

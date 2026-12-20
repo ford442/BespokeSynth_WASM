@@ -177,11 +177,13 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_engine_stats_json(void)
    const ModuleCanvas::Stats canvas = state.canvas ? state.canvas->stats() : ModuleCanvas::Stats{};
    const AudioGraphEngine::Stats engine =
    state.audioGraphEngine ? state.audioGraphEngine->stats() : AudioGraphEngine::Stats{};
+   const auto snapshot = state.canvas ? state.canvas->getAudioGraphSnapshot() : nullptr;
+   const int graphLatency = snapshot ? snapshot->processPlan.outputLatency : 0;
    snprintf(json, sizeof(json),
             "{\"planCompiles\":%llu,\"publishCount\":%llu,\"paramChangesSent\":%llu,\"generation\":%llu,"
             "\"paramSeq\":%u,\"remote\":%s,\"prepareCount\":%llu,\"adoptCount\":%llu,"
             "\"paramChangesApplied\":%llu,\"paramChangesDropped\":%llu,\"paramChangesStale\":%llu,"
-            "\"skippedNodes\":%llu,\"residentBytes\":%llu,\"resourceBudget\":%llu}",
+            "\"skippedNodes\":%llu,\"residentBytes\":%llu,\"resourceBudget\":%llu,\"graphLatencyFrames\":%d}",
             static_cast<unsigned long long>(audioPlanCompileCount()),
             static_cast<unsigned long long>(canvas.publishCount),
             static_cast<unsigned long long>(canvas.paramChangesSent),
@@ -193,7 +195,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_engine_stats_json(void)
             static_cast<unsigned long long>(engine.paramChangesStale),
             static_cast<unsigned long long>(engine.skippedNodes),
             static_cast<unsigned long long>(residentResourceBytes()),
-            static_cast<unsigned long long>(resourceBudget()));
+            static_cast<unsigned long long>(resourceBudget()), graphLatency);
    return json;
 }
 

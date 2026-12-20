@@ -694,6 +694,7 @@ namespace bespoke
 
          plan.steps.reserve(topoModuleIds.size());
          std::vector<int> readSlots;
+         std::unordered_map<int, int> latencyByModuleId; // placed steps' output latency
 
          for (int moduleId : topoModuleIds)
          {
@@ -715,10 +716,19 @@ namespace bespoke
             const auto audioInputs = audioInputsByDest.find(moduleId);
             {
                const size_t begin = plan.audioInputSlots.size();
+               int slowestInput = 0;
                if (audioInputs != audioInputsByDest.end())
                {
                   for (const SignalEdge& edge : audioInputs->second)
                   {
+                     // Feedback inputs are already late by design and take no part in compensation.
+                     int inputLatency = -1;
+                     if (edge.feedbackLine < 0)
+                     {
+                        const auto latency = latencyByModuleId.find(edge.sourceId);
+                        inputLatency = latency != latencyByModuleId.end() ? latency->second : 0;
+                        slowestInput = std::max(slowestInput, inputLatency);
+                     }
                      int slot = feedbackSignal(edge.feedbackLine).slot;
                      if (edge.feedbackLine < 0)
                      {
@@ -730,10 +740,20 @@ namespace bespoke
                      plan.audioInputSlots.push_back(slot);
                      plan.audioInputPorts.push_back(edge.destPort);
                      plan.audioInputMix.push_back(channelMixFor(adapter, edge.destPort));
+                     plan.audioInputDelays.push_back(inputLatency); // the input's latency until slowestInput is known
                      readSlots.push_back(slot);
                   }
                }
                step.audioInputs = rangeSince(plan.audioInputSlots, begin);
+               // Faster inputs wait for the slowest one; the step adds its own latency on top.
+               for (size_t i = begin; i < plan.audioInputDelays.size(); ++i)
+               {
+                  int& delay = plan.audioInputDelays[i];
+                  delay = delay < 0 ? 0 : std::min(slowestInput - delay, kMaxLatencyCompensationFrames);
+                  plan.compensationFrames += delay;
+               }
+               step.latency = slowestInput + (adapter ? std::max(0, adapter->latencySamples()) : 0);
+               latencyByModuleId[moduleId] = step.latency;
                plan.maxAudioFanIn = std::max(plan.maxAudioFanIn, static_cast<int>(step.audioInputs.count));
             }
 
@@ -828,6 +848,7 @@ namespace bespoke
             {
                plan.outputNodeIndex = nodeIndex;
                plan.outputBufferSlot = step.outBufferSlot;
+               plan.outputLatency = step.latency;
             }
 
             plan.steps.push_back(step);
