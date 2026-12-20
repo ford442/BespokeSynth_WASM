@@ -29,6 +29,8 @@ public:
    static bool probeSupport(const char* canvasSelector = "#canvas");
    static const char* getLastError();
    static void setPreserveDrawingBuffer(bool enabled);
+   /** Context power preference for the next initialize(): low power unless enabled. */
+   static void setHighPerformance(bool enabled);
 
    bool initialize(const char* canvasSelector);
    bool isInitialized() const { return mContext != 0; }

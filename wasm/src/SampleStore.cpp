@@ -86,6 +86,43 @@ namespace bespoke
          return id;
       }
 
+      int SampleStore::convertResidentTo(int sampleRate)
+      {
+         if (sampleRate <= 0)
+            return 0;
+         std::vector<std::pair<int, SampleBufferPtr>> stale;
+         {
+            std::lock_guard<RtMutex> lock(mMutex);
+            for (size_t id = 0; id < mSlots.size(); ++id)
+            {
+               const SampleBufferPtr& buffer = mSlots[id].buffer;
+               if (buffer && buffer->sampleRate() != sampleRate)
+                  stale.emplace_back(static_cast<int>(id), buffer);
+            }
+         }
+         int converted = 0;
+         for (const auto& [id, old] : stale)
+         {
+            const int frames = old->frameCount();
+            std::vector<float> planar;
+            for (int ch = 0; ch < old->channelCount(); ++ch)
+            {
+               std::vector<float> plane = resampleMonoCatmullRom(old->channelData(ch), frames, old->sampleRate(), sampleRate);
+               planar.insert(planar.end(), plane.begin(), plane.end());
+            }
+            auto buffer = std::make_shared<SampleBuffer>(std::move(planar), old->channelCount(), sampleRate,
+                                                         old->hash(), old->name());
+            buffer->setId(id);
+            std::lock_guard<RtMutex> lock(mMutex);
+            // Replaced or evicted while resampling: the newer state wins.
+            if (mSlots[static_cast<size_t>(id)].buffer != old)
+               continue;
+            installLocked(id, std::move(buffer), 0);
+            ++converted;
+         }
+         return converted;
+      }
+
       const SampleBuffer* SampleStore::findById(int id) const
       {
          std::lock_guard<RtMutex> lock(mMutex);

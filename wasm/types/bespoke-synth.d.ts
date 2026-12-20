@@ -27,6 +27,17 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     // Rendering
     _bespoke_set_frame_delta(deltaSeconds: number): void;
     _bespoke_render(): void;
+    /** Draws only when something changed or live content is due; 1 when a frame was drawn. */
+    _bespoke_render_if_needed(): number;
+    /** 1 when `_bespoke_render_if_needed` would draw now. */
+    _bespoke_needs_redraw(): number;
+    _bespoke_request_redraw(): void;
+    _bespoke_set_live_redraw_hz(hz: number): void;
+    _bespoke_get_host_render_skip_count(): number;
+    /** Advances on every change the saved patch could contain; equal values mean no change. */
+    _bespoke_get_edit_generation(): number;
+    _bespoke_set_gpu_power_preference(preference: number): void;
+    _bespoke_get_gpu_power_preference(): number;
     _bespoke_resize(width: number, height: number): void;
     _bespoke_reset_host_counters(): void;
     _bespoke_get_host_render_count(): number;

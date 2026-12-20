@@ -301,6 +301,11 @@ void test_engine_acceptance_cpu_budget()
    const double p99 = times[times.size() * 99 / 100];
    printf("  128-frame block: p50 %.3f ms, p99 %.3f ms (period %.3f ms, p99 %.0f%%)\n", p50, p99, periodMs,
           100.0 * p99 / periodMs);
+   // One machine-readable line the CI perf job collects into its artifact (scripts/collect_perf.py).
+   printf(
+   "BESPOKE_PERF_JSON {\"bench\":\"engine_64_node_block\",\"blockFrames\":%d,\"sampleRate\":%d,"
+   "\"periodMs\":%.4f,\"p50Ms\":%.4f,\"p99Ms\":%.4f,\"p99PeriodPercent\":%.2f,\"budgetPeriodPercent\":50}\n",
+   kBlock, static_cast<int>(kRate), periodMs, p50, p99, 100.0 * p99 / periodMs);
    TEST("The 64-node patch is audible and runs without RT allocations", peak > 0.01 && std::isfinite(peak));
 #if defined(BESPOKE_WASM_INSTRUMENTED_TESTS)
    printf("  (timing threshold skipped for the instrumented build)\n");

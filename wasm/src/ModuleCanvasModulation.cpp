@@ -193,7 +193,7 @@ namespace bespoke
 
       std::vector<ModuleCanvas::ModulationInfo> ModuleCanvas::modulationsOf(int moduleId, const std::string& control) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          std::vector<ModulationInfo> result;
          const auto module = mModules.find(moduleId);
          if (module == mModules.end())

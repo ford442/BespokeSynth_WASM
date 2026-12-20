@@ -147,7 +147,7 @@ namespace bespoke
       void ModuleCanvas::renderHoverHelp(Renderer2D& renderer, int viewWidth, int viewHeight)
       {
          // About a third of a second of dwell before the tooltip shows, as on the desktop.
-         constexpr int kDwellFrames = 20;
+         constexpr int kDwellFrames = kHoverDwellFrames;
          constexpr float kFont = 10.0f;
          constexpr float kMaxWidth = 240.0f;
          constexpr float kPad = 6.0f;
@@ -188,7 +188,7 @@ namespace bespoke
 
       ModuleCanvas::RenderStats ModuleCanvas::lastRenderStats() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mRenderStats;
       }
 
@@ -225,9 +225,45 @@ namespace bespoke
          renderer.stroke();
       }
 
+      bool ModuleCanvas::moduleOnScreenLocked(const Module& module) const
+      {
+         constexpr float kCullMargin = 12.0f; // as in render(): strokes, glow and port circles
+         const float x = worldToScreenX(module.getX());
+         const float y = worldToScreenY(module.getY());
+         return x + module.getWidth() * mScale >= -kCullMargin && x <= static_cast<float>(mViewWidth) + kCullMargin &&
+                y + module.visualHeight() * mScale >= kTitleBarHeight - kCullMargin &&
+                y <= static_cast<float>(mViewHeight) + kCullMargin;
+      }
+
+      bool ModuleCanvas::needsRedraw() const
+      {
+         ReadLock lock(mMutex);
+         if (mMutex.revision.load(std::memory_order_relaxed) != mDrawnRevision)
+            return true;
+         // The tooltip appears after a dwell counted in drawn frames, so it needs them to arrive.
+         return mHoverModuleId >= 0 && mHoverFrames < kHoverDwellFrames;
+      }
+
+      bool ModuleCanvas::hasLiveContent() const
+      {
+         ReadLock lock(mMutex);
+         const bool playing = mTransport && mTransport->isPlaying();
+         // The docked analyzer needs the same room render() asks for.
+         if (mShowAnalyzer && playing && mViewWidth >= 40 && mViewHeight >= 175)
+            return true;
+         for (const auto& [id, module] : mModules)
+         {
+            if (module->wantsLiveFrames(playing) && moduleOnScreenLocked(*module))
+               return true;
+         }
+         return false;
+      }
+
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
+         // Taken first: a mutation after this point (another thread, a callback) asks for the next frame.
+         mDrawnRevision = mMutex.revision.load(std::memory_order_relaxed);
          mViewWidth = viewWidth;
          mViewHeight = viewHeight;
          mRenderStats = {};

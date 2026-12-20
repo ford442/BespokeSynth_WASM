@@ -98,3 +98,4 @@ DerivedData/
 
 # Code scanning
 _codeql_detected_source_root
+perf/

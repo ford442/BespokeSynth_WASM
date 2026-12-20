@@ -1,5 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { versionedAssetUrl } from '../app/assetUrl';
+import { sharedAudioContext } from './sharedAudioContext';
 
 export interface InputCaptureHandle {
   stop: () => void;
@@ -15,8 +16,8 @@ export interface InputCaptureOptions {
   ring?: SharedArrayBuffer;
   setActive?: (active: boolean) => void;
   /**
-   * The context that already plays the graph (worklet engine or ring). Reusing it avoids a second
-   * device stream and clock; it is left open on stop. Without one, capture opens and closes its own.
+   * The context that already plays the graph (worklet engine or ring). Without one, capture uses
+   * the page's shared context (src/audio/sharedAudioContext.ts); either way it is left open on stop.
    */
   context?: AudioContext | null;
 }
@@ -79,8 +80,8 @@ export async function startInputCapture(
   options: InputCaptureOptions = {},
 ): Promise<InputCaptureHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS, video: false });
-  const ownsContext = !options.context;
-  const context = options.context ?? new AudioContext();
+  // The page's shared context: created here only if the microphone is the first thing to need audio.
+  const context = options.context ?? sharedAudioContext.acquire();
   let node: AudioWorkletNode;
   let source: MediaStreamAudioSourceNode;
   try {
@@ -97,7 +98,6 @@ export async function startInputCapture(
     if (context.state === 'suspended') await context.resume();
   } catch (error) {
     stream.getTracks().forEach((track) => track.stop());
-    if (ownsContext) void context.close();
     throw error;
   }
 
@@ -105,7 +105,6 @@ export async function startInputCapture(
   const stagingPtr = options.ring ? 0 : module._malloc(CHUNK_FRAMES * 4);
   if (!options.ring && !stagingPtr) {
     stream.getTracks().forEach((track) => track.stop());
-    if (ownsContext) void context.close();
     throw new Error('WASM heap exhausted: no room for the mic staging buffer');
   }
   let running = true;
@@ -138,7 +137,6 @@ export async function startInputCapture(
       source.disconnect();
       node.disconnect();
       stream.getTracks().forEach((track) => track.stop());
-      if (ownsContext) void context.close();
       if (stagingPtr) module._free(stagingPtr);
     },
   };

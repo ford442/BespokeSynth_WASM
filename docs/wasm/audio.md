@@ -292,7 +292,13 @@ Neither SDL2 nor a connected `AudioWorkletNode` proves a device is playing: SDL2
 
 `window.__bespoke.getAudioStatus()` returns `{ level: 'idle'|'ok'|'warn'|'error', state, message, backend, contextState, clockAdvancing, outputDevices, sampleRate, latencyMs }`. Before Play there is no context, so the state is `idle`, not `running`.
 
-Nothing opens an audio device at load, and any start path reaches the same backend chain: the header Play button calls it directly, and a transport started on the canvas (Space, the play button) with no output open makes C++ call `window.__bespoke_on_playback_requested`, once per play. `bespoke_init` only records the rate; the host measures the device's native rate with a closed-again probe `AudioContext` (`src/audio/deviceProbe.ts`) and passes it as `sampleRate`, so the sampler (which does not rate-convert) decodes samples and the bundled kit at the real rate.
+Nothing opens an audio device at load, and any start path reaches the same backend chain: the header Play button calls it directly, and a transport started on the canvas (Space, the play button) with no output open makes C++ call `window.__bespoke_on_playback_requested`, once per play.
+
+### One AudioContext
+
+`SharedAudioContext` (`src/audio/sharedAudioContext.ts`) owns the page's only `AudioContext`. It is created on the first `acquire()`, which happens in the Play or microphone gesture; every backend (engine, ring, port) and `inputCapture` reuse it, and none of them closes it (`AudioController.dispose` does). There is no probe context at load any more (`deviceProbe.ts` is gone), so a page that never gets a gesture never creates one (asserted in `tests/e2e/perf.spec.ts`).
+
+Before the context exists `bespoke_init` is given `ASSUMED_SAMPLE_RATE` (48000). When a backend starts it calls `bespoke_set_external_sample_rate(ctx.sampleRate)`; if that differs from what samples were decoded at, `syncSampleStoreRate()` resamples every resident buffer (`SampleStore::convertResidentTo`, Catmull-Rom, same id/hash/name, new generation) and republishes the graph. The SDL2 fallback still opens its own internal context, but only on Play.
 
 Health: `window.__bespoke.getAudioHealth()` (includes `heapBytes`; with the engine also `audioHeapBytes`, `snapshotCount`, `mainThreadBlocks`), `window.__bespoke.getAudioRingStats()` (lookahead), and the `?debug=1` HUD. Offline bounce (Export WAV, `renderOfflineWav`) always renders with the UI module's engine on the main thread. Full design: [../wasm-audio.md](../wasm-audio.md#option-a--audioworklet-engine).
 

@@ -327,10 +327,10 @@ bool WebGPUContext::initializeAsync(const char* selector, std::function<void(boo
    // 3. Adapter request (asynchronous)
    WGPURequestAdapterOptions adapterOpts = {};
    adapterOpts.compatibleSurface = mSurface;
-   // The UI redraws every frame regardless of audio activity, so prefer the
-   // discrete/high-performance GPU on multi-GPU (laptop) systems over the
-   // low-power default.
-   adapterOpts.powerPreference = WGPUPowerPreference_HighPerformance;
+   // The canvas only redraws when something changes (bespoke_render_if_needed), so the low-power
+   // adapter is the default; high performance is opt-in (see setHighPerformance).
+   adapterOpts.powerPreference = mHighPerformance ? WGPUPowerPreference_HighPerformance
+                                                  : WGPUPowerPreference_LowPower;
 
    printf("WebGPUContext: Requesting adapter...\n");
 

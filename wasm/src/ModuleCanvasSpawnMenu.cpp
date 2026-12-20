@@ -123,7 +123,7 @@ namespace bespoke
 
       std::string ModuleCanvas::spawnMenuDescription() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          if (!mSpawnMenuOpen || mMenuMode != MenuMode::Spawn)
             return {};
          const auto types = spawnMenuTypes(mSpawnMenuCategory, mSpawnMenuSearch);
@@ -156,7 +156,7 @@ namespace bespoke
 
       bool ModuleCanvas::isFindMenuOpen() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mSpawnMenuOpen && mMenuMode == MenuMode::Find;
       }
 

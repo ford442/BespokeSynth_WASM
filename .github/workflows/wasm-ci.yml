@@ -116,7 +116,8 @@ jobs:
         shell: bash
         run: |
           source "$EMSDK/emsdk_env.sh"
-          npm run test:unit
+          mkdir -p perf
+          npm run test:unit 2>&1 | tee perf/unit-tests.log
 
       - name: Run native GPU context tests
         run: |
@@ -148,7 +149,26 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Chromium end-to-end tests
+        env:
+          PERF_E2E_OUT: ${{ github.workspace }}/perf/perf-e2e.json
         run: npm run test:e2e -- --project=chromium
+
+      - name: Collect performance numbers
+        if: always()
+        run: |
+          python3 scripts/collect_perf.py \
+            --unit-log perf/unit-tests.log \
+            --e2e perf/perf-e2e.json \
+            --out perf/perf.json
+
+      - name: Upload performance numbers
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: perf
+          path: perf/perf.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload build and Playwright artifacts
         if: failure()

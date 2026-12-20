@@ -6,7 +6,8 @@ import {
 } from '../rendererMode';
 import { loadBundledLayout } from '../patchState';
 import { isAudioWorkletPocRequested } from '../audio/audioMode';
-import { probeAudioDevice } from '../audio/deviceProbe';
+import { resolveGpuPowerPreference } from '../gpuPower';
+import { ASSUMED_SAMPLE_RATE, SharedAudioContext } from '../audio/sharedAudioContext';
 import type { AudioController } from '../audio/audioController';
 import type { PatchSessionController } from '../patch/patchSession';
 import { recoveryRequested } from '../patch/startup';
@@ -70,6 +71,8 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
 
     const backendCode = canvasHost.rendererBackend === 'webgl' ? 1 : 0;
     module._bespoke_set_renderer_backend(backendCode);
+    // Low power unless asked for (?gpu=high, or stored after slow frames): the canvas redraws only on change.
+    module._bespoke_set_gpu_power_preference(resolveGpuPowerPreference() === 'high' ? 1 : 0);
     // Persists across the WebGL2 retry: the font mode lives outside the renderer.
     module._bespoke_set_font_mode(isPixelFontRequested() ? 1 : 0);
     // Spawn-menu descriptions and hover tooltips follow the browser language (English fallback).
@@ -77,11 +80,14 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     module._bespoke_set_webgl_preserve_drawing_buffer(canvasHost.shouldPreserveWebGLDrawingBuffer() ? 1 : 0);
     publishRendererBreadcrumbs(canvasHost.rendererBackend, canvasHost.rendererFallbackReason);
 
-    // No audio device is open yet (output opens on Play). The probe gives the device's own rate so
-    // samples decode at it; its failure, if any, is the first thing the audio status can report.
-    const deviceProbe = probeAudioDevice();
-    if (deviceProbe.error) audio.status.noteDeviceError(deviceProbe.error);
-    const sampleRate = deviceProbe.sampleRate;
+    // No AudioContext exists yet: browsers warn about one made before a gesture, and it can hold the
+    // output device. The bundled kit decodes at an assumed rate; the first backend that starts
+    // (Play) creates the one shared context and hands its real rate to the module, which resamples
+    // what was already decoded (SampleStore::convertResidentTo).
+    if (!SharedAudioContext.supported()) {
+      audio.status.noteDeviceError('Web Audio (AudioContext) is not available in this browser');
+    }
+    const sampleRate = ASSUMED_SAMPLE_RATE;
     const bufferSize = 512;
     const statePollInterval = window.setInterval(() => {
       pollInitState(module, ctx);

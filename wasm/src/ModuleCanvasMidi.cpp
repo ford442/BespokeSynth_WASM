@@ -116,7 +116,7 @@ namespace bespoke
 
       int ModuleCanvas::midiNoteChannel() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mMidiNoteChannel;
       }
 
@@ -174,19 +174,19 @@ namespace bespoke
 
       bool ModuleCanvas::isMidiLearnArmed() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mMidiLearnModuleId >= 0;
       }
 
       int ModuleCanvas::midiLearnModuleId() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mMidiLearnModuleId;
       }
 
       std::string ModuleCanvas::midiLearnControl() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mMidiLearnControl;
       }
 
@@ -209,13 +209,13 @@ namespace bespoke
 
       std::vector<MidiCcBinding> ModuleCanvas::midiCcMap() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          return mMidiCcMap;
       }
 
       void ModuleCanvas::controlRangeFor(int moduleId, const std::string& name, float& minValue, float& maxValue) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          minValue = 0.0f;
          maxValue = 1.0f;
          auto it = mModules.find(moduleId);

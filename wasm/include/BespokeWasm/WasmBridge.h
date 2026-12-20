@@ -30,6 +30,24 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_buffer_size(void);
 // Rendering
 EMSCRIPTEN_KEEPALIVE void bespoke_set_frame_delta(float deltaSeconds);
 EMSCRIPTEN_KEEPALIVE void bespoke_render(void);
+// Draws only when the canvas changed, an animation runs, or live content (a meter, the analyzer)
+// is due at the live rate. Returns 1 when a frame was drawn. The host's animation-frame loop uses
+// this; bespoke_render stays the unconditional draw (screenshots, tests).
+EMSCRIPTEN_KEEPALIVE int bespoke_render_if_needed(void);
+// 1 when bespoke_render_if_needed would draw now, without drawing.
+EMSCRIPTEN_KEEPALIVE int bespoke_needs_redraw(void);
+// The next frame draws regardless (page became visible, canvas context restored).
+EMSCRIPTEN_KEEPALIVE void bespoke_request_redraw(void);
+// Frame rate for live content when nothing else changes (default 30).
+EMSCRIPTEN_KEEPALIVE void bespoke_set_live_redraw_hz(float hz);
+// Frames skipped by bespoke_render_if_needed since the host counters were reset.
+EMSCRIPTEN_KEEPALIVE int bespoke_get_host_render_skip_count(void);
+// Advances on every change the saved patch could contain (any canvas mutation); equal values mean
+// the patch JSON cannot have changed. A double so JS reads it exactly.
+EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void);
+// 0 = low power (default), 1 = high performance. Read when the renderer is created.
+EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference);
+EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void);
 EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height);
 
 // Host-layer diagnostics (single input/render path verification)

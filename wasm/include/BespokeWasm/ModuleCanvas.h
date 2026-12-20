@@ -353,8 +353,72 @@ namespace bespoke
          float getTransportBPM() const;
          void setTransportBPM(float bpm);
 
+         /**
+          * Redraw and edit tracking (docs/wasm/render-scheduling.md). Every locked mutation advances
+          * `revision` (something a frame could show changed) and `editGeneration` (something the saved
+          * patch could contain changed); a frame records the revision it drew.
+          */
+         uint64_t revision() const { return mMutex.revision.load(std::memory_order_relaxed); }
+         uint64_t editGeneration() const { return mMutex.editGeneration.load(std::memory_order_relaxed); }
+         /** Something outside the canvas changed what a frame shows (theme, resize, renderer swap). */
+         void requestRedraw() { mMutex.revision.fetch_add(1, std::memory_order_relaxed); }
+         /**
+          * The next frame differs from the last one drawn: a mutation since it, or a time-based
+          * animation (the tooltip dwell) still running.
+          */
+         bool needsRedraw() const;
+         /**
+          * What is on screen changes without input while the transport plays (a meter, the analyzer)
+          * or after it stops (a meter still falling): those want frames at the live rate, not every one.
+          */
+         bool hasLiveContent() const;
+
       private:
-         using Lock = std::lock_guard<RtRecursiveMutex>;
+         /** The canvas mutex and the two counters the mutating locks advance. */
+         struct CanvasMutex : RtRecursiveMutex
+         {
+            std::atomic<uint64_t> revision{ 1 };
+            // Each canvas starts in its own epoch, so a canvas recreated in the same page never
+            // repeats a generation the host saw from the one before it.
+            std::atomic<uint64_t> editGeneration{ nextEpoch() };
+
+         private:
+            static uint64_t nextEpoch()
+            {
+               static std::atomic<uint64_t> epochs{ 0 };
+               return ((epochs.fetch_add(1, std::memory_order_relaxed) + 1) << 32) | 1u;
+            }
+         };
+         /**
+          * The default lock: the code under it may change what is drawn and what is saved. A missed
+          * conversion to ReadLock/VisualLock costs a redraw, never a stale screen or a lost edit.
+          */
+         struct Lock
+         {
+            explicit Lock(CanvasMutex& mutex)
+            : mGuard(mutex)
+            {
+               mutex.revision.fetch_add(1, std::memory_order_relaxed);
+               mutex.editGeneration.fetch_add(1, std::memory_order_relaxed);
+            }
+            std::lock_guard<RtRecursiveMutex> mGuard;
+         };
+         /** Reads (getters, snapshots, the render itself): neither drawing nor saving changes. */
+         using ReadLock = std::lock_guard<RtRecursiveMutex>;
+         /** Changes what is drawn but not what is saved (menus, selection, hover). */
+         struct VisualLock
+         {
+            explicit VisualLock(CanvasMutex& mutex)
+            : mGuard(mutex)
+            {
+               mutex.revision.fetch_add(1, std::memory_order_relaxed);
+            }
+            std::lock_guard<RtRecursiveMutex> mGuard;
+         };
+
+         /** Tooltip dwell, in frames drawn on the same target. */
+         static constexpr int kHoverDwellFrames = 20;
+         bool moduleOnScreenLocked(const Module& module) const;
 
          /** Scoped: edits inside (patch load, scenes, undo itself) are not recorded. */
          struct UndoSuppressor
@@ -517,7 +581,7 @@ namespace bespoke
          /** Cables that touch a placeholder: not wired into the graph, but saved back unchanged. */
          std::vector<StateConnection> mDanglingConnections;
          int mNextModuleId = 1;
-         mutable RtRecursiveMutex mMutex;
+         mutable CanvasMutex mMutex;
 
          float mOffsetX = 0.0f;
          float mOffsetY = 0.0f;
@@ -560,6 +624,7 @@ namespace bespoke
          std::string mHoverControl;
          bool mHoverTitleBar = false; // shows the module description
          int mHoverFrames = 0; // frames rendered on the same target (tooltip dwell)
+         uint64_t mDrawnRevision = 0; // revision() when the last frame started
 
          TransportModule* mTransport = nullptr;
          ScaleModule* mScaleModule = nullptr;

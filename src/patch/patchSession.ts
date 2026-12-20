@@ -176,6 +176,12 @@ export class PatchSession {
 /** The WASM module, as the session needs it. */
 export interface PatchHost {
   getJson(): string;
+  /**
+   * A number that advances on every change the patch JSON could show (`bespoke_get_edit_generation`);
+   * equal values mean `getJson()` would return the same text. Hosts without one omit it, and every
+   * tick serializes. Null while there is no module.
+   */
+  editGeneration?(): number | null;
   loadJson(json: string): boolean;
   loadBundled(path: string): boolean;
   importDesktop(bytes: Uint8Array): boolean;
@@ -245,6 +251,14 @@ export class PatchSessionController {
   private autoSave = false;
   private ticking = false;
   private backgroundPaused = false;
+  /** The edit generation `session.current` was last observed at (null: never, or no generation). */
+  private observedGeneration: number | null = null;
+  /** The generation and session state a background tick last finished with: the next one skips if unchanged. */
+  private settledGeneration: number | null = null;
+  private settledSessionKey = '';
+  /** Same for the recovery snapshot, which `flush()` (page hide) also writes. */
+  private recoveryGeneration: number | null = null;
+  private recoverySessionKey = '';
   private loadSeq = 0;
   private lastRecoveryKey = '';
   private recoveryWarned = false;
@@ -553,7 +567,22 @@ export class PatchSessionController {
 
   /** The module's state as the session sees it now (also updates `dirty`). */
   refreshState(): PatchSessionState {
-    return this.session.observe(this.host.getJson());
+    const generation = this.currentGeneration();
+    // Nothing edited since the last observation: the module would serialize the same text.
+    if (generation !== null && generation === this.observedGeneration) return this.session.state();
+    const state = this.session.observe(this.host.getJson());
+    this.observedGeneration = generation;
+    return state;
+  }
+
+  private currentGeneration(): number | null {
+    return this.host.editGeneration?.() ?? null;
+  }
+
+  /** The parts of the session state that decide what a recovery snapshot or auto-save would write. */
+  private sessionKey(): string {
+    const state = this.session.state();
+    return `${state.id ?? ''}\u0000${state.name}\u0000${state.origin}\u0000${state.dirty}\u0000${state.unsaved}`;
   }
 
   /**
@@ -562,23 +591,36 @@ export class PatchSessionController {
    */
   async tick(): Promise<void> {
     if (this.ticking || this.backgroundPaused) return;
+    // Idle: no edit since the last pass finished, and nothing about the session changed either. The
+    // patch is not serialized at all, so a large patch costs nothing while it sits.
+    const generation = this.currentGeneration();
+    if (generation !== null && generation === this.settledGeneration && this.sessionKey() === this.settledSessionKey) {
+      return;
+    }
     this.ticking = true;
     try {
       const state = this.refreshState();
+      let saved = true;
       if (this.autoSave && state.dirty) {
         const name = this.session.id || this.session.name !== DEFAULT_PATCH_NAME ? this.session.name : PATCH_DEFAULT_AUTOSAVE_NAME;
         const patch = await this.write(name, this.session.id ?? undefined, 'Auto-saved', true);
         if (patch) this.notify(`Auto-saved "${patch.name}"`);
+        else saved = false;
       }
-      await this.writeRecovery();
+      const recovered = await this.writeRecovery();
+      // A failed write leaves the tick unsettled, so it is retried on the next pass.
+      if (saved && recovered) {
+        this.settledGeneration = generation;
+        this.settledSessionKey = this.sessionKey();
+      }
     } finally {
       this.ticking = false;
     }
   }
 
   /** Writes the recovery snapshot now; also what the page does when it is hidden or closing. */
-  flush(): Promise<void> {
-    return this.writeRecovery();
+  async flush(): Promise<void> {
+    await this.writeRecovery();
   }
 
   /**
@@ -599,12 +641,23 @@ export class PatchSessionController {
     return `${state.id ?? ''}\u0000${state.name}\u0000${state.dirty}\u0000${json}`;
   }
 
-  private async writeRecovery(): Promise<void> {
-    if (!this.recoveryEnabled || this.backgroundPaused) return;
+  /** Resolves true when the snapshot is current (written, or nothing to write), false when it failed or is held back. */
+  private async writeRecovery(): Promise<boolean> {
+    if (!this.recoveryEnabled) return true;
+    if (this.backgroundPaused) return false;
+    const generation = this.currentGeneration();
+    if (generation !== null && generation === this.recoveryGeneration && this.sessionKey() === this.recoverySessionKey) {
+      return true;
+    }
     const json = this.host.getJson();
     const state = this.session.observe(json);
+    this.observedGeneration = generation;
     const key = this.recoveryKey(json);
-    if (key === this.lastRecoveryKey) return;
+    if (key === this.lastRecoveryKey) {
+      this.recoveryGeneration = generation;
+      this.recoverySessionKey = this.sessionKey();
+      return true;
+    }
     try {
       await this.store.saveRecovery({
         json,
@@ -614,14 +667,18 @@ export class PatchSessionController {
         dirty: state.dirty,
       });
       this.lastRecoveryKey = key;
+      this.recoveryGeneration = generation;
+      this.recoverySessionKey = this.sessionKey();
       this.recoverySavedAt = Date.now();
       this.recoveryWarned = false;
+      return true;
     } catch (error) {
       console.warn('Recovery snapshot failed:', error);
       if (!this.recoveryWarned) {
         this.recoveryWarned = true;
         this.notify(`Your work is not being backed up: ${describeStorageError(error)}`, 8000);
       }
+      return false;
     }
   }
 
@@ -632,6 +689,8 @@ export class PatchSessionController {
 
   discardRecovery(): Promise<void> {
     this.lastRecoveryKey = '';
+    this.recoveryGeneration = null;
+    this.settledGeneration = null;
     return this.store.clearRecovery();
   }
 

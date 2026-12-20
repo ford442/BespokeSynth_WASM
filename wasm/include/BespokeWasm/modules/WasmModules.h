@@ -62,6 +62,7 @@ namespace bespoke
          float getControlValue(const std::string& name) const override;
          bool handleMouseDown(float worldX, float worldY) override;
          std::string controlNameAt(float worldX, float worldY) const override;
+         bool wantsLiveFrames(bool transportPlaying) const override;
 
       private:
          bool hitLimitToggle(float worldX, float worldY) const;

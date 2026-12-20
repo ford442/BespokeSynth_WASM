@@ -19,6 +19,7 @@ namespace
 
    thread_local std::string gLastWebGL2Error;
    thread_local bool gPreserveDrawingBuffer = false;
+   thread_local bool gHighPerformance = false;
 
    double currentDevicePixelRatio()
    {
@@ -82,7 +83,8 @@ namespace
       attrs.explicitSwapControl = EM_FALSE;
       attrs.renderViaOffscreenBackBuffer = EM_FALSE;
       attrs.failIfMajorPerformanceCaveat = EM_FALSE;
-      attrs.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
+      attrs.powerPreference = gHighPerformance ? EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE
+                                               : EM_WEBGL_POWER_PREFERENCE_LOW_POWER;
    }
 
 } // namespace
@@ -97,6 +99,11 @@ void WebGL2Context::setError(const char* message)
    gLastWebGL2Error = message ? message : "";
    if (!gLastWebGL2Error.empty())
       printf("WebGL2Context: %s\n", gLastWebGL2Error.c_str());
+}
+
+void WebGL2Context::setHighPerformance(bool enabled)
+{
+   gHighPerformance = enabled;
 }
 
 void WebGL2Context::setPreserveDrawingBuffer(bool enabled)

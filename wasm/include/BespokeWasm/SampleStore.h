@@ -99,6 +99,15 @@ namespace bespoke
          }
          int deviceSampleRate() const { return mDeviceSampleRate.load(std::memory_order_relaxed); }
 
+         /**
+          * The output device turned out to run at `sampleRate` (the AudioContext is created on the
+          * first gesture, after the bundled kit and any restored samples loaded at a guessed rate):
+          * resamples every resident buffer that is not at it, under a new generation, and returns how
+          * many changed. The caller republishes the graph so samplers rebind. Buffers are resampled
+          * from what is held, a second pass over the original decode.
+          */
+         int convertResidentTo(int sampleRate);
+
       private:
          SampleStore() = default;
 

@@ -54,6 +54,8 @@ export class MemoryStore implements PatchStore {
 }
 
 export interface MemoryHostOptions {
+  /** Report an edit generation like the module does (`bespoke_get_edit_generation`); omitted = none. */
+  generation?: boolean;
   /** Applied to loaded JSON before it becomes the module's state (clamping, defaults...). */
   normalize?: (json: string) => string;
   /** Hashes the OPFS has; every other hash reported by a patch is missing. */
@@ -78,31 +80,44 @@ export class MemoryHost implements PatchHost {
     this.options = options;
   }
 
+  /** How many times the session serialized the patch: what the idle tick must keep at zero. */
+  getJsonCalls = 0;
+  private generation = 1;
+
   getJson(): string {
+    this.getJsonCalls++;
     return this.json;
+  }
+
+  editGeneration(): number | null {
+    return this.options.generation ? this.generation : null;
   }
 
   /** The user edits the patch on the canvas. */
   edit(fields: Record<string, unknown>): void {
     this.json = statePatch({ ...(JSON.parse(this.json) as Record<string, unknown>), ...fields });
+    this.generation++;
   }
 
   loadJson(json: string): boolean {
     this.loads.push(json);
     if (!this.acceptLoads) return false;
     this.json = this.options.normalize ? this.options.normalize(json) : json;
+    this.generation++;
     return true;
   }
 
   loadBundled(path: string): boolean {
     this.bundledLoads.push(path);
     this.json = statePatch({ bundled: path });
+    this.generation++;
     return true;
   }
 
   importDesktop(): boolean {
     this.desktopImports++;
     this.json = statePatch({ desktop: true });
+    this.generation++;
     return this.acceptLoads;
   }
 

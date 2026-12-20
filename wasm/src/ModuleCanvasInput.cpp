@@ -57,7 +57,7 @@ namespace bespoke
 
       int ModuleCanvas::moduleAtScreen(float screenX, float screenY) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          if (screenY < kTitleBarHeight)
             return -1;
          return moduleAtWorldLocked(canvasToWorldX(screenX), canvasToWorldY(screenY));
@@ -65,7 +65,7 @@ namespace bespoke
 
       bool ModuleCanvas::dropTarget(float screenX, float screenY, int& moduleId, float& worldX, float& worldY) const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          moduleId = -1;
          if (screenY < kTitleBarHeight)
             return false;
@@ -508,7 +508,7 @@ namespace bespoke
 
       std::string ModuleCanvas::hoverHelpText() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          const auto it = mModules.find(mHoverModuleId);
          if (it == mModules.end())
             return {};

@@ -131,6 +131,20 @@ export class BespokeSynthApp {
     return this.canvasHost.getFrameCount();
   }
 
+  /** Frames that were actually drawn (a subset of the host frames: an idle canvas draws none). */
+  getHostDrawnFrameCount(): number {
+    return this.canvasHost.getDrawnFrameCount();
+  }
+
+  getFrameTimeStats() {
+    return this.canvasHost.getFrameTimeStats();
+  }
+
+  /** Forces the next animation frame to draw. */
+  requestRedraw(): void {
+    this.canvasHost.requestRedraw();
+  }
+
   async play(): Promise<void> {
     await this.audio.play();
   }

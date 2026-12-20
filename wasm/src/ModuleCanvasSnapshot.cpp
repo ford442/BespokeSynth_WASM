@@ -165,7 +165,7 @@ namespace bespoke
 
       ModuleCanvas::AudioGraphSnapshot ModuleCanvas::createAudioGraphSnapshot() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          AudioGraphSnapshot snapshot;
          buildAudioGraphSnapshotLocked(snapshot);
          compileAudioProcessPlan(snapshot, snapshot.processPlan);
@@ -186,7 +186,7 @@ namespace bespoke
 
       ModuleCanvas::Stats ModuleCanvas::stats() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          Stats stats;
          stats.publishCount = mPublishCount;
          stats.paramChangesSent = mParamChangesSent;
@@ -197,7 +197,7 @@ namespace bespoke
 
       ModuleCanvas::AudioGraphSnapshot ModuleCanvas::liveAudioGraphSnapshot() const
       {
-         Lock lock(mMutex);
+         ReadLock lock(mMutex);
          AudioGraphSnapshot live = mPublishedAudioGraph ? *mPublishedAudioGraph : AudioGraphSnapshot{};
          if (live.paramArena.size() == mParamMirror.size())
             live.paramArena = mParamMirror;
