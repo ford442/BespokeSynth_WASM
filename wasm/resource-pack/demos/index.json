@@ -117,6 +117,22 @@
     "ramper",
     "stepsequencer"
    ]
+  },
+  {
+   "id": "feedback-loop",
+   "file": "feedback-loop.json",
+   "title": "Modulated feedback loop",
+   "description": "A slow LFO sweeps the rate of a second LFO, which moves the filter on a saw line; each note's envelope stretches the delay time, and the delay feeds itself back through a dark filter.",
+   "modules": [
+    "delay",
+    "envelope",
+    "filter",
+    "gain",
+    "lfo",
+    "notesequencer",
+    "oscillator",
+    "output"
+   ]
   }
  ]
 }

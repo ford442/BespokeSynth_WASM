@@ -1,0 +1,298 @@
+{
+ "filetype": "bespokesynth",
+ "format": "bespokesynth-wasm-state",
+ "version": 5,
+ "wasm": {
+  "view_mode": 0,
+  "canvas": {
+   "offset_x": 0.0,
+   "offset_y": 0.0,
+   "scale": 0.8
+  }
+ },
+ "transport": {
+  "bpm": 110.0,
+  "playing": false
+ },
+ "modules": [
+  {
+   "id": 1,
+   "type": "transport",
+   "position": {
+    "x": 30.0,
+    "y": 20.0
+   },
+   "controls": {
+    "bpm": 110.0,
+    "swing": 0.0
+   }
+  },
+  {
+   "id": 2,
+   "type": "notesequencer",
+   "position": {
+    "x": 30.0,
+    "y": 180.0
+   },
+   "controls": {
+    "interval": 2.0,
+    "len0": 0.4,
+    "len1": 0.4,
+    "len2": 0.4,
+    "len3": 0.4,
+    "len4": 0.4,
+    "len5": 0.4,
+    "len6": 0.4,
+    "len7": 0.4,
+    "octave": 3.0,
+    "steps": 8.0,
+    "tone0": 0.0,
+    "tone1": 4.0,
+    "tone2": 7.0,
+    "tone3": 4.0,
+    "tone4": 9.0,
+    "tone5": 7.0,
+    "tone6": 4.0,
+    "tone7": 2.0,
+    "vel0": 0.8,
+    "vel1": 0.8,
+    "vel2": 0.8,
+    "vel3": 0.8,
+    "vel4": 0.8,
+    "vel5": 0.8,
+    "vel6": 0.8,
+    "vel7": 0.8
+   }
+  },
+  {
+   "id": 3,
+   "type": "oscillator",
+   "position": {
+    "x": 300.0,
+    "y": 180.0
+   },
+   "controls": {
+    "volume": 0.5,
+    "waveform": 1.0
+   }
+  },
+  {
+   "id": 4,
+   "type": "lfo",
+   "position": {
+    "x": 30.0,
+    "y": 440.0
+   },
+   "controls": {
+    "depth": 1.0,
+    "rate": 0.3
+   }
+  },
+  {
+   "id": 5,
+   "type": "lfo",
+   "position": {
+    "x": 300.0,
+    "y": 440.0
+   },
+   "controls": {
+    "depth": 1.0,
+    "rate": 3.0
+   }
+  },
+  {
+   "id": 6,
+   "type": "filter",
+   "position": {
+    "x": 540.0,
+    "y": 180.0
+   },
+   "controls": {
+    "cutoff": 1400.0,
+    "resonance": 0.6,
+    "type": 0.0
+   }
+  },
+  {
+   "id": 7,
+   "type": "envelope",
+   "position": {
+    "x": 540.0,
+    "y": 440.0
+   },
+   "controls": {
+    "attack": 40.0,
+    "decay": 300.0,
+    "release": 400.0,
+    "sustain": 0.3
+   }
+  },
+  {
+   "id": 8,
+   "type": "delay",
+   "position": {
+    "x": 780.0,
+    "y": 180.0
+   },
+   "controls": {
+    "feedback": 0.0,
+    "mix": 0.5,
+    "time": 0.18
+   }
+  },
+  {
+   "id": 9,
+   "type": "filter",
+   "position": {
+    "x": 780.0,
+    "y": 440.0
+   },
+   "controls": {
+    "cutoff": 1200.0,
+    "resonance": 0.2,
+    "type": 0.0
+   }
+  },
+  {
+   "id": 10,
+   "type": "gain",
+   "position": {
+    "x": 1020.0,
+    "y": 440.0
+   },
+   "controls": {
+    "gain": 0.45
+   }
+  },
+  {
+   "id": 11,
+   "type": "output",
+   "position": {
+    "x": 1020.0,
+    "y": 180.0
+   },
+   "controls": {}
+  }
+ ],
+ "connections": [
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 3,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 7,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 8,
+    "port": 0
+   },
+   "destination": {
+    "module": 11,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 8,
+    "port": 0
+   },
+   "destination": {
+    "module": 9,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 9,
+    "port": 0
+   },
+   "destination": {
+    "module": 10,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 10,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 4,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 65536
+   },
+   "param": "rate",
+   "depth": 0.1,
+   "bipolar": true
+  },
+  {
+   "source": {
+    "module": 5,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 65536
+   },
+   "param": "cutoff",
+   "depth": 0.05,
+   "bipolar": true
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 65536
+   },
+   "param": "time",
+   "depth": 0.1,
+   "bipolar": false
+  }
+ ]
+}

@@ -134,6 +134,15 @@ An adapter is the DSP of a type: `paramTable()`, ports, the POD params, runtime 
 
 The worklet engine no longer links `Module.cpp`, the 16 module canvas classes, `SliderPanelModule` / `SamplePanelModule`, the note-sequencer grid, `PixelFont`, `SdfFont`, `WidgetPainter` or `ModuleCanvasHelpers`.
 
+**Size record (#148, the rest of signal engine v2).** Same build, from the split above to the end of the issue (per-parameter modulation and its canvas UI, sample-accurate events, feedback cables, per-sample ramps, latency compensation, PolyBLEP, oversampling in three adapters, per-module runtime state, chunked sample transfer):
+
+| Artifact | After the split: gzip | Now: raw | Now: gzip | Delta gzip |
+| --- | --- | --- | --- | --- |
+| `BespokeSynthWASM.wasm` | 490,679 | 1,413,521 | 517,636 | +26,957 (+26.3 KiB) |
+| `BespokeSynthWASM_audio.wasm` | 168,476 | 497,142 | 182,938 | +14,462 (+14.1 KiB) |
+
+No allowance was raised: `npm run test:size` reports 684.8 KiB of the 1058.7 KiB budget.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:

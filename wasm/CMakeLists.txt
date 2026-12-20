@@ -614,6 +614,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp
     ${BESPOKE_WASM_DIR}/tests/test_runtime_states.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_engine_acceptance.cpp
     ${BESPOKE_WASM_DIR}/tests/test_adapters.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_correctness.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_io.cpp
