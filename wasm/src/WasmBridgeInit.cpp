@@ -105,6 +105,9 @@ namespace bespoke
          bespoke_js_install_sdl_context_accessor();
          // The device may run at another rate than the one asked for; samples follow it.
          syncSampleStoreRate();
+         // A transport that was already playing has no change left to announce: start with it.
+         if (state.canvas)
+            applyTransportToAudioDevice(state.canvas->isTransportPlaying());
          return true;
       }
 
@@ -130,6 +133,11 @@ namespace bespoke
          printf("WasmBridge: Creating modular canvas...\n");
          reportInitProgress("controls_init", "Creating modular canvas...");
          state.canvas = std::make_unique<ModuleCanvas>();
+         // MIDI start/stop, scripts and undo change the transport without a frame: follow it here.
+         state.canvas->setTransportListener([](bool playing)
+                                            {
+                                               applyTransportToAudioDevice(playing);
+                                            });
          state.canvas->setNoticeListener([](const std::string& message)
                                          {
                                             bespoke_js_on_canvas_notice(message.c_str());
@@ -254,7 +262,8 @@ static bool createWebGL2RendererOnCanvas(std::string& error)
    if (!glRenderer->initialize())
    {
       error = "WebGL2 renderer initialization failed — shader compilation error";
-      state.webGL2Context.reset();
+      // The renderer's destructor issues glDelete* calls: it must go before its context.
+      bespoke::wasm::releaseRendererThenContext(glRenderer, state.webGL2Context);
       return false;
    }
    state.renderer = std::move(glRenderer);
@@ -332,12 +341,12 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    state.context = std::make_unique<WebGPUContext>();
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
 
-   WebGPUContext* context = state.context.get();
-   context->resize(width, height);
-   bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, context](bool success)
+   const uint64_t generation = state.gpuInitGeneration.begin();
+   state.context->resize(width, height);
+   bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, generation](bool success)
                                                  {
                                                     auto& rt = runtimeState();
-                                                    if (rt.context.get() != context)
+                                                    if (!rt.gpuInitGeneration.isCurrent(generation))
                                                        return; // shut down (or retried) meanwhile
                                                     if (!success)
                                                     {
@@ -362,10 +371,10 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
                                                     auto gpuRenderer = createWebGPURenderer(*rt.context);
                                                     const bool created = gpuRenderer->initialize();
                                                     rt.renderer = std::move(gpuRenderer);
-                                                    rt.context->popErrorScopes([sampleRate, bufferSize, created, context](bool ok, const std::string& error)
+                                                    rt.context->popErrorScopes([sampleRate, bufferSize, created, generation](bool ok, const std::string& error)
                                                                                {
                                                                                   auto& st = runtimeState();
-                                                                                  if (st.context.get() != context)
+                                                                                  if (!st.gpuInitGeneration.isCurrent(generation))
                                                                                      return;
                                                                                   if (!created || !ok)
                                                                                   {
@@ -411,6 +420,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_reinit_renderer(int backend)
 
    printf("BespokeSynth WASM: Re-initializing the renderer on WebGL2\n");
    // Renderers hold a reference to their context: release them first.
+   state.gpuInitGeneration.invalidate();
    state.renderer.reset();
    state.context.reset();
    state.webGL2Context.reset();
@@ -451,6 +461,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_shutdown(void)
    state.canvas.reset();
    state.audioGraphEngine.reset();
    resetScriptNoteQueues();
+   state.gpuInitGeneration.invalidate();
    state.renderer.reset();
    state.context.reset();
    state.webGL2Context.reset();

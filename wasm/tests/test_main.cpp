@@ -44,6 +44,7 @@ int main()
    test_catalog_wave2_saved_state_fixture();
    test_scala_tuning();
    test_undo_redo();
+   test_transport_listener();
    test_midi_learn_and_channel();
    test_script_note_queue();
    test_stereo_dsp_kernels();

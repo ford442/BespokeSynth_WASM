@@ -54,7 +54,7 @@ import {
   createStatusBlock,
   readAnalysisRing,
   ringDrainWords,
-  ringPushRecord,
+  EventRingWriter,
   takePeak,
   type AnalysisRing,
   type SabRing,
@@ -164,6 +164,9 @@ export function compileWorkletEngine(): Promise<WebAssembly.Module> {
   }
   return compiledEngine;
 }
+
+/** Retry interval for queued note-offs while the event ring is full (about one render frame). */
+const EVENT_FLUSH_MS = 8;
 
 export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletEngineBackend {
   let processorErrorHandler: ((message: string) => void) | null = null;
@@ -389,9 +392,14 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       module._bespoke_set_external_sample_rate(ctx.sampleRate);
       module._bespoke_set_audio_backend_id(AUDIO_BACKEND_WORKLET_WASM);
       module._bespoke_reset_audio_health();
-      const eventRing = events;
+      // Note-offs wait for room instead of being dropped: a lost one would hold its voice.
+      const writer = new EventRingWriter(events, () => {
+        window.setTimeout(() => {
+          writer.tick();
+        }, EVENT_FLUSH_MS);
+      });
       module.bespokeAudioRemote = {
-        event: (type, a, b, c) => ringPushRecord(eventRing, type, a, b, c),
+        event: (type, a, b, c) => writer.push(type, a, b, c),
         graphChanged: (reset) => {
           if (reset) pendingReset = true;
           scheduleFlush();

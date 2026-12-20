@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/AudioGraphEngine.h"
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/Renderer2D.h"
@@ -35,6 +36,8 @@ namespace bespoke::wasm
    {
       RendererBackendType rendererBackend = RendererBackendType::WebGPU;
       WebGLDebugMode webGLDebugMode = WebGLDebugMode::Normal;
+      /** Stamps each WebGPU init attempt; async callbacks compare their token, never a raw pointer. */
+      InitGeneration gpuInitGeneration;
       std::unique_ptr<WebGPUContext> context;
       std::unique_ptr<WebGL2Context> webGL2Context;
       std::unique_ptr<Renderer2D> renderer;

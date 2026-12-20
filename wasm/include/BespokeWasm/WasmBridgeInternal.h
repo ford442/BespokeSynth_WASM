@@ -27,5 +27,10 @@ namespace bespoke
       bool initializeAudioAndControls(int sampleRate, int bufferSize);
       /** Opens the SDL2 output on first use (the last-resort audio backend); true when it is open. */
       bool ensureSdlAudioBackend();
+      /**
+       * Follows the canvas transport with the SDL output (or asks the host to open one on the first
+       * Play). Driven by ModuleCanvas::setTransportListener, not by the render loop.
+       */
+      void applyTransportToAudioDevice(bool playing);
    } // namespace wasm
 } // namespace bespoke

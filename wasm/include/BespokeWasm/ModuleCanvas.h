@@ -128,6 +128,16 @@ namespace bespoke
          void setSnapshotListener(SnapshotListener listener);
 
          /**
+          * Called (on the thread that changed it, with the canvas locked: do not block) whenever the
+          * transport's play state differs from the last one the engine was told, whatever caused it:
+          * the play button, Space, MIDI start/stop, a script, undo or a patch load. The runtime
+          * follows it with the SDL output instead of polling from the render loop (which stops in
+          * a hidden tab).
+          */
+         using TransportListener = std::function<void(bool playing)>;
+         void setTransportListener(TransportListener listener);
+
+         /**
           * Control changes that need no topology publish (knob drags, MIDI CC, undo of a control,
           * transport play / tempo) go to the sink as ParamChange { moduleId, paramId, value, seq }:
           * the runtime queues them on the local engine or the worklet's event ring. A false return
@@ -566,6 +576,7 @@ namespace bespoke
          std::string mMidiLearnControl;
          bool mScriptingEnabled = false;
          SnapshotListener mSnapshotListener;
+         TransportListener mTransportListener;
          NoticeListener mNoticeListener;
 
          mutable std::shared_ptr<const AudioGraphSnapshot> mPublishedAudioGraph;
@@ -575,6 +586,8 @@ namespace bespoke
          /** Live depth of each route of the published plan (fast-path depth changes). */
          std::vector<float> mRouteDepthMirror;
          bool mMirrorPlaying = false;
+         /** Records the play state the engine now holds and tells the transport listener on a change. */
+         void setMirrorPlayingLocked(bool playing);
          float mMirrorBpm = 120.0f;
          uint64_t mGeneration = 0;
          uint32_t mParamSeq = 0;

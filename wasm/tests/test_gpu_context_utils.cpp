@@ -3,6 +3,8 @@
 
 #include <cassert>
 #include <limits>
+#include <memory>
+#include <vector>
 
 int main()
 {
@@ -39,4 +41,46 @@ int main()
    assert(second.count() == 0);
    GpuErrorCounter::record(second.token());
    assert(second.count() == 1);
+
+   // A failed capability query (or an empty list) keeps the fallback instead of reading formats[0].
+   {
+      using bespoke::wasm::chooseSurfaceFormat;
+      const int formats[] = { 7, 9 };
+      assert(chooseSurfaceFormat(true, formats, 2, 1) == 7);
+      assert(chooseSurfaceFormat(false, formats, 2, 1) == 1);
+      assert(chooseSurfaceFormat(true, formats, 0, 1) == 1);
+      assert(chooseSurfaceFormat<int>(true, nullptr, 3, 1) == 1);
+   }
+
+   // The renderer is destroyed before the context it points at.
+   {
+      std::vector<int> order;
+      struct Context
+      {
+         std::vector<int>* order;
+         ~Context() { order->push_back(2); }
+      };
+      struct Renderer
+      {
+         std::vector<int>* order;
+         ~Renderer() { order->push_back(1); }
+      };
+      auto context = std::make_unique<Context>(Context{ &order });
+      auto renderer = std::make_unique<Renderer>(Renderer{ &order });
+      order.clear(); // the temporaries above also ran their destructors
+      bespoke::wasm::releaseRendererThenContext(renderer, context);
+      assert((order == std::vector<int>{ 1, 2 }));
+   }
+
+   // A callback's token goes stale on the next attempt or on invalidate, wherever the pointers point.
+   {
+      bespoke::wasm::InitGeneration generation;
+      assert(!generation.isCurrent(0));
+      const uint64_t first = generation.begin();
+      assert(generation.isCurrent(first));
+      const uint64_t second = generation.begin();
+      assert(!generation.isCurrent(first) && generation.isCurrent(second));
+      generation.invalidate();
+      assert(!generation.isCurrent(second));
+   }
 }
