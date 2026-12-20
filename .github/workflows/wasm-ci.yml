@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, so runner-image or package drift shows up without a PR.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: wasm-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -15,9 +19,9 @@ permissions:
 jobs:
   actionlint:
     name: Validate workflow
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install actionlint
         run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
       - name: Check workflow
@@ -25,11 +29,11 @@ jobs:
 
   wasm:
     name: Build and test WASM
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
 
@@ -42,13 +46,13 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
       - name: Restore Emscripten SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/emsdk
           key: emsdk-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-v2
@@ -83,10 +87,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-format-18 ccache
-          clang-format-18 --version | grep -F '18.1.3'
+          # Major version only: the patch release follows the (pinned) runner image's package.
+          clang-format-18 --version | grep -E 'version 18\.'
 
       - name: Restore compiler cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-release-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-${{ github.sha }}
@@ -147,7 +152,7 @@ jobs:
 
       - name: Upload build and Playwright artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: wasm-ci-artifacts
           path: |
@@ -159,7 +164,7 @@ jobs:
 
   instrumented-tests:
     name: ${{ matrix.name }} unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -172,7 +177,7 @@ jobs:
             cache: sanitizers
             sanitizers: "ON"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: Set SDK and compiler cache paths
@@ -182,11 +187,11 @@ jobs:
             echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
             echo "EM_COMPILER_WRAPPER=ccache"
           } >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Restore Emscripten SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/emsdk
           key: emsdk-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-v2
@@ -202,7 +207,7 @@ jobs:
           "$EMSDK/emsdk" install "$EMSCRIPTEN_VERSION"
           "$EMSDK/emsdk" activate "$EMSCRIPTEN_VERSION"
       - name: Restore compiler cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-${{ matrix.cache }}-${{ runner.os }}-${{ hashFiles('.emscripten-version') }}-${{ github.sha }}
@@ -222,10 +227,10 @@ jobs:
 
   fuzz:
     name: Fuzz patch loading
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: Install clang with the libFuzzer runtime
@@ -240,27 +245,30 @@ jobs:
           cmake --build wasm/build/fuzz --parallel 4
       # Each target replays the seed corpus first (every input must pass), then mutates for a fixed time.
       # -close_fd_mask=1 drops the canvas's printf chatter; sanitizer reports go to stderr and stay.
+      # libFuzzer takes directories as corpus arguments, never files: every extra seed is copied
+      # into the writable corpus directory first.
       - name: Fuzz patch JSON and desktop layouts
         run: |
           mkdir -p wasm/build/fuzz-corpus/patch wasm/build/fuzz-artifacts
+          for f in wasm/tests/golden/*.json wasm/resource-pack/demos/*.json; do
+            cp "$f" "wasm/build/fuzz-corpus/patch/$(basename "$(dirname "$f")")-$(basename "$f")"
+          done
           wasm/build/fuzz/fuzz_patch_json \
             -max_total_time=120 -max_len=65536 -timeout=20 -rss_limit_mb=2048 -close_fd_mask=1 \
             -dict=wasm/tests/fuzz/patch.dict -artifact_prefix=wasm/build/fuzz-artifacts/ \
-            wasm/build/fuzz-corpus/patch wasm/tests/fuzz/seeds/patch \
-            wasm/tests/golden/every-dsp.json wasm/tests/golden/wave2-fx.json wasm/tests/golden/wave3-notes.json \
-            wasm/resource-pack/demos
+            wasm/build/fuzz-corpus/patch wasm/tests/fuzz/seeds/patch
       - name: Fuzz desktop .bsk import
         run: |
           mkdir -p wasm/build/fuzz-corpus/bsk wasm/build/fuzz-artifacts
+          cp resource/userdata_original/savestate/example__sequencing_sequencers.bsk \
+            resource/userdata_original/savestate/wasm-drumkit.bsk wasm/build/fuzz-corpus/bsk/
           wasm/build/fuzz/fuzz_desktop_bsk \
             -max_total_time=120 -max_len=65536 -timeout=20 -rss_limit_mb=2048 -close_fd_mask=1 \
             -dict=wasm/tests/fuzz/patch.dict -artifact_prefix=wasm/build/fuzz-artifacts/ \
-            wasm/build/fuzz-corpus/bsk wasm/tests/fuzz/seeds/bsk \
-            resource/userdata_original/savestate/example__sequencing_sequencers.bsk \
-            resource/userdata_original/savestate/wasm-drumkit.bsk
+            wasm/build/fuzz-corpus/bsk wasm/tests/fuzz/seeds/bsk
       - name: Upload crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fuzz-findings
           path: wasm/build/fuzz-artifacts/

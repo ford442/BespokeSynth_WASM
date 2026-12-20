@@ -47,10 +47,14 @@ export function ringFreeWords(ring: SabRing, recordWords = 1): number {
 
 /** Producer: append one 4-word event record; false (and counted as dropped) when full. */
 export function ringPushRecord(ring: SabRing, a: number, b: number, c: number, d: number): boolean {
-  if (ringFreeWords(ring, 4) < 4) {
-    Atomics.add(ring.header, RING_DROPPED, 1);
-    return false;
-  }
+  if (ringPushRecordRaw(ring, a, b, c, d)) return true;
+  Atomics.add(ring.header, RING_DROPPED, 1);
+  return false;
+}
+
+/** Like ringPushRecord, but a full ring is not counted as a drop (the caller retries). */
+function ringPushRecordRaw(ring: SabRing, a: number, b: number, c: number, d: number): boolean {
+  if (ringFreeWords(ring, 4) < 4) return false;
   const capacity = Atomics.load(ring.header, RING_CAPACITY);
   const write = Atomics.load(ring.header, RING_WRITE);
   ring.words[write] = a;
@@ -85,6 +89,96 @@ export const EVENT_SCRIPT_DIRECT_NOTE = 5;
 export const EVENT_WORDS = 4;
 /** EVENT_NOTE word a: word c holds the low 32 bits of the AudioContext frame it starts on. */
 export const EVENT_NOTE_TIMED = 1 << 13;
+/** EVENT_NOTE a: set while the note starts. */
+export const EVENT_NOTE_ON_BIT = 1 << 12;
+/** EVENT_SCRIPT_NOTE b: set while the note starts. */
+export const EVENT_SCRIPT_NOTE_ON_BIT = 1 << 8;
+
+/**
+ * Events that end something: a dropped one leaves a voice held in the worklet until the next
+ * panic. They are never dropped (EventRingWriter queues them); note starts and control changes
+ * can be lost without a lasting effect.
+ */
+export function isReleaseEvent(type: number, a: number, b: number): boolean {
+  if (type === EVENT_NOTE) return (a & EVENT_NOTE_ON_BIT) === 0;
+  if (type === EVENT_SCRIPT_NOTE) return (b & EVENT_SCRIPT_NOTE_ON_BIT) === 0;
+  return type === EVENT_SCRIPT_CLEAR;
+}
+
+/** Most queued events kept while the ring is full; releases ignore it (a few bytes each). */
+export const EVENT_PENDING_SOFT_LIMIT = 512;
+
+/**
+ * Producer side of the engine's event ring. A full ring drops note starts and control changes
+ * (counted, as before) but never a release: it waits in a small queue that is written, in order,
+ * as soon as the worklet has made room. Everything after a queued release joins the queue (a new
+ * note-on must not overtake the note-off of the same key); control changes still go straight in.
+ */
+export class EventRingWriter {
+  private readonly ring: SabRing;
+  private readonly schedule: () => void;
+  private pending: number[] = [];
+  private head = 0;
+  private scheduled = false;
+
+  /** `schedule` asks the host to call flush() soon (a timer); optional in tests. */
+  constructor(ring: SabRing, schedule: () => void = () => {}) {
+    this.ring = ring;
+    this.schedule = schedule;
+  }
+
+  /** Records waiting for room in the ring. */
+  get pendingCount(): number {
+    return (this.pending.length - this.head) / EVENT_WORDS;
+  }
+
+  /** false only when the event was dropped (ring full; never for a release). */
+  push(type: number, a: number, b: number, c: number): boolean {
+    this.flush();
+    const release = isReleaseEvent(type, a, b);
+    if (type === EVENT_PARAM_CHANGE) return ringPushRecord(this.ring, type, a, b, c);
+    if (this.pendingCount === 0 && ringPushRecordRaw(this.ring, type, a, b, c)) return true;
+    if (!release && this.pendingCount >= EVENT_PENDING_SOFT_LIMIT) {
+      Atomics.add(this.ring.header, RING_DROPPED, 1);
+      return false;
+    }
+    this.pending.push(type, a, b, c);
+    this.requestFlush();
+    return true;
+  }
+
+  /** Writes queued records while the ring has room; true when the queue is empty afterwards. */
+  flush(): boolean {
+    while (this.head < this.pending.length) {
+      const p = this.pending;
+      if (!ringPushRecordRaw(this.ring, p[this.head], p[this.head + 1], p[this.head + 2], p[this.head + 3])) break;
+      this.head += EVENT_WORDS;
+    }
+    if (this.head >= this.pending.length) {
+      this.pending = [];
+      this.head = 0;
+      return true;
+    }
+    if (this.head > 4096) {
+      this.pending = this.pending.slice(this.head);
+      this.head = 0;
+    }
+    return false;
+  }
+
+  /** Timer entry point: flush, and ask to be called again while records wait. */
+  tick(): void {
+    this.scheduled = false;
+    if (!this.flush()) this.requestFlush();
+  }
+
+  private requestFlush(): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    this.schedule();
+  }
+}
+
 /** 1024 records: a full second of dense QWERTY + script traffic between quanta. */
 export const EVENT_RING_WORDS = 1024 * EVENT_WORDS;
 

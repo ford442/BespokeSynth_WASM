@@ -123,6 +123,7 @@ void test_catalog_wave2_saved_state_fixture();
 void test_dsp_simd_kernels();
 void test_scala_tuning();
 void test_undo_redo();
+void test_transport_listener();
 void test_midi_learn_and_channel();
 void test_script_note_queue();
 void test_stereo_dsp_kernels();

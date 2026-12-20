@@ -418,13 +418,13 @@ void WebGPUContext::onDeviceReady()
 
    printf("WebGPUContext: Getting surface capabilities...\n");
    WGPUSurfaceCapabilities caps = {};
-   wgpuSurfaceGetCapabilities(mSurface, mAdapter, &caps);
-   if (caps.formatCount > 0)
-   {
-      mFormat = caps.formats[0];
-      printf("WebGPUContext: Selected preferred surface format: %d\n", (int)mFormat);
-   }
-   wgpuSurfaceCapabilitiesFreeMembers(caps);
+   const bool capsOk = wgpuSurfaceGetCapabilities(mSurface, mAdapter, &caps) == WGPUStatus_Success;
+   if (!capsOk)
+      printf("WebGPUContext: WARNING - wgpuSurfaceGetCapabilities failed, keeping format %d\n", (int)mFormat);
+   mFormat = bespoke::wasm::chooseSurfaceFormat(capsOk, caps.formats, caps.formatCount, mFormat);
+   printf("WebGPUContext: Selected preferred surface format: %d\n", (int)mFormat);
+   if (capsOk)
+      wgpuSurfaceCapabilitiesFreeMembers(caps);
 
    // Get current canvas size and configure surface
    printf("WebGPUContext: Configuring surface...\n");

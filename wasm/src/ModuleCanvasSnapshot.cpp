@@ -15,6 +15,20 @@ namespace bespoke
 {
    namespace wasm
    {
+      void ModuleCanvas::setTransportListener(TransportListener listener)
+      {
+         Lock lock(mMutex);
+         mTransportListener = std::move(listener);
+      }
+
+      void ModuleCanvas::setMirrorPlayingLocked(bool playing)
+      {
+         const bool changed = playing != mMirrorPlaying;
+         mMirrorPlaying = playing;
+         if (changed && mTransportListener)
+            mTransportListener(playing);
+      }
+
       void ModuleCanvas::setSnapshotListener(SnapshotListener listener)
       {
          Lock lock(mMutex);
@@ -140,7 +154,7 @@ namespace bespoke
          mRouteDepthMirror.clear();
          for (const PlanParamRoute& route : snapshot.processPlan.paramRoutes)
             mRouteDepthMirror.push_back(route.depth);
-         mMirrorPlaying = snapshot.transportPlaying;
+         setMirrorPlayingLocked(snapshot.transportPlaying);
          mMirrorBpm = snapshot.transportBPM;
          ++mPublishCount;
          auto published = std::make_shared<const AudioGraphSnapshot>(std::move(snapshot));
@@ -228,7 +242,7 @@ namespace bespoke
                publishAudioGraphSnapshotLocked();
                return;
             }
-            mMirrorPlaying = playing;
+            setMirrorPlayingLocked(playing);
          }
          if (bpm != mMirrorBpm)
          {

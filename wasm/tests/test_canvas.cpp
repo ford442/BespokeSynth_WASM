@@ -189,6 +189,34 @@ void test_undo_redo()
    TEST("UndoStack drops the oldest beyond capacity", stack.undoDepth() == 3 && stack.popUndo().moduleId == 4);
 }
 
+void test_transport_listener()
+{
+   printf("\n=== Transport listener Tests ===\n");
+
+   // Whatever flips the transport (button, Space, MIDI start, script, undo) reaches the listener
+   // once per change: the runtime follows it with the SDL output instead of polling in render().
+   ModuleCanvas canvas;
+   std::vector<int> seen;
+   canvas.setTransportListener([&seen](bool playing)
+                               {
+                                  seen.push_back(playing ? 1 : 0);
+                               });
+   canvas.setTransportPlaying(true);
+   canvas.setTransportPlaying(true);
+   canvas.toggleTransportPlaying();
+   TEST("Listener hears each republished transport change once", (seen == std::vector<int>{ 1, 0 }));
+
+   // The control fast path (a sink is installed) must announce it too.
+   canvas.setParamSink([](const ParamChange&)
+                       {
+                          return true;
+                       });
+   canvas.setTransportPlaying(true);
+   canvas.toggleTransportPlaying();
+   canvas.toggleTransportPlaying();
+   TEST("Listener follows the control fast path", (seen == std::vector<int>{ 1, 0, 1, 0, 1 }));
+}
+
 void test_midi_learn_and_channel()
 {
    printf("\n=== MIDI Learn Tests ===\n");
