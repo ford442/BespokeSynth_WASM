@@ -1,7 +1,7 @@
 /**
  * BespokeSynth WASM - Audio graph processor: latency compensation
  *
- * Modules report a constant latency (WasmModuleAdapter::latencySamples, the vocoder's FFT frame).
+ * Modules report a latency (WasmModuleAdapter::latencySamples: the vocoder's FFT frame, oversampling).
  * The plan adds it up along each path; where paths meet, the faster inputs are delayed by the
  * difference (AudioProcessPlan::audioInputDelays), so a dry signal mixed with a vocoded copy of
  * itself lines up. Each delayed input has a two-channel ring of exactly its delay.

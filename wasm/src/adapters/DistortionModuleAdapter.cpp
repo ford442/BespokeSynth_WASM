@@ -22,6 +22,7 @@ namespace bespoke
             { .id = 3, .name = "fuzz", .minValue = -1.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .offset = offsetof(DistortionParams, fuzz), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
             { .id = 4, .name = "centerInput", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(DistortionParams, centerInput) },
             { .id = 5, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 6, .name = "oversample", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(DistortionParams, oversample), .flags = kParamClamp | kParamRepublish },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -96,6 +97,11 @@ namespace bespoke
          return kOutputs;
       }
 
+      int DistortionModuleAdapter::latencySamples(const void* params) const
+      {
+         return params ? dsp::Oversampler::latency(dsp::Oversampler::factorOf(paramsOf(params).oversample)) : 0;
+      }
+
       void DistortionModuleAdapter::processAudio(void* runtimeState,
                                                  const void* paramsPtr,
                                                  float* const* channels,
@@ -117,25 +123,37 @@ namespace bespoke
             state.lastSampleRate = sampleRate;
          }
 
+         const int factor = dsp::Oversampler::factorOf(params.oversample);
+         if (factor != state.factor)
+         {
+            for (auto& oversampler : state.oversampler)
+               oversampler.reset();
+            state.factor = factor;
+         }
+
          const DistortionType type = static_cast<DistortionType>(std::max(0, std::min(6, params.type)));
          const float clip = std::max(0.001f, params.clip);
          const float gain = 1.0f / (clip * clip * clip);
          // Asym and fold halve the input before the preamp (desktop).
          const float inputScale = type == DistortionType::Asymmetric || type == DistortionType::Fold ? 0.5f : 1.0f;
-         const float decay = std::pow(0.5f, 1.0f / (kPeakDecaySeconds * sampleRate));
+         // The peak follower runs at the oversampled rate, so its decay is per oversampled sample.
+         const float decay = std::pow(0.5f, 1.0f / (kPeakDecaySeconds * sampleRate * static_cast<float>(factor)));
          for (int ch = 0; ch < context.numChannels && ch < 2; ++ch)
          {
             float* buffer = channels[ch];
             if (params.centerInput)
                state.dcRemover[ch].Filter(buffer, context.numSamples);
             float peak = state.peak[ch];
-            for (int i = 0; i < context.numSamples; ++i)
+            auto distort = [&](float x)
             {
-               const float magnitude = std::fabs(buffer[i]);
+               const float magnitude = std::fabs(x);
                peak = magnitude >= peak ? magnitude : peak * decay;
-               const float driven = (buffer[i] * inputScale + params.fuzz * peak) * params.preamp * gain;
-               buffer[i] = shape(type, driven) / gain * params.level;
-            }
+               const float driven = (x * inputScale + params.fuzz * peak) * params.preamp * gain;
+               return shape(type, driven) / gain * params.level;
+            };
+            dsp::Oversampler& oversampler = state.oversampler[ch];
+            for (int i = 0; i < context.numSamples; ++i)
+               buffer[i] = oversampler.process(buffer[i], factor, distort);
             state.peak[ch] = peak;
          }
       }

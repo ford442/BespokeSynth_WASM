@@ -38,7 +38,7 @@ namespace bespoke
          {
             const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(module.getType());
             const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), control) : nullptr;
-            return param && param->isAudio() ? param : nullptr;
+            return param && param->isModulatable() ? param : nullptr;
          }
 
          /** Where `value` sits on the control's slider, 0..1 (log controls by octave). */

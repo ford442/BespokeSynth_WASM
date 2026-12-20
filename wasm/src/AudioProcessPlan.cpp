@@ -331,7 +331,7 @@ namespace bespoke
             const WasmModuleAdapter* destAdapter = registry.adapterAt(snapshot.nodes[static_cast<size_t>(destNode)].typeIndex);
             const ParamTable table = destAdapter ? destAdapter->paramTable() : ParamTable{};
             const ParamId paramId = paramIdOfPort(conn.destPortIndex);
-            return paramId < table.size() && table[paramId].isAudio();
+            return paramId < table.size() && table[paramId].isModulatable();
          };
 
          // Param routes, created in their final order (by destination node, then connection order).
@@ -752,7 +752,7 @@ namespace bespoke
                   delay = delay < 0 ? 0 : std::min(slowestInput - delay, kMaxLatencyCompensationFrames);
                   plan.compensationFrames += delay;
                }
-               step.latency = slowestInput + (adapter ? std::max(0, adapter->latencySamples()) : 0);
+               step.latency = slowestInput + (adapter ? std::max(0, adapter->latencySamples(snapshot.paramsFor(node))) : 0);
                latencyByModuleId[moduleId] = step.latency;
                plan.maxAudioFanIn = std::max(plan.maxAudioFanIn, static_cast<int>(step.audioInputs.count));
             }

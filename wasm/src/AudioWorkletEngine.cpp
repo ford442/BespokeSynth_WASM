@@ -47,6 +47,17 @@ namespace
       int64_t lastFrame = 0;
    };
 
+   /** A sample arriving in chunks (bespoke_audio_begin_sample, bespoke_audio_append_sample). */
+   struct IncomingSample
+   {
+      int id = -1;
+      int channels = 0;
+      int frames = 0;
+      int sampleRate = 0;
+      uint32_t generation = 0;
+      std::vector<float> planar; // reserved whole when the transfer begins; chunks only copy
+   };
+
    struct WorkletEngine
    {
       std::unique_ptr<AudioGraphEngine> engine;
@@ -63,7 +74,18 @@ namespace
       std::string lastError;
       std::chrono::steady_clock::time_point lastCallback{};
       bool hasLastCallback = false;
+      std::vector<IncomingSample> incoming;
    };
+
+   void dropIncoming(WorkletEngine& w, int id)
+   {
+      w.incoming.erase(std::remove_if(w.incoming.begin(), w.incoming.end(),
+                                      [id](const IncomingSample& sample)
+                                      {
+                                         return sample.id == id;
+                                      }),
+                       w.incoming.end());
+   }
 
    WorkletEngine& worklet()
    {
@@ -194,6 +216,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_init(int sampleRate, int maxBlock)
    w.nextFrame = 0;
    w.directScriptNotes = 0;
    w.scripts = {};
+   w.incoming.clear();
    w.scope = currentAudioThreadScope();
    SampleStore::instance().setDeviceSampleRate(static_cast<int>(w.sampleRate));
    audioHealthReset();
@@ -260,11 +283,71 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_adopt_sample(int id,
 }
 
 /**
+ * Starts taking sample `id` in chunks. The host sends a long sample as several messages, one
+ * chunk each, so no single message holds the audio thread for long; the whole buffer is
+ * reserved here and later chunks only copy. Replaces a transfer already running for `id`.
+ * Returns 0, or -1 on bad arguments.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_begin_sample(int id, int channels, int frames, int sampleRate, int generation)
+{
+   if (id < 0 || channels < 1 || channels > 2 || frames <= 0)
+      return -1;
+   auto& w = worklet();
+   dropIncoming(w, id);
+   IncomingSample sample;
+   sample.id = id;
+   sample.channels = channels;
+   sample.frames = frames;
+   sample.sampleRate = sampleRate;
+   sample.generation = static_cast<uint32_t>(generation);
+   sample.planar.reserve(static_cast<size_t>(channels) * static_cast<size_t>(frames));
+   w.incoming.push_back(std::move(sample));
+   return 0;
+}
+
+/**
+ * Appends `count` floats (planar: every frame of channel 0, then of channel 1) to the transfer of
+ * sample `id` at `generation`. The last chunk adopts the sample, as bespoke_audio_adopt_sample
+ * does. Returns the floats still expected (0: adopted), or -1 when no such transfer is running
+ * or the chunk would run past its end (the transfer is dropped).
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_append_sample(int id, int generation, const float* data, int count)
+{
+   auto& w = worklet();
+   auto it = std::find_if(w.incoming.begin(), w.incoming.end(),
+                          [id, generation](const IncomingSample& sample)
+                          {
+                             return sample.id == id && sample.generation == static_cast<uint32_t>(generation);
+                          });
+   if (it == w.incoming.end() || !data || count < 0)
+      return -1;
+   const size_t total = static_cast<size_t>(it->channels) * static_cast<size_t>(it->frames);
+   if (it->planar.size() + static_cast<size_t>(count) > total)
+   {
+      w.incoming.erase(it);
+      return -1;
+   }
+   it->planar.insert(it->planar.end(), data, data + count);
+   const size_t remaining = total - it->planar.size();
+   if (remaining == 0)
+   {
+      SampleStore::instance().adopt(it->id,
+                                    std::make_shared<SampleBuffer>(std::move(it->planar), it->channels, it->sampleRate,
+                                                                   std::string(), std::string()),
+                                    it->generation);
+      w.incoming.erase(it);
+   }
+   return static_cast<int>(remaining);
+}
+
+/**
  * The UI module evicted sample `id`. The host posts this after the snapshot that stopped naming
- * it, and messages run between blocks, so the engine no longer reads it.
+ * it, and messages run between blocks, so the engine no longer reads it. A transfer still
+ * arriving for it stops.
  */
 EMSCRIPTEN_KEEPALIVE void bespoke_audio_evict_sample(int id)
 {
+   dropIncoming(worklet(), id);
    SampleStore::instance().evict(id);
 }
 

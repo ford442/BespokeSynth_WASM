@@ -183,7 +183,8 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_engine_stats_json(void)
             "{\"planCompiles\":%llu,\"publishCount\":%llu,\"paramChangesSent\":%llu,\"generation\":%llu,"
             "\"paramSeq\":%u,\"remote\":%s,\"prepareCount\":%llu,\"adoptCount\":%llu,"
             "\"paramChangesApplied\":%llu,\"paramChangesDropped\":%llu,\"paramChangesStale\":%llu,"
-            "\"skippedNodes\":%llu,\"residentBytes\":%llu,\"resourceBudget\":%llu,\"graphLatencyFrames\":%d}",
+            "\"skippedNodes\":%llu,\"residentBytes\":%llu,\"resourceBudget\":%llu,\"graphLatencyFrames\":%d,"
+            "\"runtimeStateBytes\":%llu}",
             static_cast<unsigned long long>(audioPlanCompileCount()),
             static_cast<unsigned long long>(canvas.publishCount),
             static_cast<unsigned long long>(canvas.paramChangesSent),
@@ -195,7 +196,8 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_engine_stats_json(void)
             static_cast<unsigned long long>(engine.paramChangesStale),
             static_cast<unsigned long long>(engine.skippedNodes),
             static_cast<unsigned long long>(residentResourceBytes()),
-            static_cast<unsigned long long>(resourceBudget()), graphLatency);
+            static_cast<unsigned long long>(resourceBudget()), graphLatency,
+            static_cast<unsigned long long>(engine.runtimeStateBytes));
    return json;
 }
 

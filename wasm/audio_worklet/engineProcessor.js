@@ -15,9 +15,11 @@
  *   script   worker -> worklet  per running Script module: a ring of note records its
  *                               worker writes directly, and a clock this processor
  *                               publishes after every quantum (beat, tempo, frame)
- * Messages in: { type: 'snapshot', bytes, reset }, { type: 'sample', id, channels,
- * frames, rate, pcm }, { type: 'evictSample', id } and { type: 'scriptChannel', moduleId,
- * ring, clock }. Messages out: { type: 'ready', abi } or { type: 'error', message }.
+ * Messages in: { type: 'snapshot', bytes, reset }, { type: 'sampleChunk', id, generation,
+ * channels, frames, rate, offset, pcm }, { type: 'evictSample', id } and { type: 'scriptChannel',
+ * moduleId, ring, clock }. Messages out: { type: 'ready', abi }, { type: 'error', message } and
+ * { type: 'sampleAck', id, generation, remaining } after every chunk: the host sends a sample's
+ * next chunk only then, so a long sample never holds the audio thread for more than one chunk.
  * process() never allocates: every view over the WASM heap is cached and only rebuilt
  * after the heap grows (which only happens while applying a message).
  *
@@ -156,6 +158,8 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     }
     this._stagingPtr = 0;
     this._stagingBytes = 0;
+    this._chunkPtr = 0;
+    this._chunkFloats = 0;
     this._m = m;
     this._refreshViews(128);
     const pending = this._pending;
@@ -206,19 +210,35 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
       if (m._bespoke_audio_apply_snapshot(this._stagingPtr, bytes.length, data.reset ? 1 : 0) !== 0) {
         this.port.postMessage({ type: 'error', message: m.UTF8ToString(m._bespoke_audio_last_error()) });
       }
-    } else if (data.type === 'sample' && data.pcm) {
-      const pcm = data.pcm;
-      const ptr = m._malloc(pcm.length * 4);
-      if (!ptr) {
-        this.port.postMessage({ type: 'error', message: `out of memory loading sample ${data.id}` });
-        return;
-      }
-      m.HEAPF32.set(pcm, ptr >> 2);
-      m._bespoke_audio_adopt_sample(data.id, data.channels, data.frames, data.rate, ptr, data.generation | 0);
-      m._free(ptr);
+    } else if (data.type === 'sampleChunk' && data.pcm) {
+      this._sampleChunk(m, data);
     } else if (data.type === 'evictSample') {
       m._bespoke_audio_evict_sample(data.id);
     }
+  }
+
+  /** One chunk of a sample (the first, at offset 0, starts the transfer); always acknowledged. */
+  _sampleChunk(m, data) {
+    const { id, pcm } = data;
+    const generation = data.generation | 0;
+    const ack = (remaining) => this.port.postMessage({ type: 'sampleAck', id, generation, remaining });
+    if (data.offset === 0 && m._bespoke_audio_begin_sample(id, data.channels, data.frames, data.rate, generation) !== 0) {
+      ack(-1);
+      return;
+    }
+    if (pcm.length > this._chunkFloats) {
+      if (this._chunkPtr) m._free(this._chunkPtr);
+      this._chunkFloats = pcm.length;
+      this._chunkPtr = m._malloc(pcm.length * 4);
+      if (!this._chunkPtr) {
+        this._chunkFloats = 0;
+        this.port.postMessage({ type: 'error', message: `out of memory loading sample ${id}` });
+        ack(-1);
+        return;
+      }
+    }
+    m.HEAPF32.set(pcm, this._chunkPtr >> 2);
+    ack(m._bespoke_audio_append_sample(id, generation, this._chunkPtr, pcm.length));
   }
 
   /**

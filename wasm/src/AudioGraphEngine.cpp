@@ -7,13 +7,34 @@
 
 #include "AudioGraphEngineInternal.h"
 #include <algorithm>
+#include <cstring>
 #include <memory>
+#include <new>
 
 namespace bespoke
 {
    namespace wasm
    {
       using namespace engine_detail;
+
+      namespace
+      {
+         constexpr std::align_val_t kRuntimeStateAlignment{ 16 };
+
+         /** Zeroed, as the shared arena it replaces was: some states rely on it. */
+         uint8_t* allocateRuntimeState(size_t size)
+         {
+            auto* data = static_cast<uint8_t*>(::operator new(size, kRuntimeStateAlignment, std::nothrow));
+            if (data)
+               std::memset(data, 0, size);
+            return data;
+         }
+
+         void freeRuntimeState(uint8_t* data)
+         {
+            ::operator delete(data, kRuntimeStateAlignment);
+         }
+      }
 
       AudioGraphEngine::AudioGraphEngine()
       : mScratch(std::make_unique<ProcessScratch>())
@@ -73,8 +94,8 @@ namespace bespoke
          for (auto& slot : mRuntimeSlots)
             destroySlot(slot);
          mRuntimeSlots.clear();
+         mFreeSlots.clear();
          mSlotIndexByModuleId.clear();
-         mRuntimeArena.clear();
          mNodeRuntime.clear();
          // The next block re-adopts its snapshot; queued changes stay (they are newer than it).
          mAdoptedGraph = nullptr;
@@ -87,43 +108,23 @@ namespace bespoke
       void AudioGraphEngine::prepareRuntimeStates(const AudioGraphSnapshot& graph)
       {
          auto& registry = WasmModuleAdapterRegistry::instance();
-         for (auto& slot : mRuntimeSlots)
-         {
-            if (slot.size == 0 || slot.dormant)
-               continue;
-            const bool present = std::any_of(graph.nodes.begin(), graph.nodes.end(),
-                                             [&slot](const AudioGraphNode& node)
-                                             {
-                                                return node.id == slot.moduleId && node.typeIndex == slot.typeIndex;
-                                             });
-            if (present)
-               continue;
-            // Keep the arena bytes so an undo that restores this id reuses them.
-            const WasmModuleAdapter* adapter = registry.adapterAt(slot.typeIndex);
-            if (adapter && slot.offset + slot.size <= mRuntimeArena.size())
-            {
-               adapter->destroyRuntimeState(mRuntimeArena.data() + slot.offset);
-               adapter->initRuntimeState(mRuntimeArena.data() + slot.offset);
-            }
-            slot.dormant = true;
-         }
-
+         const uint32_t stamp = ++mPrepareStamp;
          mNodeRuntime.assign(graph.nodes.size(), NodeRuntime{});
          for (size_t i = 0; i < graph.nodes.size(); ++i)
          {
             const auto& node = graph.nodes[i];
-            stateFor(node);
             NodeRuntime& runtime = mNodeRuntime[i];
             runtime.moduleId = node.id;
             runtime.typeIndex = node.typeIndex;
-            auto it = mSlotIndexByModuleId.find(node.id);
-            if (it != mSlotIndexByModuleId.end())
-            {
-               RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(it->second)];
-               slot.dormant = false;
-               if (slot.size > 0 && slot.typeIndex == node.typeIndex)
-                  runtime.slotIndex = it->second;
-            }
+            runtime.slotIndex = slotFor(node);
+            if (runtime.slotIndex >= 0)
+               mRuntimeSlots[static_cast<size_t>(runtime.slotIndex)].stamp = stamp;
+         }
+         // Modules that left the graph give their state back; an undo that restores one starts fresh.
+         for (size_t i = 0; i < mRuntimeSlots.size(); ++i)
+         {
+            if (mRuntimeSlots[i].moduleId >= 0 && mRuntimeSlots[i].stamp != stamp)
+               releaseSlot(static_cast<int>(i));
          }
 
          const AudioProcessPlan& plan = graph.processPlan;
@@ -195,11 +196,17 @@ namespace bespoke
          if (slotIndex < 0)
             return false;
          const RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(slotIndex)];
-         if (slot.typeIndex != node.typeIndex || slot.size != adapter->runtimeStateSize() ||
-             slot.offset + slot.size > mRuntimeArena.size())
+         if (slot.moduleId != node.id || slot.typeIndex != node.typeIndex || slot.size != adapter->runtimeStateSize() ||
+             !slot.data)
             return false;
-         state = mRuntimeArena.data() + slot.offset;
+         state = slot.data;
          return true;
+      }
+
+      const void* AudioGraphEngine::runtimeStateOf(int moduleId) const
+      {
+         auto it = mSlotIndexByModuleId.find(moduleId);
+         return it != mSlotIndexByModuleId.end() ? mRuntimeSlots[static_cast<size_t>(it->second)].data : nullptr;
       }
 
       AudioGraphEngine::Stats AudioGraphEngine::stats() const
@@ -214,58 +221,81 @@ namespace bespoke
          stats.timedNotes = mTimedNotes.load(std::memory_order_relaxed);
          stats.lateNotes = mLateNotes.load(std::memory_order_relaxed);
          stats.splitBlocks = mSplitBlocks.load(std::memory_order_relaxed);
+         stats.runtimeStateBytes = mRuntimeStateBytes;
+         stats.runtimeStates = mSlotIndexByModuleId.size();
          return stats;
       }
 
       void AudioGraphEngine::destroySlot(RuntimeSlot& slot)
       {
-         if (slot.size == 0)
-            return;
-         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(slot.typeIndex);
-         if (adapter && slot.offset + slot.size <= mRuntimeArena.size())
-            adapter->destroyRuntimeState(mRuntimeArena.data() + slot.offset);
+         if (slot.data)
+         {
+            if (const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(slot.typeIndex))
+               adapter->destroyRuntimeState(slot.data);
+            freeRuntimeState(slot.data);
+            mRuntimeStateBytes -= slot.size;
+         }
+         slot.data = nullptr;
          slot.size = 0;
       }
 
-      void* AudioGraphEngine::stateFor(const AudioGraphNode& node)
+      void AudioGraphEngine::releaseSlot(int index)
+      {
+         RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(index)];
+         destroySlot(slot);
+         mSlotIndexByModuleId.erase(slot.moduleId);
+         slot.moduleId = -1;
+         slot.typeIndex = -1;
+         mFreeSlots.push_back(index);
+      }
+
+      int AudioGraphEngine::slotFor(const AudioGraphNode& node)
       {
          const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex);
-         if (!adapter)
-            return nullptr;
-
-         const size_t needed = adapter->runtimeStateSize();
+         const size_t needed = adapter ? adapter->runtimeStateSize() : 0;
          if (needed == 0)
-            return nullptr;
+            return -1; // a slot left from another type is released as unseen
 
          auto it = mSlotIndexByModuleId.find(node.id);
-         if (it != mSlotIndexByModuleId.end())
+         int index = it != mSlotIndexByModuleId.end() ? it->second : -1;
+         if (index >= 0)
          {
-            RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(it->second)];
-            if (slot.typeIndex == node.typeIndex && slot.size == needed)
-               return mRuntimeArena.data() + slot.offset;
-            destroySlot(slot);
+            RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(index)];
+            if (slot.typeIndex == node.typeIndex && slot.size == needed && slot.data)
+               return index; // the same allocation as last time: state carries on
+            destroySlot(slot); // the type changed under this id: start fresh
          }
 
-         const uint32_t offset = alignAudioGraphOffset(static_cast<uint32_t>(mRuntimeArena.size()), 16);
-         mRuntimeArena.resize(static_cast<size_t>(offset) + needed, 0);
+         uint8_t* data = allocateRuntimeState(needed);
+         if (!data)
+         {
+            if (index >= 0)
+               releaseSlot(index);
+            return -1; // processBlock skips the node
+         }
+         adapter->initRuntimeState(data);
+         mRuntimeStateBytes += needed;
 
-         RuntimeSlot slot;
+         if (index < 0)
+         {
+            if (!mFreeSlots.empty())
+            {
+               index = mFreeSlots.back();
+               mFreeSlots.pop_back();
+            }
+            else
+            {
+               index = static_cast<int>(mRuntimeSlots.size());
+               mRuntimeSlots.emplace_back();
+            }
+            mSlotIndexByModuleId[node.id] = index;
+         }
+         RuntimeSlot& slot = mRuntimeSlots[static_cast<size_t>(index)];
          slot.moduleId = node.id;
          slot.typeIndex = node.typeIndex;
-         slot.offset = offset;
          slot.size = static_cast<uint32_t>(needed);
-         adapter->initRuntimeState(mRuntimeArena.data() + offset);
-
-         if (it != mSlotIndexByModuleId.end())
-         {
-            mRuntimeSlots[static_cast<size_t>(it->second)] = slot;
-         }
-         else
-         {
-            mSlotIndexByModuleId[node.id] = static_cast<int>(mRuntimeSlots.size());
-            mRuntimeSlots.push_back(slot);
-         }
-         return mRuntimeArena.data() + offset;
+         slot.data = data;
+         return index;
       }
 
       void AudioGraphEngine::resetEventSourceState()
@@ -274,14 +304,14 @@ namespace bespoke
          for (auto& slot : mRuntimeSlots)
          {
             const WasmModuleAdapter* adapter = registry.adapterAt(slot.typeIndex);
-            if (!adapter || slot.size == 0)
+            if (!adapter || !slot.data)
                continue;
             const WasmAudioRole role = adapter->audioRole();
             if (role != WasmAudioRole::NoteSource && role != WasmAudioRole::NoteProcessor &&
                 role != WasmAudioRole::PulseSource)
                continue;
-            adapter->destroyRuntimeState(mRuntimeArena.data() + slot.offset);
-            adapter->initRuntimeState(mRuntimeArena.data() + slot.offset);
+            adapter->destroyRuntimeState(slot.data);
+            adapter->initRuntimeState(slot.data);
          }
       }
 

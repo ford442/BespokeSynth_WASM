@@ -83,6 +83,8 @@ namespace bespoke
             uint64_t timedNotes = 0; // notes with a timestamp, played on a host clock
             uint64_t lateNotes = 0; // timed notes whose frame was already rendered (played at a block start)
             uint64_t splitBlocks = 0; // blocks rendered in pieces so a note starts on its frame
+            uint64_t runtimeStateBytes = 0; // module runtime state held now (freed when a module leaves)
+            uint64_t runtimeStates = 0; // modules holding runtime state
          };
 
          AudioGraphEngine();
@@ -154,14 +156,18 @@ namespace bespoke
          void resetClock();
 
          /**
-          * UI thread, after each topology publish: create runtime state for new nodes, reset
-          * the state of nodes that left the graph, and size the plan-dependent scratch (event
-          * buffers, live params, input lists), so processBlock never allocates. A node this has
+          * UI thread, after each topology publish: create runtime state for new nodes, free the
+          * state of nodes that left the graph, and size the plan-dependent scratch (event
+          * buffers, live params, input lists), so processBlock never allocates. Each module's
+          * state is its own allocation, so adding or removing other modules neither moves nor
+          * copies it; a module that comes back (undo) starts from a fresh state. A node this has
           * not seen is skipped by processBlock (counted in Stats::skippedNodes). Assumes the
           * audio graph is not running concurrently (main-thread audio, or the worklet thread
           * that also runs processBlock).
           */
          void prepareRuntimeStates(const AudioGraphSnapshot& graph);
+         /** The runtime state the engine holds for `moduleId` (nullptr if none): diagnostics and tests. */
+         const void* runtimeStateOf(int moduleId) const;
 
          /** Transport position in beats at the end of the last processed block (0 when stopped). */
          double beatPosition() const { return mPublishedBeat.load(std::memory_order_relaxed); }
@@ -198,12 +204,11 @@ namespace bespoke
       private:
          struct RuntimeSlot
          {
-            int moduleId = -1;
+            int moduleId = -1; // -1: free (index on mFreeSlots)
             int typeIndex = -1;
-            uint32_t offset = 0;
             uint32_t size = 0;
-            /** Module left the graph; state was reset in place for a possible undo. */
-            bool dormant = false;
+            uint8_t* data = nullptr; // the module's own 16-byte aligned allocation
+            uint32_t stamp = 0; // last prepareRuntimeStates that saw the module
          };
 
          struct NodeRuntime
@@ -232,7 +237,8 @@ namespace bespoke
             float to = 0.0f; // the value this piece ends on (the live param)
          };
 
-         void* stateFor(const AudioGraphNode& node);
+         /** The slot holding `node`'s runtime state, created if new; -1 for a stateless adapter. */
+         int slotFor(const AudioGraphNode& node);
          /** Prepared runtime state of `node` (no allocation); false when it was never prepared. */
          bool preparedState(int nodeIndex, const AudioGraphNode& node, void*& state);
          void adoptSnapshot(const AudioGraphSnapshot& graph);
@@ -250,6 +256,7 @@ namespace bespoke
          };
 
          void destroySlot(RuntimeSlot& slot);
+         void releaseSlot(int index);
          void resetEventSourceState();
          bool popRingNote(NoteMessage& note);
          void foldNoteWhileStopped(const NoteMessage& note);
@@ -362,9 +369,11 @@ namespace bespoke
 
          struct ProcessScratch;
 
-         std::vector<uint8_t> mRuntimeArena;
          std::vector<RuntimeSlot> mRuntimeSlots;
+         std::vector<int> mFreeSlots; // released mRuntimeSlots indices, reused first
          std::unordered_map<int, int> mSlotIndexByModuleId;
+         uint32_t mPrepareStamp = 0;
+         size_t mRuntimeStateBytes = 0;
          std::vector<float> mAudioArena;
          /** Channels written to each audio slot this block (1 = mono, read R as L). */
          std::vector<uint8_t> mSlotChannels;

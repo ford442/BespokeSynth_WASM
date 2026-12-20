@@ -143,6 +143,8 @@ void test_modulation();
 void test_feedback();
 void test_param_ramps();
 void test_latency();
+void test_sound_quality();
+void test_runtime_states();
 void test_runtime_safety();
 void test_golden_renders();
 void test_golden_demos();

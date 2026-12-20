@@ -447,7 +447,7 @@ namespace bespoke
          {
             const ParamTable table = destAdapter->paramTable();
             const ParamId id = paramIdOfPort(destPort);
-            return signal && id < table.size() && table[id].isAudio();
+            return signal && id < table.size() && table[id].isModulatable();
          }
          const auto inputs = destAdapter->inputPorts();
          if (destPort >= static_cast<int>(inputs.size()))

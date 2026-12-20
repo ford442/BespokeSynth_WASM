@@ -37,6 +37,7 @@ namespace bespoke
             { .id = 12, .name = "modDecay", .minValue = 1.0f, .maxValue = 4000.0f, .defaultValue = 400.0f, .offset = offsetof(FmSynthParams, modDecay), .flags = kParamClamp },
             { .id = 13, .name = "modSustain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.3f, .offset = offsetof(FmSynthParams, modSustain), .flags = kParamClamp },
             { .id = 14, .name = "voices", .minValue = 1.0f, .maxValue = static_cast<float>(kPolyMaxVoices), .defaultValue = static_cast<float>(kPolyMaxVoices), .kind = ParamKind::IntRound, .offset = offsetof(FmSynthParams, voices), .flags = kParamClamp },
+            { .id = 15, .name = "oversample", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(FmSynthParams, oversample), .flags = kParamClamp | kParamRepublish },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -69,6 +70,11 @@ namespace bespoke
          return kOutputs;
       }
 
+      int FmSynthModuleAdapter::latencySamples(const void* params) const
+      {
+         return params ? dsp::Oversampler::sourceLatency(dsp::Oversampler::factorOf(paramsOf(params).oversample)) : 0;
+      }
+
       dsp::EnvelopeSettings FmSynthModuleAdapter::ampEnvelope(const FmSynthParams& params)
       {
          return { params.attack, params.decay, params.sustain, params.release };
@@ -86,6 +92,7 @@ namespace bespoke
          voice.carrierPhase = 0.0f;
          voice.modPhase = 0.0f;
          voice.modPhase2 = 0.0f;
+         voice.oversampler.reset();
          voice.modEnvelope.start(1.0f);
       }
 
@@ -104,8 +111,17 @@ namespace bespoke
                                              float sampleRate) const
       {
          voice.modEnvelope.prepare({ params.modAttack, params.modDecay, params.modSustain, params.release }, sampleRate);
-         const float inverseRate = 1.0f / sampleRate;
-         const float nyquist = sampleRate * 0.5f;
+         // Oversampled, the operators run `factor` times per host sample and the carrier is
+         // decimated; the mod envelope still steps once per host sample.
+         const int factor = dsp::Oversampler::factorOf(params.oversample);
+         if (factor != voice.factor)
+         {
+            voice.oversampler.reset();
+            voice.factor = factor;
+         }
+         const float rate = sampleRate * static_cast<float>(factor);
+         const float inverseRate = 1.0f / rate;
+         const float nyquist = rate * 0.5f;
          const float carrierHz = slot.frequency;
          const float harmHz = carrierHz * harmonicRatio(params.harmRatio) * params.tweak;
          const float harmHz2 = harmHz * harmonicRatio(params.harmRatio2) * params.tweak2;
@@ -114,13 +130,17 @@ namespace bespoke
          for (int i = 0; i < count; ++i)
          {
             const float modIndex = params.mod * voice.modEnvelope.next();
-            // Frequency modulation as in FMVoice::Process: each stage offsets the next one's frequency.
-            voice.modPhase2 = wrapCycles(voice.modPhase2 + harmHz2 * inverseRate);
-            const float modHz = harmHz + dsp::SineTable::at(voice.modPhase2) * harmHz2 * params.mod2;
-            voice.modPhase = wrapCycles(voice.modPhase + std::max(-nyquist, std::min(nyquist, modHz)) * inverseRate);
-            const float oscHz = carrierHz + dsp::SineTable::at(voice.modPhase) * harmHz * modIndex;
-            voice.carrierPhase = wrapCycles(voice.carrierPhase + std::max(-nyquist, std::min(nyquist, oscHz)) * inverseRate);
-            dst[i] = dsp::SineTable::at(voice.carrierPhase) * gain;
+            const float carrier = voice.oversampler.generate(factor, [&]()
+                                                             {
+                                                                // Frequency modulation as in FMVoice::Process: each stage offsets the next one's frequency.
+                                                                voice.modPhase2 = wrapCycles(voice.modPhase2 + harmHz2 * inverseRate);
+                                                                const float modHz = harmHz + dsp::SineTable::at(voice.modPhase2) * harmHz2 * params.mod2;
+                                                                voice.modPhase = wrapCycles(voice.modPhase + std::max(-nyquist, std::min(nyquist, modHz)) * inverseRate);
+                                                                const float oscHz = carrierHz + dsp::SineTable::at(voice.modPhase) * harmHz * modIndex;
+                                                                voice.carrierPhase = wrapCycles(voice.carrierPhase + std::max(-nyquist, std::min(nyquist, oscHz)) * inverseRate);
+                                                                return dsp::SineTable::at(voice.carrierPhase);
+                                                             });
+            dst[i] = carrier * gain;
          }
          return true;
       }

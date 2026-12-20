@@ -6,6 +6,7 @@
 #include "BespokeWasm/DspSimd.h"
 #include "BespokeWasm/TuningTable.h"
 #include "BespokeWasm/VoiceAllocator.h"
+#include "BespokeWasm/dsp/BlepOscillator.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -25,32 +26,17 @@ namespace bespoke
             return std::max(minValue, std::min(maxValue, value));
          }
 
-         OscillatorType waveformType(int waveform)
+         /**
+          * Saw and square are PolyBLEP (dsp/BlepOscillator.h); sine and triangle match the desktop.
+          * A voice starting from silence plays its first sample unsmoothed: the step it starts on
+          * comes from silence, not from the end of a previous cycle.
+          */
+         float renderSample(dsp::Waveform waveform, float& phase, bool& fresh, float frequency, float sampleRate)
          {
-            switch (waveform % 4)
-            {
-               case 1:
-                  return kOsc_Saw;
-               case 2:
-                  return kOsc_Square;
-               case 3:
-                  return kOsc_Tri;
-               default:
-                  return kOsc_Sin;
-            }
-         }
-
-         void updateOscillatorTypes(OscillatorAdapterRuntimeState& state, int waveform)
-         {
-            const OscillatorType type = waveformType(waveform);
-            state.oscillatorType = type;
-            state.oscillator.SetType(type);
-         }
-
-         float renderSample(OscillatorAdapterRuntimeState& state, float& phase, float frequency, float sampleRate)
-         {
-            const float sample = state.oscillator.Value(phase);
-            phase += kTwoPi * clampFloat(frequency, 0.0f, sampleRate * 0.45f) / sampleRate;
+            const float hz = clampFloat(frequency, 0.0f, sampleRate * 0.45f);
+            const float sample = dsp::blepSample(waveform, phase, fresh ? 0.0f : hz / sampleRate);
+            fresh = false;
+            phase += kTwoPi * hz / sampleRate;
             if (phase >= kTwoPi)
                phase = std::fmod(phase, kTwoPi);
             return sample;
@@ -93,7 +79,7 @@ namespace bespoke
 
          auto& state = *static_cast<OscillatorAdapterRuntimeState*>(runtimeState);
          const auto& params = *static_cast<const OscillatorParams*>(paramsPtr);
-         updateOscillatorTypes(state, params.waveform);
+         const dsp::Waveform waveform = dsp::waveformOf(params.waveform);
 
          if (context.notes && context.noteCount > 0)
          {
@@ -109,6 +95,7 @@ namespace bespoke
                {
                   OscillatorVoice* voice =
                   allocateVoice(state.voices, kOscillatorVoiceCount, state.ageCounter, note.pitch);
+                  voice->fresh = !voice->gated;
                   voice->gated = true;
                   voice->pitch = note.pitch;
                   voice->velocity = clampFloat(note.velocity, 0.0f, 1.0f);
@@ -134,8 +121,10 @@ namespace bespoke
          const bool useVoices = context.hasNoteCable || state.hasReceivedNote;
          if (!useVoices)
          {
+            bool fresh = !state.freeRunStarted;
+            state.freeRunStarted = true;
             for (int i = 0; i < context.numSamples; ++i)
-               buffer[i] = renderSample(state, state.freeRunPhase, params.frequency * modRatio(i), context.sampleRate);
+               buffer[i] = renderSample(waveform, state.freeRunPhase, fresh, params.frequency * modRatio(i), context.sampleRate);
             dsp::scale(buffer, context.numSamples, volume);
             return;
          }
@@ -171,7 +160,7 @@ namespace bespoke
             {
                const int count = std::min(kVoiceChunk, context.numSamples - start);
                for (int i = 0; i < count; ++i)
-                  scratch[i] = renderSample(state, voice.phase, voice.frequency * modRatio(start + i), context.sampleRate);
+                  scratch[i] = renderSample(waveform, voice.phase, voice.fresh, voice.frequency * modRatio(start + i), context.sampleRate);
                dsp::accumulateScaled(buffer + start, scratch, count, level);
             }
          }

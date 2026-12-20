@@ -50,6 +50,12 @@ namespace bespoke
           * changes once per block (the Params block the adapter reads), which every control gets.
           */
          kParamAudioRate = 1 << 1,
+         /**
+          * The plan depends on this control (an adapter's latency, WasmModuleAdapter::latencySamples):
+          * a change republishes the graph instead of taking the control fast path, and no
+          * modulation cable lands on it.
+          */
+         kParamRepublish = 1 << 2,
       };
 
       /**
@@ -98,6 +104,8 @@ namespace bespoke
          bool logarithmic = false;
 
          constexpr bool isAudio() const { return offset != kUiOnlyParam; }
+         /** Takes modulation cables: an audio control the plan does not depend on. */
+         constexpr bool isModulatable() const { return isAudio() && (flags & kParamRepublish) == 0; }
          constexpr const char* displayLabel() const { return label && *label ? label : name; }
       };
 

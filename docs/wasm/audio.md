@@ -80,13 +80,24 @@ A smoothed control moves once a piece: the smoother advances by the piece's leng
 - **Ramps.** `advanceSmoothers` records each moving smoother's start and end value for the piece (`PieceRamp`). A `kParamAudioRate` control then gets a linear ramp between them through `paramSignal(context, id)`, `from + (to − from) × (k + 1) / n` at sample `k`, whether or not a cable modulates it. Under a cable the ramp is the base the cable's signal is added to. A control that is not audio rate, or not moving, costs nothing (`test_param_ramps`).
 - **Delay time.** `delay.time` is audio rate. A knob change (or patch automation) crossfades from the old read head to the new one over 30 ms instead of sliding the head, so a jump neither clicks nor bends the pitch of the echo. A cable on `time` moves the head every sample through a 2 ms smoother, which bends the pitch like a tape delay; that is the effect a modulated delay is for.
 
+### Runtime state
+
+Each module's runtime state (`WasmModuleAdapter::runtimeStateSize`) is its own zeroed, 16-byte aligned allocation, made by `prepareRuntimeStates` on the thread that publishes. Adding or removing other modules neither moves nor copies it, so a publish costs the new modules' init and nothing per playing module. A module that leaves the graph frees its state at the next prepare; one that comes back under its id (undo) starts fresh, and an id that changes type gets the new type's state. `getEngineStats()` reports `runtimeStateBytes`. `test_runtime_states` checks that forty modules added one publish at a time leave a playing path bit-identical and its state where it was, and that add / remove cycles do not grow the engine.
+
 ### Latency compensation
 
 An adapter that delays its output reports it with `WasmModuleAdapter::latencySamples()` (the vocoder: one FFT frame, 1024 samples, and its dry signal is delayed by the same frame so the mix knob blends aligned signals).
 
 - **Plan.** `compileAudioProcessPlan` gives every audio step a `latency`: its slowest audio input plus its own `latencySamples()`. Each audio input that arrives sooner than the slowest one gets a delay of the difference in `audioInputDelays` (parallel to `audioInputSlots`, at most `kMaxLatencyCompensationFrames` = 8192); `compensationFrames` is their sum and `outputLatency` the Output step's latency. A feedback input is neither delayed nor counted: its delay is the loop's.
 - **Engine** (`AudioGraphLatency.cpp`). `prepareRuntimeStates` sizes one two-channel ring per delayed input from `compensationFrames`; `gatherAudioInputs` passes a delayed input through its ring before the destination reads it, so a dry path beside a vocoder meets the wet path aligned at any block size (`test_latency`). Rings are cleared when the delays change. Latency carried by modulation and event cables is not compensated.
+- **Params.** `latencySamples(params)` gets the node's params block, so latency can follow a control (oversampling). Such a control is flagged `kParamRepublish`: a change republishes and recompiles the plan instead of taking the control fast path, and it takes no modulation cable (`ParamDescriptor::isModulatable`).
 - **Reporting.** `__bespoke.getEngineStats().graphLatencyFrames` is the published plan's `outputLatency`. The codec (wire version 6) carries the delays; `planIsWellFormed` checks they are in range and add up to `compensationFrames`.
+
+## Band limiting and oversampling
+
+- **Oscillator.** The `oscillator` adapter draws its shapes with `dsp/BlepOscillator.h`, owned by the WASM build (desktop `Source/Oscillator` is unchanged and still drives the LFO). Sine and triangle are the desktop shapes sample for sample. Saw and square subtract a two-sample PolyBLEP at each jump, which cuts what folds back below Nyquist by 14 to 17 dB at A6 and A7 (`test_sound_quality`); away from a jump the samples are the naive ones. A voice that starts from silence plays its first sample unsmoothed, so a note still starts on its frame.
+- **Oversampling.** `waveshaper`, `distortion` and `fmsynth` have an `oversample` control: off, 2x or 4x (`dsp/Oversampler.h`). Linear-phase halfband FIR stages: 63 taps between the host rate and 2x (about −80 dB above 0.29 fs, so aliases land above 20 kHz at 48 kHz) and 19 taps between 2x and 4x. The effects run their curve at the high rate on upsampled input; the FM synth runs its operators at the high rate and decimates. A tanh waveshaper on a 4.5 kHz sine drops from −21 dB of aliasing to −46 dB at 2x and −98 dB at 4x.
+- **Latency.** Up and down delays an effect by 31 samples at 2x and 36 at 4x; the FM synth's decimation by 16 and 19. The adapters report it (`latencySamples(params)`), the control is `kParamRepublish`, and the plan delays parallel paths to match ([latency compensation](#latency-compensation)). The waveshaper's dry signal goes through the same filters, so its mix knob stays aligned.
 
 ## Stereo bus
 

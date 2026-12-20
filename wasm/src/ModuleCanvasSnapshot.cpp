@@ -80,7 +80,7 @@ namespace bespoke
                // A cable onto a control: the plan keeps one route per such cable (its depth ordinal).
                const ParamTable table = dstAdapter->paramTable();
                const ParamId id = paramIdOfPort(conn.destPortIndex);
-               if (id >= table.size() || !table[id].isAudio())
+               if (id >= table.size() || !table[id].isModulatable())
                   continue;
                audioConn.destPortType = PortType::Modulation;
                audioConn.modDepth = conn.modDepth;
@@ -287,7 +287,7 @@ namespace bespoke
             const float value = module.getControlValue(param.name);
             if (paramMatches(params, param, value))
                continue;
-            if (!sendParamChangeLocked(moduleId, param.id, value))
+            if ((param.flags & kParamRepublish) != 0 || !sendParamChangeLocked(moduleId, param.id, value))
             {
                publishAudioGraphSnapshotLocked();
                return;

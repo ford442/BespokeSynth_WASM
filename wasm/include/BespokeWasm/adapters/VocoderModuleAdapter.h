@@ -70,7 +70,7 @@ namespace bespoke
          WasmAudioRole audioRole() const override { return WasmAudioRole::AudioProcessor; }
          bool sumsAudioInputs() const override { return false; }
          /** A sample reaches the wet output one STFT frame later (it enters the last hop of the frame). */
-         int latencySamples() const override { return VocoderAdapterRuntimeState::kFrame; }
+         int latencySamples(const void*) const override { return VocoderAdapterRuntimeState::kFrame; }
          int outputChannelCount(const void* params, const WasmAudioProcessContext& context) const override;
 
          ParamTable paramTable() const override;
