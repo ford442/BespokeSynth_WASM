@@ -21,6 +21,20 @@ namespace bespoke::wasm
       return std::max(1, static_cast<int>(std::min(value, static_cast<double>(std::numeric_limits<int>::max()))));
    }
 
+   struct CanvasCssSize
+   {
+      int width;
+      int height;
+      bool usedFallback;
+   };
+
+   inline CanvasCssSize canvasCssSize(bool queryOk, double width, double height, int fallbackWidth, int fallbackHeight)
+   {
+      const int w = queryOk ? cssPixels(width) : 0;
+      const int h = queryOk ? cssPixels(height) : 0;
+      return w && h ? CanvasCssSize{ w, h, false } : CanvasCssSize{ fallbackWidth, fallbackHeight, true };
+   }
+
    inline int physicalPixels(int logical, double dpr)
    {
       if (!std::isfinite(dpr) || dpr <= 0.0)

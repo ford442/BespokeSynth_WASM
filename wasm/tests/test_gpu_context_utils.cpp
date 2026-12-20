@@ -22,6 +22,12 @@ int main()
    assert(cssPixels(std::numeric_limits<double>::quiet_NaN()) == 0);
    assert(cssPixels(std::numeric_limits<double>::infinity()) == 0);
    assert(cssPixels(1e100) == max);
+   const auto size = bespoke::wasm::canvasCssSize(true, 800.8, 600.9, 20, 30);
+   assert(size.width == 800 && size.height == 600 && !size.usedFallback);
+   const auto invalid = bespoke::wasm::canvasCssSize(true, 800, 0, 20, 30);
+   assert(invalid.width == 20 && invalid.height == 30 && invalid.usedFallback);
+   const auto failed = bespoke::wasm::canvasCssSize(false, 800, 600, 0, 0);
+   assert(failed.width == 0 && failed.height == 0 && failed.usedFallback);
    assert(physicalPixels(800, 2.0) == 1600);
    assert(physicalPixels(0, 2.0) == 1);
    assert(physicalPixels(100, std::numeric_limits<double>::infinity()) == 100);

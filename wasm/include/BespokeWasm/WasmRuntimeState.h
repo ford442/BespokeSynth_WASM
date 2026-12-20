@@ -79,8 +79,6 @@ namespace bespoke::wasm
       float remoteOutputPeak[2]{ 0.0f, 0.0f };
       int oscillatorModuleId = -1;
       int gainModuleId = -1;
-      /** Always 0: the modular canvas is the only view (the patch JSON still carries "view_mode"). */
-      int viewMode = 0;
       int width = 800;
       int height = 600;
       InitState initState = InitState::NotStarted;
