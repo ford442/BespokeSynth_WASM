@@ -47,6 +47,7 @@ With `?midiClock=1`, `MidiClock` also sends Start/Stop on transport changes and 
 | `Connect` / `Disconnect` | cable drag, right-click cable delete, API |
 | `SetControl` | end of a control drag (one step per gesture), API `setControlValue` (coalesced within 400 ms) |
 | `MoveModule` | end of a title-bar drag (mouse or touch) |
+| `SetModulation` | end of an Alt-drag on a modulated control, a polarity change, API `setModulationDepth` (coalesced like `SetControl`) |
 | `Group` | one gesture that changed several controls, or a multi-cable disconnect |
 
 - Ctrl/Cmd+Z undoes. Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. The header **↶ ↷** buttons do the same. History holds 50 steps, and a new edit clears the redo branch.
@@ -133,6 +134,7 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - **Comments**: the `comment` type is a text note with no ports or audio.
 - **View**: Shift+1 or the Fit button frames everything (or the selection), Shift+0 resets to 100%, Ctrl/Cmd+F finds a module by name or type. The wheel zooms around the pointer; a trackpad's two-finger scroll pans and pinch zooms (`WheelClassifier`). Over the spawn menu the wheel scrolls its rows.
 - **Cables**: right-click on a cable deletes it, hit-testing the curve as drawn (`CableCurve`); drag from a connected input port to lift its newest cable and drop it elsewhere.
+- **Modulation** (see [audio.md](audio.md#per-parameter-modulation)): drop a cable from a Modulation or Audio output on a control (its text or slider) to modulate that control. The control is outlined while the cable is over it. A modulated control shows the range its cables sweep as a magenta bar, with a white tick at the knob value. Alt-drag on it sets the depth of its newest cable (the full control width is a depth of 1); the value is shown while dragging. Right-click on it offers **Mod: make unipolar / bipolar** and **Mod: remove** for all of its cables. The cable ends at the control's left edge.
 - **Text entry**: while a canvas text field is open (search, rename, comment), the host sends typed characters with `bespoke_text_input` instead of key codes, so the keyboard layout applies, and the QWERTY piano stays off.
 - **Undo**: every one of these is undoable, and a group edit (move, delete, paste, cable re-drag) is one step.
 

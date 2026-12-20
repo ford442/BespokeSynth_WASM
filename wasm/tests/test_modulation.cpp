@@ -2,6 +2,8 @@
 // controls, audio outputs as modulation, the depth fast path, and the codec / patch JSON / undo round trips.
 #include "test_common.h"
 #include "BespokeWasm/AudioGraphSnapshotCodec.h"
+#include "BespokeWasm/Theme.h"
+#include "RecordingRenderer.h"
 
 namespace
 {
@@ -578,6 +580,131 @@ namespace
       canvas.undo();
       TEST("Undo of a delete restores its modulation cables at their depth", gone && depth() == 0.7f);
    }
+
+   bool isModColor(const Color& c)
+   {
+      const Color& m = UITheme::kAccentMagenta;
+      return std::fabs(c.r - m.r) < 0.01f && std::fabs(c.g - m.g) < 0.01f && std::fabs(c.b - m.b) < 0.01f;
+   }
+
+   /** The modulation range bar: a rect filled in the modulation colour. */
+   const RecordingRenderer::Call* modBar(const RecordingRenderer& recorder)
+   {
+      for (size_t i = 0; i + 1 < recorder.calls.size(); ++i)
+      {
+         const auto& call = recorder.calls[i];
+         const auto& next = recorder.calls[i + 1];
+         if (call.op == "rect" && next.op == "fill" && isModColor(next.color))
+            return &call;
+      }
+      return nullptr;
+   }
+
+   bool drewText(const RecordingRenderer& recorder, const std::string& text)
+   {
+      for (const auto& call : recorder.calls)
+         if (call.op == "text" && call.text.find(text) != std::string::npos)
+            return true;
+      return false;
+   }
+
+   bool strokedModColor(const RecordingRenderer& recorder)
+   {
+      for (const auto& call : recorder.calls)
+         if (call.op == "stroke" && isModColor(call.color))
+            return true;
+      return false;
+   }
+
+   void testCanvasGestures()
+   {
+      // The canvas starts under the 40 px title bar; offset (0, 0) and scale 1.
+      constexpr float kTop = 40.0f;
+      ModuleCanvas canvas;
+      const int lfo = canvas.createModule("lfo", 0, 0);
+      const int seq = canvas.createModule("stepsequencer", 0, 300);
+      const int filter = canvas.createModule("filter", 300, 0);
+      canvas.clearUndoHistory();
+      const Module* lfoModule = canvas.getModule(lfo);
+      const Module* seqModule = canvas.getModule(seq);
+      const Module* filterModule = canvas.getModule(filter);
+      float cx = 0.0f, cy = 0.0f, cw = 0.0f, ch = 0.0f;
+      const bool hasRect = filterModule->controlRect("cutoff", cx, cy, cw, ch);
+      const float targetX = cx + cw * 0.5f;
+      const float targetY = cy + ch * 0.5f + kTop;
+      TEST("The filter's cutoff has a screen rect", hasRect && cw > 10.0f && ch > 4.0f);
+
+      // A Note cable over a control is neither a target nor an error.
+      const float seqX = seqModule->portWorldX(true);
+      const float seqY = seqModule->portWorldY(0) + kTop;
+      canvas.onMouseDown(seqX, seqY, 0);
+      canvas.onMouseMove(targetX, targetY, seqX, seqY);
+      RecordingRenderer noteDrag;
+      canvas.render(noteDrag, 1000, 700);
+      canvas.onMouseUp(targetX, targetY, 0);
+      TEST("A Note cable does not land on a control",
+           canvas.modulationsOf(filter, "cutoff").empty() && !strokedModColor(noteDrag) && canvas.undoDepth() == 0);
+
+      // An LFO cable dropped on the cutoff text modulates it.
+      const float lfoX = lfoModule->portWorldX(true);
+      const float lfoY = lfoModule->portWorldY(0) + kTop;
+      canvas.onMouseDown(lfoX, lfoY, 0);
+      canvas.onMouseMove(targetX, targetY, lfoX, lfoY);
+      RecordingRenderer dragging;
+      canvas.render(dragging, 1000, 700);
+      canvas.onMouseUp(targetX, targetY, 0);
+      const auto mods = canvas.modulationsOf(filter, "cutoff");
+      TEST("Dragging over a control highlights it", strokedModColor(dragging));
+      TEST("Dropping a modulation cable on a control connects it",
+           mods.size() == 1 && mods[0].sourceId == lfo && mods[0].depth == kDefaultModDepth && canvas.undoDepth() == 1);
+
+      RecordingRenderer drawn;
+      canvas.render(drawn, 1000, 700);
+      const auto* bar = modBar(drawn);
+      // Cutoff 1000 Hz +- 25% of 20..20000: the bar runs from the bottom of the slider to ~30%.
+      TEST("A modulated control shows its range", bar && std::fabs(bar->x - cx) < 1.0f &&
+                                                  std::fabs(bar->w / cw - 0.2995f) < 0.01f);
+
+      // Alt-drag a quarter of the control to the right: depth 0.25 -> 0.5, one undo step.
+      canvas.onMouseDown(targetX, targetY, 0, 2);
+      canvas.onMouseMove(targetX + cw * 0.125f, targetY, targetX, targetY);
+      canvas.onMouseMove(targetX + cw * 0.25f, targetY, targetX + cw * 0.125f, targetY);
+      RecordingRenderer altDrag;
+      canvas.render(altDrag, 1000, 700);
+      canvas.onMouseUp(targetX + cw * 0.25f, targetY, 0);
+      float value = 0.0f;
+      canvas.getModuleControlValue(filter, "cutoff", value);
+      const float dragged = canvas.modulationsOf(filter, "cutoff")[0].depth;
+      TEST("Alt-drag on a modulated control sets its depth, not the control",
+           std::fabs(dragged - 0.5f) < 1e-4f && std::fabs(value - 1000.0f) < 1e-3f);
+      TEST("The dragged depth is shown", drewText(altDrag, "mod +50%"));
+      TEST("An Alt-drag is one undo step", canvas.undoDepth() == 2);
+      canvas.undo();
+      TEST("Undo of an Alt-drag restores the depth", canvas.modulationsOf(filter, "cutoff")[0].depth == kDefaultModDepth);
+      canvas.redo();
+
+      // Right-click on the control: polarity and removal.
+      canvas.openContextMenu(filter, targetX, targetY);
+      const auto items = canvas.contextMenuItems();
+      TEST("The context menu of a modulated control offers polarity and removal",
+           std::find(items.begin(), items.end(), "Mod: make unipolar") != items.end() &&
+           std::find(items.begin(), items.end(), "Mod: remove") != items.end());
+      canvas.runContextMenuItem("Mod: make unipolar");
+      const bool unipolar = !canvas.modulationsOf(filter, "cutoff")[0].bipolar;
+      canvas.undo();
+      TEST("Polarity from the menu, undoable", unipolar && canvas.modulationsOf(filter, "cutoff")[0].bipolar);
+      canvas.openContextMenu(filter, targetX, targetY);
+      canvas.runContextMenuItem("Mod: remove");
+      const bool removed = canvas.modulationsOf(filter, "cutoff").empty();
+      canvas.undo();
+      TEST("Remove from the menu, undoable", removed && canvas.modulationsOf(filter, "cutoff").size() == 1 &&
+                                             std::fabs(canvas.modulationsOf(filter, "cutoff")[0].depth - 0.5f) < 1e-4f);
+      canvas.openContextMenu(filter, filterModule->getX() + 4.0f, filterModule->getY() + 4.0f + kTop);
+      const auto titleItems = canvas.contextMenuItems();
+      TEST("Elsewhere the menu has no modulation items",
+           std::find(titleItems.begin(), titleItems.end(), "Mod: remove") == titleItems.end());
+      canvas.closeContextMenu();
+   }
 }
 
 void test_modulation()
@@ -594,4 +721,5 @@ void test_modulation()
    testCodecRoundTrip();
    testPatchJson();
    testUndo();
+   testCanvasGestures();
 }

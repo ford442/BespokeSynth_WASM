@@ -183,6 +183,11 @@ namespace bespoke
             }
          }
 
+         // Alt-drag on a modulated control sets the depth of its newest cable.
+         if (button == 0 && (modifiers & kModAlt) != 0 && hitModule >= 0 &&
+             beginModDepthGestureLocked(hitModule, worldX, worldY))
+            return;
+
          if (hitModule >= 0)
          {
             Module* module = mModules[hitModule].get();
@@ -271,7 +276,8 @@ namespace bespoke
             const float worldY = canvasToWorldY(y);
             int destId = -1;
             int destPort = -1;
-            const bool landed = findPortAt(worldX, worldY, false, destId, destPort) &&
+            std::string control;
+            const bool landed = findDropTargetLocked(worldX, worldY, destId, destPort, control) &&
                                 portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort);
             if (mRedragActive)
             {
@@ -318,6 +324,7 @@ namespace bespoke
             syncModuleParamsLocked(mControlModuleId);
          }
          commitGestureLocked();
+         endModDepthGestureLocked();
          mControlModuleId = -1;
          mDraggedModuleId = -1;
          mIsPanning = false;
@@ -326,6 +333,8 @@ namespace bespoke
          mRedragActive = false;
          mConnectSourceId = -1;
          mConnectSourcePort = -1;
+         mConnectTargetModuleId = -1;
+         mConnectTargetControl.clear();
       }
 
       void ModuleCanvas::cancelPointerInteraction()
@@ -344,6 +353,9 @@ namespace bespoke
          }
          // Value/position changes already happened; keep them undoable.
          commitGestureLocked();
+         endModDepthGestureLocked();
+         mConnectTargetModuleId = -1;
+         mConnectTargetControl.clear();
          mControlModuleId = -1;
          mDraggedModuleId = -1;
          mIsPanning = false;
@@ -373,7 +385,11 @@ namespace bespoke
          Lock lock(mMutex);
          mLastMouseX = x;
          mLastMouseY = y;
-         if (mControlModuleId >= 0)
+         if (mModDepthModuleId >= 0)
+         {
+            updateModDepthGestureLocked(canvasToWorldX(x));
+         }
+         else if (mControlModuleId >= 0)
          {
             Module* mod = getModule(mControlModuleId);
             if (mod)
@@ -425,8 +441,11 @@ namespace bespoke
             mConnectEndY = y;
             int destId = -1;
             int destPort = -1;
-            mConnectTargetCompatible = !findPortAt(canvasToWorldX(x), canvasToWorldY(y), false, destId, destPort) ||
-                                       portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort);
+            const bool overTarget =
+            findDropTargetLocked(canvasToWorldX(x), canvasToWorldY(y), destId, destPort, mConnectTargetControl);
+            mConnectTargetModuleId = overTarget && !mConnectTargetControl.empty() ? destId : -1;
+            mConnectTargetCompatible =
+            !overTarget || portsAreCompatible(mConnectSourceId, mConnectSourcePort, destId, destPort);
          }
 
          if (mSpawnMenuOpen)
@@ -460,7 +479,8 @@ namespace bespoke
          mHoverTitleBar = false;
          // No tooltip while a gesture, a menu or a text field owns the pointer.
          if (mSpawnMenuOpen || mContextMenuModuleId >= 0 || mTextEditKind != TextEditKind::None || mControlModuleId >= 0 ||
-             mDraggedModuleId >= 0 || mIsPanning || mIsMarquee || mIsConnecting || y < kTitleBarHeight)
+             mDraggedModuleId >= 0 || mIsPanning || mIsMarquee || mIsConnecting || mModDepthModuleId >= 0 ||
+             y < kTitleBarHeight)
             return;
          const float worldX = canvasToWorldX(x);
          const float worldY = canvasToWorldY(y);

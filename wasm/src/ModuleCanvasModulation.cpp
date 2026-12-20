@@ -10,9 +10,12 @@
  */
 
 #include "BespokeWasm/ModuleCanvas.h"
+#include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/Theme.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace bespoke
 {
@@ -20,15 +23,41 @@ namespace bespoke
    {
       namespace
       {
-         /** The control's port on `module`, or -1 when it has no audio control by that name. */
-         int controlPort(const Module& module, const std::string& control)
+         /** Type of output `port` of `module` (Audio when the adapter does not say). */
+         PortType outputTypeOf(const Module& module, int port)
          {
             const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(module.getType());
             if (!adapter)
-               return -1;
-            const ParamDescriptor* param = findParam(adapter->paramTable(), control);
-            return param && param->isAudio() ? paramPort(param->id) : -1;
+               return PortType::Audio;
+            const auto outputs = adapter->outputPorts();
+            return port >= 0 && port < static_cast<int>(outputs.size()) ? outputs[static_cast<size_t>(port)].type
+                                                                        : PortType::Audio;
          }
+
+         const ParamDescriptor* audioParamOf(const Module& module, const std::string& control)
+         {
+            const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(module.getType());
+            const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), control) : nullptr;
+            return param && param->isAudio() ? param : nullptr;
+         }
+
+         /** Where `value` sits on the control's slider, 0..1 (log controls by octave). */
+         float sliderPosition(const ParamDescriptor& param, float value)
+         {
+            const float range = param.maxValue - param.minValue;
+            if (range <= 0.0f)
+               return 0.0f;
+            float t = (value - param.minValue) / range;
+            if (param.logarithmic && param.minValue > 0.0f)
+               t = std::log(std::max(value, param.minValue) / param.minValue) / std::log(param.maxValue / param.minValue);
+            return std::clamp(t, 0.0f, 1.0f);
+         }
+      }
+
+      int ModuleCanvas::controlPortOf(const Module& module, const std::string& control)
+      {
+         const ParamDescriptor* param = audioParamOf(module, control);
+         return param ? paramPort(param->id) : -1;
       }
 
       int ModuleCanvas::findModulationLocked(int sourceId, int sourcePort, int destId, const std::string& control) const
@@ -36,7 +65,7 @@ namespace bespoke
          const auto dest = mModules.find(destId);
          if (dest == mModules.end())
             return -1;
-         const int port = controlPort(*dest->second, control);
+         const int port = controlPortOf(*dest->second, control);
          for (size_t i = 0; i < mConnections.size() && port >= 0; ++i)
          {
             const Connection& conn = mConnections[i];
@@ -53,7 +82,7 @@ namespace bespoke
          const auto dest = mModules.find(destId);
          if (dest == mModules.end())
             return false;
-         const int port = controlPort(*dest->second, control);
+         const int port = controlPortOf(*dest->second, control);
          if (port < 0)
             return false;
          UndoConnection cable = defaultCableLocked(sourceId, sourcePort, destId, port);
@@ -126,10 +155,18 @@ namespace bespoke
             // One step per drag: later changes to the same cable within the gesture fold into it.
             recordLocked(std::move(command), true);
          }
+         applyModulationDepthLocked(conn, clamped);
+         return true;
+      }
+
+      void ModuleCanvas::applyModulationDepthLocked(Connection& conn, float depth)
+      {
+         const float clamped = std::clamp(depth, -1.0f, 1.0f);
+         if (clamped == conn.modDepth)
+            return;
          conn.modDepth = clamped;
          if (!sendModulationDepthLocked(conn))
             publishAudioGraphSnapshotLocked();
-         return true;
       }
 
       bool ModuleCanvas::setModulationBipolar(int sourceId, int sourcePort, int destId, const std::string& control, bool bipolar)
@@ -161,13 +198,267 @@ namespace bespoke
          const auto module = mModules.find(moduleId);
          if (module == mModules.end())
             return result;
-         const int port = controlPort(*module->second, control);
+         const int port = controlPortOf(*module->second, control);
          for (const Connection& conn : mConnections)
          {
             if (port >= 0 && conn.destModuleId == moduleId && conn.destPortIndex == port)
                result.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.modDepth, conn.modBipolar });
          }
          return result;
+      }
+
+
+      // --- Canvas gestures --------------------------------------------------------------------
+
+      bool ModuleCanvas::findDropTargetLocked(float worldX, float worldY, int& destId, int& destPort, std::string& control) const
+      {
+         control.clear();
+         if (findPortAt(worldX, worldY, false, destId, destPort))
+            return true;
+         // Modulation and Audio outputs also land on the control under the pointer.
+         const auto source = mModules.find(mConnectSourceId);
+         if (source == mModules.end())
+            return false;
+         const PortType sourceType = outputTypeOf(*source->second, mConnectSourcePort);
+         if (sourceType != PortType::Modulation && sourceType != PortType::Audio)
+            return false;
+         const int id = moduleAtWorldLocked(worldX, worldY);
+         if (id < 0)
+            return false;
+         const Module& module = *mModules.at(id);
+         if (module.isMinimized() || module.hitTitleBar(worldX, worldY))
+            return false;
+         const std::string name = module.controlNameAt(worldX, worldY);
+         const int port = name.empty() ? -1 : controlPortOf(module, name);
+         if (port < 0)
+            return false;
+         destId = id;
+         destPort = port;
+         control = name;
+         return true;
+      }
+
+      bool ModuleCanvas::beginModDepthGestureLocked(int moduleId, float worldX, float worldY)
+      {
+         const auto it = mModules.find(moduleId);
+         if (it == mModules.end())
+            return false;
+         const Module& module = *it->second;
+         if (module.isMinimized() || module.hitTitleBar(worldX, worldY))
+            return false;
+         const std::string name = module.controlNameAt(worldX, worldY);
+         const int port = name.empty() ? -1 : controlPortOf(module, name);
+         if (port < 0)
+            return false;
+         // The newest cable onto the control: the one most likely just added.
+         for (auto conn = mConnections.rbegin(); conn != mConnections.rend(); ++conn)
+         {
+            if (conn->destModuleId != moduleId || conn->destPortIndex != port)
+               continue;
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            mModDepthWidth = module.controlRect(name, x, y, w, h) && w > 1.0f ? w : std::max(1.0f, module.getWidth());
+            mModDepthModuleId = moduleId;
+            mModDepthControl = name;
+            mModDepthCable = cableOf(*conn);
+            mModDepthStart = conn->modDepth;
+            mModDepthStartWorldX = worldX;
+            return true;
+         }
+         return false;
+      }
+
+      void ModuleCanvas::updateModDepthGestureLocked(float worldX)
+      {
+         const UndoConnection& cable = mModDepthCable;
+         const int index =
+         findModulationLocked(cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId, mModDepthControl);
+         if (index < 0)
+            return;
+         // Dragging across the whole control is a depth of 1 (the full range, log controls included).
+         const float depth = mModDepthStart + (worldX - mModDepthStartWorldX) / mModDepthWidth;
+         applyModulationDepthLocked(mConnections[static_cast<size_t>(index)], depth);
+      }
+
+      void ModuleCanvas::endModDepthGestureLocked()
+      {
+         if (mModDepthModuleId < 0)
+            return;
+         const UndoConnection& cable = mModDepthCable;
+         const int index =
+         findModulationLocked(cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId, mModDepthControl);
+         if (index >= 0)
+         {
+            const Connection& conn = mConnections[static_cast<size_t>(index)];
+            if (conn.modDepth != mModDepthStart)
+            {
+               UndoCommand command;
+               command.kind = UndoCommand::Kind::SetModulation;
+               command.connection = cableOf(conn);
+               command.before = mModDepthStart;
+               command.after = conn.modDepth;
+               command.beforeBipolar = conn.modBipolar;
+               command.afterBipolar = conn.modBipolar;
+               recordLocked(std::move(command));
+            }
+         }
+         mModDepthModuleId = -1;
+         mModDepthControl.clear();
+      }
+
+      void ModuleCanvas::setControlModulationBipolarLocked(int moduleId, const std::string& control, bool bipolar)
+      {
+         const auto it = mModules.find(moduleId);
+         const int port = it == mModules.end() ? -1 : controlPortOf(*it->second, control);
+         UndoCommand group;
+         group.kind = UndoCommand::Kind::Group;
+         for (Connection& conn : mConnections)
+         {
+            if (port < 0 || conn.destModuleId != moduleId || conn.destPortIndex != port || conn.modBipolar == bipolar)
+               continue;
+            UndoCommand command;
+            command.kind = UndoCommand::Kind::SetModulation;
+            command.connection = cableOf(conn);
+            command.before = command.after = conn.modDepth;
+            command.beforeBipolar = conn.modBipolar;
+            command.afterBipolar = bipolar;
+            group.children.push_back(std::move(command));
+            conn.modBipolar = bipolar;
+         }
+         if (group.children.empty())
+            return;
+         if (group.children.size() == 1)
+            recordLocked(std::move(group.children.front()));
+         else
+            recordLocked(std::move(group));
+         publishAudioGraphSnapshotLocked();
+      }
+
+      void ModuleCanvas::removeControlModulationLocked(int moduleId, const std::string& control)
+      {
+         const auto it = mModules.find(moduleId);
+         const int port = it == mModules.end() ? -1 : controlPortOf(*it->second, control);
+         UndoCommand group;
+         group.kind = UndoCommand::Kind::Group;
+         for (const Connection& conn : mConnections)
+         {
+            if (port >= 0 && conn.destModuleId == moduleId && conn.destPortIndex == port)
+               group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Disconnect, cableOf(conn)));
+         }
+         if (group.children.empty())
+            return;
+         mConnections.erase(std::remove_if(mConnections.begin(), mConnections.end(),
+                                           [&](const Connection& conn)
+                                           {
+                                              return conn.destModuleId == moduleId && conn.destPortIndex == port;
+                                           }),
+                            mConnections.end());
+         if (group.children.size() == 1)
+            recordLocked(std::move(group.children.front()));
+         else
+            recordLocked(std::move(group));
+         publishAudioGraphSnapshotLocked();
+      }
+
+      // --- Drawing ---------------------------------------------------------------------------
+
+      void ModuleCanvas::renderModulationOverlay(Renderer2D& renderer, const Module& module)
+      {
+         if (module.isMinimized())
+            return;
+         const int moduleId = module.getId();
+         const auto toScreenX = [this](float worldX)
+         {
+            return worldToScreenX(worldX);
+         };
+         const auto toScreenY = [this](float worldY)
+         {
+            return worldToScreenY(worldY);
+         };
+
+         // The control a dragged cable would land on.
+         if (mIsConnecting && mConnectTargetModuleId == moduleId && !mConnectTargetControl.empty())
+         {
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            if (module.controlRect(mConnectTargetControl, x, y, w, h))
+            {
+               renderer.strokeColor(mConnectTargetCompatible ? UITheme::kAccentMagenta : Color(0.95f, 0.2f, 0.2f, 0.9f));
+               renderer.strokeWidth(1.5f);
+               renderer.roundedRect(toScreenX(x) - 2.0f, toScreenY(y) - 2.0f, w * mScale + 4.0f, h * mScale + 4.0f, 3.0f);
+               renderer.stroke();
+            }
+         }
+
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(module.getType());
+         if (!adapter)
+            return;
+         const ParamTable table = adapter->paramTable();
+         // Each modulated control once: the range its cables sweep, as a bar under the slider.
+         uint64_t drawnLow = 0; // ids < 64 (every current table); larger ids are drawn each time
+         for (size_t i = 0; i < mConnections.size(); ++i)
+         {
+            const Connection& first = mConnections[i];
+            if (first.destModuleId != moduleId || !isParamPort(first.destPortIndex))
+               continue;
+            const ParamId id = paramIdOfPort(first.destPortIndex);
+            if (id >= table.size())
+               continue;
+            if (id < 64)
+            {
+               if ((drawnLow & (uint64_t{ 1 } << id)) != 0)
+                  continue;
+               drawnLow |= uint64_t{ 1 } << id;
+            }
+            const ParamDescriptor& param = table[id];
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            if (!module.controlRect(param.name, x, y, w, h))
+               continue;
+            float low = 0.0f;
+            float high = 0.0f;
+            for (size_t j = i; j < mConnections.size(); ++j)
+            {
+               const Connection& conn = mConnections[j];
+               if (conn.destModuleId != moduleId || conn.destPortIndex != first.destPortIndex)
+                  continue;
+               // A bipolar cable swings both ways; a unipolar one only toward its depth's sign.
+               const float d = conn.modDepth;
+               low += conn.modBipolar ? -std::fabs(d) : std::min(0.0f, d);
+               high += conn.modBipolar ? std::fabs(d) : std::max(0.0f, d);
+            }
+            const float base = module.getControlValue(param.name);
+            const float t0 = sliderPosition(param, modulateParamValue(param, base, low));
+            const float t1 = sliderPosition(param, modulateParamValue(param, base, high));
+            const float tb = sliderPosition(param, base);
+            const float barH = std::max(2.0f, 3.0f * mScale);
+            const float sx = toScreenX(x);
+            const float sw = w * mScale;
+            const float sy = toScreenY(y + h) - barH;
+            Color accent = UITheme::kAccentMagenta;
+            accent.a = 0.9f;
+            renderer.fillColor(accent);
+            renderer.rect(sx + sw * t0, sy, std::max(1.5f, sw * (t1 - t0)), barH);
+            renderer.fill();
+            renderer.fillColor(Color(1.0f, 1.0f, 1.0f, 0.9f));
+            renderer.rect(sx + sw * tb - 0.75f, sy - barH * 0.5f, 1.5f, barH * 1.5f);
+            renderer.fill();
+         }
+
+         // The depth being dragged, next to the control.
+         if (mModDepthModuleId == moduleId && !mModDepthControl.empty())
+         {
+            const UndoConnection& cable = mModDepthCable;
+            const int index =
+            findModulationLocked(cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId, mModDepthControl);
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            if (index >= 0 && module.controlRect(mModDepthControl, x, y, w, h))
+            {
+               const Connection& conn = mConnections[static_cast<size_t>(index)];
+               char text[48];
+               snprintf(text, sizeof(text), "mod %+.0f%% %s", conn.modDepth * 100.0f, conn.modBipolar ? "bi" : "uni");
+               const float font = 10.0f;
+               drawText(renderer, toScreenX(x + w) + 6.0f, textBaselineCentered(toScreenY(y + h * 0.5f), font), text,
+                        UITheme::kAccentMagenta, font);
+            }
+         }
       }
 
    } // namespace wasm

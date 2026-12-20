@@ -307,6 +307,7 @@ namespace bespoke
                module.renderMinimized(renderer, mOffsetX, mOffsetY + canvasTop / mScale, mScale);
             else
                module.render(renderer, mOffsetX, mOffsetY + canvasTop / mScale, mScale);
+            renderModulationOverlay(renderer, module);
             if (!module.isEnabled())
             {
                // Bypassed: dim the body and say so in the corner.

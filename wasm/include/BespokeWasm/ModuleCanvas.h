@@ -353,6 +353,24 @@ namespace bespoke
          int findModulationLocked(int sourceId, int sourcePort, int destId, const std::string& control) const;
          /** Sends a cable's depth over the control fast path; false when it needs a republish. */
          bool sendModulationDepthLocked(const Connection& conn);
+         /** Sets a cable's depth (clamped) and sends it to the engine; records nothing. */
+         void applyModulationDepthLocked(Connection& conn, float depth);
+         /** The port of the audio control `control` of `module` (paramPort), or -1. */
+         static int controlPortOf(const Module& module, const std::string& control);
+         /**
+          * Where a cable dragged to a world point lands: an input port, else (for a Modulation or
+          * Audio output) the control under the point. `control` names the control, if any.
+          */
+         bool findDropTargetLocked(float worldX, float worldY, int& destId, int& destPort, std::string& control) const;
+         /** Alt-drag on a modulated control: adjusts the depth of its newest cable. */
+         bool beginModDepthGestureLocked(int moduleId, float worldX, float worldY);
+         void updateModDepthGestureLocked(float worldX);
+         void endModDepthGestureLocked();
+         /** One undo step that changes the polarity of, or removes, every cable onto a control. */
+         void setControlModulationBipolarLocked(int moduleId, const std::string& control, bool bipolar);
+         void removeControlModulationLocked(int moduleId, const std::string& control);
+         /** Range bars on a module's modulated controls, and the drop highlight while connecting. */
+         void renderModulationOverlay(Renderer2D& renderer, const Module& module);
          /** connectLocked, or keep the cable dangling when an end is a placeholder. */
          void restoreCableLocked(const UndoConnection& cable);
          void deleteModuleLocked(int moduleId);
@@ -484,6 +502,19 @@ namespace bespoke
          int mConnectSourcePort = -1;
          float mConnectEndX = 0.0f, mConnectEndY = 0.0f;
          bool mConnectTargetCompatible = true;
+         /** The control a cable being dragged would land on (drawn highlighted), if any. */
+         int mConnectTargetModuleId = -1;
+         std::string mConnectTargetControl;
+
+         // Alt-drag on a modulated control (ModuleCanvasModulation.cpp).
+         int mModDepthModuleId = -1;
+         std::string mModDepthControl;
+         UndoConnection mModDepthCable;
+         float mModDepthStart = 0.0f;
+         float mModDepthStartWorldX = 0.0f;
+         float mModDepthWidth = 1.0f;
+         /** The modulated control under a right-click (the menu offers polarity and removal). */
+         std::string mContextMenuControl;
 
          bool mSpawnMenuOpen = false;
          bool mShowAnalyzer = false;
