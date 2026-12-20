@@ -200,62 +200,49 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/CommentModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/VocoderModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteSequencerModuleAdapter.cpp
-    # The note sequencer's grid UI is built with its adapter (all three targets create UI modules).
-    ${BESPOKE_WASM_DIR}/src/modules/NoteSequencerModule.cpp
     ${BESPOKE_WASM_DIR}/src/ScriptNoteQueue.cpp
     ${BESPOKE_WASM_DIR}/src/BundledKit.cpp
     ${BESPOKE_WASM_DIR}/src/SampleSource.cpp
     ${BESPOKE_WASM_DIR}/src/dsp/Fft.cpp
-    # Shared by adapters above: generic slider UI, public-domain Freeverb (reverb adapter),
-    # BSD-licensed PFFFT (vocoder and the CPU analyzer, via dsp/Fft.h).
-    ${BESPOKE_WASM_DIR}/src/SliderPanelModule.cpp
-    ${BESPOKE_WASM_DIR}/src/SamplePanelModule.cpp
+    # Public-domain Freeverb (reverb adapter), BSD-licensed PFFFT (vocoder and the CPU
+    # analyzer, via dsp/Fft.h).
     ${BESPOKE_WASM_DIR}/third_party/pffft/pffft.c
     ${BESPOKE_LIBS_DIR}/freeverb/src/allpass.cpp
     ${BESPOKE_LIBS_DIR}/freeverb/src/comb.cpp
     ${BESPOKE_LIBS_DIR}/freeverb/src/revmodel.cpp
 )
 
-# Collect WASM-specific sources
-set(WASM_SOURCES
-    ${BESPOKE_WASM_DIR}/src/WasmMain.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGPUContext.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGPURenderer.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGPURendererPipelines.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGL2Context.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGL2Renderer.cpp
-    ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
-    ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
-    ${BESPOKE_WASM_DIR}/src/WebGL2Shaders.cpp
-    ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
-    ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
-    ${BESPOKE_WASM_DIR}/src/SDL2AudioBackend.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioAnalysis.cpp
+# DSP: the graph engine and everything it runs, shared by all three targets. No UI code:
+# the AudioWorklet engine is this plus AudioWorkletEngine.cpp. Target-specific macros
+# (BESPOKE_WASM_RT_ASSERT / _RT_COUNT) only reach AudioRtGuard.cpp, RtAllocGuard.cpp and
+# AudioWorkletEngine.cpp, which each target compiles itself.
+set(BESPOKE_WASM_DSP_SOURCES
+    ${BESPOKE_WASM_ADAPTER_SOURCES}
     ${BESPOKE_WASM_DIR}/src/AudioProcessPlan.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioRemote.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmAudioEngine.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioRtGuard.cpp
     ${BESPOKE_WASM_DIR}/src/SampleBuffer.cpp
     ${BESPOKE_WASM_DIR}/src/SampleStore.cpp
     ${BESPOKE_WASM_DIR}/src/InputAudioBus.cpp
     ${BESPOKE_WASM_DIR}/src/LooperArena.cpp
     ${BESPOKE_WASM_DIR}/src/ResourceLifetime.cpp
-    ${BESPOKE_WASM_DIR}/src/OfflineRender.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmInputRouter.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmRuntimeState.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeInit.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeRender.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeAudio.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
+    ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
+    ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
+    ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
+)
+
+# UI: modules on the canvas, their panels, the canvas itself, patch JSON and the 2D
+# geometry both renderers draw with. Shared by the app and the unit tests.
+set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/Module.cpp
     ${BESPOKE_WASM_DIR}/src/PlaceholderModule.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleFactory.cpp
+    ${BESPOKE_WASM_DIR}/src/UiModuleFactories.cpp
+    ${BESPOKE_WASM_DIR}/src/SliderPanelModule.cpp
+    ${BESPOKE_WASM_DIR}/src/SamplePanelModule.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvas.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
@@ -265,12 +252,14 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasTransport.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSpawnMenu.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasEdit.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
     ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
-    $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp>
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleFactory.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
+    ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
+    ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
+    ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
+    ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
@@ -287,7 +276,37 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
-    ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/NoteSequencerModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/DrumSeqModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/ReverbModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/InputModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/EqModule.cpp
+)
+
+# Collect WASM-specific sources
+set(WASM_SOURCES
+    ${BESPOKE_WASM_DIR}/src/WasmMain.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGPUContext.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGPURenderer.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGPURendererPipelines.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGL2Context.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGL2Renderer.cpp
+    ${BESPOKE_WASM_DIR}/src/WebGL2Shaders.cpp
+    ${BESPOKE_WASM_DIR}/src/SDL2AudioBackend.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioAnalysis.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioRemote.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmAudioEngine.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioRtGuard.cpp
+    ${BESPOKE_WASM_DIR}/src/OfflineRender.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmInputRouter.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmRuntimeState.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgeInit.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgeRender.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgeAudio.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
+    $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp>
 
     # --- JUCE module wrappers ---
     # WASM audio/core only. juce_graphics / juce_events are not compiled: nothing
@@ -311,8 +330,6 @@ set(CORE_SOURCES
     ${BESPOKE_SOURCE_DIR}/ChannelBuffer.cpp
     ${BESPOKE_SOURCE_DIR}/RollingBuffer.cpp
     ${BESPOKE_SOURCE_DIR}/ADSR.cpp
-    ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
-    ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
     ${BESPOKE_SOURCE_DIR}/LFO.cpp
     ${BESPOKE_SOURCE_DIR}/Scale.cpp
     ${BESPOKE_SOURCE_DIR}/Transport.cpp
@@ -350,16 +367,22 @@ add_custom_command(
     VERBATIM
 )
 
-# Adapter sources do not use the target-specific RT guard or audio-only macros.
-# Compile them once and reuse the objects in the app, worklet, and tests.
-add_library(bespoke_wasm_adapters OBJECT ${BESPOKE_WASM_ADAPTER_SOURCES})
-target_include_directories(bespoke_wasm_adapters PRIVATE
-    ${BESPOKE_WASM_DIR}/src ${BESPOKE_WASM_DIR}/third_party/dr_libs)
-target_compile_definitions(bespoke_wasm_adapters PRIVATE BESPOKE_WASM=1)
-target_link_libraries(bespoke_wasm_adapters PRIVATE bespoke_wasm_compile_flags)
-if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Release" AND BESPOKE_WASM_LTO)
-    target_compile_options(bespoke_wasm_adapters PRIVATE -flto)
-endif()
+# Both libraries are OBJECT libraries: adapters register themselves from static initializers,
+# which a static archive would drop. Compiled once, linked into every target that lists them.
+foreach(lib bespoke_dsp bespoke_ui)
+    if(lib STREQUAL "bespoke_dsp")
+        add_library(${lib} OBJECT ${BESPOKE_WASM_DSP_SOURCES})
+    else()
+        add_library(${lib} OBJECT ${BESPOKE_WASM_UI_SOURCES})
+    endif()
+    target_include_directories(${lib} PRIVATE
+        ${BESPOKE_WASM_DIR}/src ${BESPOKE_WASM_DIR}/third_party/dr_libs)
+    target_compile_definitions(${lib} PRIVATE BESPOKE_WASM=1)
+    target_link_libraries(${lib} PRIVATE bespoke_wasm_compile_flags)
+    if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Release" AND BESPOKE_WASM_LTO)
+        target_compile_options(${lib} PRIVATE -flto)
+    endif()
+endforeach()
 
 # Create the main WASM executable
 add_executable(BespokeSynthWASM
@@ -367,7 +390,7 @@ add_executable(BespokeSynthWASM
     ${CORE_SOURCES}
     ${BESPOKE_WASM_WGSL_HEADER}
 )
-target_link_libraries(BespokeSynthWASM PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
+target_link_libraries(BespokeSynthWASM PRIVATE bespoke_wasm_compile_flags bespoke_dsp bespoke_ui)
 
 # Only paths not already covered by the global include_directories() calls
 # above (wasm/include, ../Source, ../libs, ../libs/nanovg[/src], ../libs/leathers)
@@ -415,7 +438,7 @@ if(BESPOKE_WASM_SIMD)
 endif()
 
 # Source properties are per directory, so this covers every target that compiles them.
-set(BESPOKE_WASM_OWN_SOURCES ${WASM_SOURCES} ${BESPOKE_WASM_ADAPTER_SOURCES})
+set(BESPOKE_WASM_OWN_SOURCES ${WASM_SOURCES} ${BESPOKE_WASM_DSP_SOURCES} ${BESPOKE_WASM_UI_SOURCES})
 list(FILTER BESPOKE_WASM_OWN_SOURCES INCLUDE REGEX "^${BESPOKE_WASM_DIR}/src/")
 list(APPEND BESPOKE_WASM_OWN_SOURCES ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp ${BESPOKE_WASM_DIR}/src/AudioSynthGlobals.cpp)
 set_property(SOURCE ${BESPOKE_WASM_OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${BESPOKE_WASM_WARNING_FLAGS})
@@ -499,50 +522,16 @@ set_target_properties(BespokeSynthWASM PROPERTIES
 # WebGL, no SDL, no preload bundle: the worklet has no fetch, so the host
 # compiles the .wasm on the main thread and hands it over in processorOptions.
 # The UI module keeps its own engine for the SDL2 path, the SAB-ring fallback,
-# and offline bounce. Adapter sources still bring their UI Module classes along
-# (createUiModule is virtual), which never run here.
+# and offline bounce. Adapters are DSP only (their canvas UI lives in bespoke_ui),
+# so this links no Module, font, painter or panel code.
 set(BESPOKE_WASM_AUDIO_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
     ${BESPOKE_WASM_DIR}/src/AudioRtGuard.cpp
     ${BESPOKE_WASM_DIR}/src/AudioSynthGlobals.cpp
-    ${BESPOKE_WASM_DIR}/src/SampleBuffer.cpp
-    ${BESPOKE_WASM_DIR}/src/SampleStore.cpp
-    ${BESPOKE_WASM_DIR}/src/InputAudioBus.cpp
-    ${BESPOKE_WASM_DIR}/src/LooperArena.cpp
-    ${BESPOKE_WASM_DIR}/src/ResourceLifetime.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
-    ${BESPOKE_WASM_DIR}/src/Module.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
-    ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
-    ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
-    ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/FilterModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/LFOModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/AdsrModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/DelayModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/NoiseModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/StepSequencerModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/TransportModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/ScaleModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/SamplerModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/LooperModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
-    ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
-    ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
-    ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
 )
 
 add_executable(BespokeSynthWASM_audio ${BESPOKE_WASM_AUDIO_SOURCES})
-target_link_libraries(BespokeSynthWASM_audio PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
+target_link_libraries(BespokeSynthWASM_audio PRIVATE bespoke_wasm_compile_flags bespoke_dsp)
 
 target_include_directories(BespokeSynthWASM_audio PRIVATE
     ${BESPOKE_WASM_DIR}/src
@@ -631,63 +620,13 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_desktop_import.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_robustness.cpp
     ${BESPOKE_WASM_DIR}/tests/synth_globals_stub.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioProcessPlan.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp
-    ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
     ${BESPOKE_WASM_DIR}/src/AudioAnalysis.cpp
-    ${BESPOKE_WASM_DIR}/src/SampleBuffer.cpp
-    ${BESPOKE_WASM_DIR}/src/SampleStore.cpp
-    ${BESPOKE_WASM_DIR}/src/InputAudioBus.cpp
-    ${BESPOKE_WASM_DIR}/src/LooperArena.cpp
-    ${BESPOKE_WASM_DIR}/src/ResourceLifetime.cpp
     ${BESPOKE_WASM_DIR}/src/OfflineRender.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmModuleAdapterRegistry.cpp
-    ${BESPOKE_WASM_DIR}/src/Module.cpp
-    ${BESPOKE_WASM_DIR}/src/PlaceholderModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/FilterModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/LFOModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/AdsrModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/DelayModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/NoiseModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/StepSequencerModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/TransportModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/ScaleModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/SamplerModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/LooperModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/PulseToNoteModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
-    ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvas.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasUndo.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasTransport.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasSpawnMenu.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasEdit.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
-    ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleFactory.cpp
-    ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
-    ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
-    ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
-    ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
-    ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
-    ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
-    ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
-    ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
     # Only for test_fft_benchmark (the PFFFT decision); not shipped.
     ${BESPOKE_SOURCE_DIR}/FFT.cpp
 )
-target_link_libraries(BespokeSynthWASM_test PRIVATE bespoke_wasm_compile_flags bespoke_wasm_adapters)
+target_link_libraries(BespokeSynthWASM_test PRIVATE bespoke_wasm_compile_flags bespoke_dsp bespoke_ui)
 
 target_include_directories(BespokeSynthWASM_test PRIVATE
     ${BESPOKE_WASM_DIR}/include

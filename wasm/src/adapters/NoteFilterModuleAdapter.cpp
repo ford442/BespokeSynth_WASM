@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/NoteFilterModuleAdapter.h"
 #include "BespokeWasm/NoteProcessorUtil.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <cstddef>
 
 namespace bespoke
@@ -23,16 +22,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Notes" } };
 
-         const std::vector<SliderSpec>& noteFilterSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "low", "Low", SliderFormat::Integer },
-                                                                           { "high", "High", SliderFormat::Integer },
-                                                                           { "mode", "Pass", SliderFormat::Choice, { "Inside", "Outside" } },
-                                                                           });
-            return specs;
-         }
       }
 
       bool NoteFilterModuleAdapter::passes(const NoteFilterParams& params, int pitch)
@@ -54,11 +43,6 @@ namespace bespoke
       std::span<const PortDescriptor> NoteFilterModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> NoteFilterModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), noteFilterSpecs(), 150.0f);
       }
 
       void NoteFilterModuleAdapter::processNotes(void* runtimeState,

@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/NoiseModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -47,11 +46,6 @@ namespace bespoke
       std::span<const PortDescriptor> NoiseModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> NoiseModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<NoiseModule>(id);
       }
 
       void NoiseModuleAdapter::processAudio(void* runtimeState,

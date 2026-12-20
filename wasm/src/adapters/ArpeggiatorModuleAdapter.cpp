@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/ArpeggiatorModuleAdapter.h"
 #include "BespokeWasm/NoteProcessorUtil.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -28,19 +27,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Arp" } };
-
-         const std::vector<SliderSpec>& arpSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "rate", "Rate", SliderFormat::Choice, { "1/4", "1/8", "1/16", "1/32" } },
-                              { "mode", "Mode", SliderFormat::Choice, { "Up", "Down", "Up/Down", "Random", "As played" } },
-                              { "octaves", "Octaves", SliderFormat::Integer },
-                              { "gate", "Gate", SliderFormat::Percent },
-                              });
-            return specs;
-         }
 
          struct PatternNote
          {
@@ -112,11 +98,6 @@ namespace bespoke
       std::span<const PortDescriptor> ArpeggiatorModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> ArpeggiatorModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), arpSpecs());
       }
 
       void ArpeggiatorModuleAdapter::processNotes(void* runtimeState,

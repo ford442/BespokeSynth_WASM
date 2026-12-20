@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/MixerModuleAdapter.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -39,22 +38,6 @@ namespace bespoke
          };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& mixerSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "level1", "Ch 1", SliderFormat::Percent },
-                                                                           { "level2", "Ch 2", SliderFormat::Percent },
-                                                                           { "level3", "Ch 3", SliderFormat::Percent },
-                                                                           { "level4", "Ch 4", SliderFormat::Percent },
-                                                                           { "pan1", "Pan 1", SliderFormat::Pan },
-                                                                           { "pan2", "Pan 2", SliderFormat::Pan },
-                                                                           { "pan3", "Pan 3", SliderFormat::Pan },
-                                                                           { "pan4", "Pan 4", SliderFormat::Pan },
-                                                                           { "master", "Master", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
       }
 
       ParamTable MixerModuleAdapter::paramTable() const
@@ -70,11 +53,6 @@ namespace bespoke
       std::span<const PortDescriptor> MixerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> MixerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), mixerSpecs(), 150.0f);
       }
 
       void MixerModuleAdapter::processAudio(void* runtimeState,

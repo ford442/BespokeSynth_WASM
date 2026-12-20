@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/StereoWidthModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -24,16 +23,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In", PortChannels::Stereo } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& widthSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "width", "Width", SliderFormat::Percent },
-                                                                           { "widen", "Haas", SliderFormat::Millis },
-                                                                           { "level", "Level", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
       }
 
       int StereoWidthModuleAdapter::outputChannelCount(const void* params, const WasmAudioProcessContext& context) const
@@ -56,11 +45,6 @@ namespace bespoke
       std::span<const PortDescriptor> StereoWidthModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> StereoWidthModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), widthSpecs(), 150.0f);
       }
 
       void StereoWidthModuleAdapter::processAudio(void* runtimeState,

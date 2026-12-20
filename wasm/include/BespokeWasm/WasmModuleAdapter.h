@@ -1,8 +1,10 @@
 /**
  * BespokeSynth WASM - Module adapter boundary (ADR: docs/wasm/module-porting.md)
  *
- * Adapters connect canvas UI modules, serialization, and audio graph processing.
- * Each adapter owns a POD parameter block, runtime state, and port layout.
+ * An adapter is the DSP side of a module type: its parameter table, ports, POD parameter
+ * block, runtime state and processAudio / processNotes. It knows nothing of the canvas: the
+ * UI module maps type ids to canvas classes (ModuleFactory), and the AudioWorklet engine
+ * links the adapters without any UI code.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -12,8 +14,7 @@
 
 #include "BespokeWasm/AudioGraphTypes.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/Module.h"
-#include "BespokeWasm/ModuleTypes.h"
+#include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/ResourceLifetime.h"
 #include "BespokeWasm/WasmParams.h"
 #include <map>
@@ -28,8 +29,6 @@ namespace bespoke
 {
    namespace wasm
    {
-
-      class Module;
 
       using WasmControlMap = std::map<std::string, float>;
       using WasmStringMap = std::map<std::string, std::string>;
@@ -245,12 +244,6 @@ namespace bespoke
          /** Static tables: the plan and canvas read these per cable without allocating. */
          virtual std::span<const PortDescriptor> inputPorts() const { return {}; }
          virtual std::span<const PortDescriptor> outputPorts() const { return {}; }
-         /**
-          * The canvas UI. The default is a SliderPanelModule generated from paramTable() (labels,
-          * display formats, choices: see ParamDisplay), so a module whose controls are all ranged
-          * values needs no UI class. Defined in SliderPanelModule.cpp.
-          */
-         virtual std::unique_ptr<Module> createUiModule(int id) const;
 
          virtual size_t paramsSize() const { return 0; }
          /** Default-construct a Params block (AdapterStorage does this). */
@@ -409,8 +402,6 @@ namespace bespoke
          const std::vector<ModuleTypeInfo>& registeredTypes() const { return mTypes; }
          std::vector<ModuleTypeInfo> typesByCategory(ModuleCategory category) const;
          std::vector<std::string> serializableControlNames(std::string_view type) const;
-
-         std::unique_ptr<Module> createModule(std::string_view type, int id) const;
 
       private:
          WasmModuleAdapterRegistry() = default;

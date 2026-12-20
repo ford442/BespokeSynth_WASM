@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/DistortionModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -29,20 +28,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& distortionSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "type", "Type", SliderFormat::Choice, { "clean", "warm", "dirty", "soft", "asym", "fold", "grungy" } },
-                              { "clip", "Clip", SliderFormat::Decimal },
-                              { "preamp", "Preamp", SliderFormat::Decimal },
-                              { "fuzz", "Fuzz", SliderFormat::Decimal },
-                              { "centerInput", "Center input", SliderFormat::Choice, { "off", "on" } },
-                              { "level", "Level", SliderFormat::Percent },
-                              });
-            return specs;
-         }
       }
 
       DistortionRuntimeState::DistortionRuntimeState()
@@ -109,11 +94,6 @@ namespace bespoke
       std::span<const PortDescriptor> DistortionModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> DistortionModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), distortionSpecs(), 170.0f);
       }
 
       void DistortionModuleAdapter::processAudio(void* runtimeState,

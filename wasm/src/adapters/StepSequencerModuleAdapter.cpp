@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/StepSequencerModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -40,11 +39,6 @@ namespace bespoke
       std::span<const PortDescriptor> StepSequencerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> StepSequencerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<StepSequencerModule>(id);
       }
 
       void StepSequencerModuleAdapter::emitNotesForBeatRange(void* runtimeState,

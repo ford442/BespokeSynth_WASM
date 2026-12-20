@@ -105,12 +105,6 @@ namespace bespoke
          return specs;
       }
 
-      std::unique_ptr<Module> WasmModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(),
-                                                    slidersFromParams(paramTable()));
-      }
-
       SliderPanelModule::SliderPanelModule(int id,
                                            const std::string& type,
                                            const std::string& name,

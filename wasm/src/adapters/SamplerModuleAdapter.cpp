@@ -7,7 +7,6 @@
 #include "BespokeWasm/SampleSource.h"
 #include "BespokeWasm/SampleStore.h"
 #include "BespokeWasm/TuningTable.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -75,11 +74,6 @@ namespace bespoke
       std::span<const PortDescriptor> SamplerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> SamplerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SamplerModule>(id);
       }
 
       void SamplerModuleAdapter::bindParams(int moduleId, const WasmStringMap& extras, void* paramsPtr) const

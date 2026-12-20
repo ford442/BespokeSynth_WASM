@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "BespokeWasm/ModuleTypes.h"
+#include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/TuningTable.h"
 #include <cstdint>
 #include <span>

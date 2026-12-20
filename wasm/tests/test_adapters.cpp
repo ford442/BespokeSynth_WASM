@@ -34,7 +34,7 @@ void test_filter_module_adapter()
       energy += sample * sample;
    TEST("Filter adapter processes audio block", energy > 0.0);
 
-   auto ui = adapter.createUiModule(7);
+   auto ui = ModuleFactory::instance().createModule(adapter.typeId(), 7);
    TEST("Filter adapter creates UI module", ui != nullptr);
    if (ui)
    {
@@ -108,7 +108,7 @@ void test_first_wave_module_adapters()
       TEST("ADSR adapter applies envelope after note-on", buffer_rms(std::vector<float>(buffer, buffer + 256)) > 0.01f);
       TEST("ADSR adapter registered", WasmModuleAdapterRegistry::instance().find("adsr") != nullptr);
 
-      auto ui = adapter.createUiModule(3);
+      auto ui = ModuleFactory::instance().createModule(adapter.typeId(), 3);
       TEST("ADSR UI module created", ui != nullptr);
       if (ui)
       {
@@ -164,7 +164,7 @@ void test_step_sequencer_note_graph()
    TEST("Sequencer declares note output", adapter.outputPorts().size() == 1 &&
                                           adapter.outputPorts()[0].type == PortType::Note);
 
-   auto ui = adapter.createUiModule(9);
+   auto ui = ModuleFactory::instance().createModule(adapter.typeId(), 9);
    TEST("Sequencer UI created", ui != nullptr);
    if (ui)
    {
@@ -331,7 +331,6 @@ void test_typed_adapter_round_trip()
          static constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
          return kOutputs;
       }
-      std::unique_ptr<Module> createUiModule(int) const override { return nullptr; }
       void processAudio(void*, const void* paramsPtr, float* const* channels, const WasmAudioProcessContext& context) const override
       {
          const auto& params = *static_cast<const Params*>(paramsPtr);
@@ -369,7 +368,6 @@ void test_typed_adapter_round_trip()
          static constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
          return kOutputs;
       }
-      std::unique_ptr<Module> createUiModule(int) const override { return nullptr; }
       void processAudio(void*, const void* paramsPtr, float* const* channels, const WasmAudioProcessContext& context) const override
       {
          const auto& params = *static_cast<const Params*>(paramsPtr);

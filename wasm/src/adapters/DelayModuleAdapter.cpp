@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/DelayModuleAdapter.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -54,11 +53,6 @@ namespace bespoke
       std::span<const PortDescriptor> DelayModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> DelayModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<DelayModule>(id);
       }
 
       int DelayModuleAdapter::outputChannelCount(const void* paramsPtr, const WasmAudioProcessContext& context) const

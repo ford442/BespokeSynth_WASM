@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/NoteRouterModuleAdapter.h"
 #include "BespokeWasm/NoteProcessorUtil.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -30,17 +29,6 @@ namespace bespoke
             { PortType::Note, "Out 4" },
          };
 
-         const std::vector<SliderSpec>& noteRouterSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "outputs", "Outputs", SliderFormat::Integer },
-                                                                           { "mode", "Mode", SliderFormat::Choice, { "Round robin", "Pitch split" } },
-                                                                           { "split", "Split", SliderFormat::Integer },
-                                                                           { "zone", "Zone", SliderFormat::Integer },
-                                                                           });
-            return specs;
-         }
       }
 
       int NoteRouterModuleAdapter::splitOutput(const NoteRouterParams& params, int pitch)
@@ -65,11 +53,6 @@ namespace bespoke
       std::span<const PortDescriptor> NoteRouterModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> NoteRouterModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), noteRouterSpecs(), 160.0f);
       }
 
       void NoteRouterModuleAdapter::processNotes(void* runtimeState,

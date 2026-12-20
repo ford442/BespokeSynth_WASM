@@ -15,7 +15,6 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
-#include "BespokeWasm/SliderPanelModule.h"
 
 namespace bespoke
 {
@@ -28,16 +27,6 @@ namespace bespoke
          bool mute = false;
       };
 
-      /** Slider panel plus a capture status line and a live level bar. */
-      class InputModule : public SliderPanelModule
-      {
-      public:
-         InputModule(int id, std::vector<SliderSpec> specs);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-
-      private:
-         float mLevel = 0.0f;
-      };
 
       class InputModuleAdapter : public AdapterStorage<InputParams>
       {
@@ -56,7 +45,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          void processAudio(void* runtimeState,
                            const void* params,

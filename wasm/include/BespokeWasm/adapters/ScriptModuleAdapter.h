@@ -33,7 +33,6 @@ namespace bespoke
 
          ParamTable paramTable() const override { return {}; }
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          /** Stores the module id, which keys this module's ScriptNoteQueue. */
          void bindParams(int moduleId, const WasmStringMap& extras, void* params) const override;

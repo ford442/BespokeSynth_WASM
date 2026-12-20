@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/EnvelopeModuleAdapter.h"
 #include "BespokeWasm/ModulationTriggers.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -27,21 +26,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Trigger" }, { PortType::Pulse, "Pulse" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Modulation, "Mod" } };
-
-         const std::vector<SliderSpec>& envelopeSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "attack", "Attack", SliderFormat::Millis, {}, true },
-                                                                           { "decay", "Decay", SliderFormat::Millis, {}, true },
-                                                                           { "sustain", "Sustain", SliderFormat::Percent },
-                                                                           { "release", "Release", SliderFormat::Millis, {}, true },
-                                                                           { "low", "Low", SliderFormat::Decimal },
-                                                                           { "high", "High", SliderFormat::Decimal },
-                                                                           { "useVelocity", "Velocity", SliderFormat::Choice, { "off", "on" } },
-                                                                           });
-            return specs;
-         }
 
          void render(EnvelopeAdapterRuntimeState& state, const EnvelopeParams& params, float* out, int from, int to)
          {
@@ -73,11 +57,6 @@ namespace bespoke
       std::span<const PortDescriptor> EnvelopeModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> EnvelopeModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), envelopeSpecs(), 160.0f);
       }
 
       void EnvelopeModuleAdapter::processAudio(void* runtimeState,

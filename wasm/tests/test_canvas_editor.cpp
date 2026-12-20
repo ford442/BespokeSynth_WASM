@@ -556,7 +556,7 @@ static void test_descriptor_driven_panels()
    canvas.controlRangeFor(sampler, "mode", minValue, maxValue);
    TEST("MIDI learn reaches every Sampler mode", minValue == 0.0f && maxValue == 2.0f);
 
-   // A knob-only adapter with no createUiModule override gets its panel from the descriptors.
+   // A knob-only adapter with no UI factory entry gets its panel from the descriptors.
    const int crush = canvas.createModule("bitcrush", 300, 200);
    const auto* panel = dynamic_cast<const SliderPanelModule*>(canvas.getModule(crush));
    TEST("Bitcrush's panel is generated from its param table", panel != nullptr);

@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/PannerModuleAdapter.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -30,15 +29,6 @@ namespace bespoke
                                                 { PortType::Modulation, "Pan Mod" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& pannerSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "pan", "Pan", SliderFormat::Pan },
-                                                                           { "gain", "Gain", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
       }
 
       int PannerModuleAdapter::outputChannelCount(const void* params, const WasmAudioProcessContext& context) const
@@ -61,11 +51,6 @@ namespace bespoke
       std::span<const PortDescriptor> PannerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> PannerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), pannerSpecs(), 150.0f);
       }
 
       void PannerModuleAdapter::processAudio(void* runtimeState,

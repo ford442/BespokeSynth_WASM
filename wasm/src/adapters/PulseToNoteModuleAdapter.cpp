@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/PulseToNoteModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -44,11 +43,6 @@ namespace bespoke
       std::span<const PortDescriptor> PulseToNoteModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> PulseToNoteModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<PulseToNoteModule>(id);
       }
 
       void PulseToNoteModuleAdapter::emitNotesForBeatRange(void* runtimeState,

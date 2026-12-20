@@ -21,7 +21,6 @@ namespace bespoke
          ModuleCategory category() const override { return ModuleCategory::Other; }
 
          ParamTable paramTable() const override { return {}; }
-         std::unique_ptr<Module> createUiModule(int id) const override;
       };
 
    } // namespace wasm

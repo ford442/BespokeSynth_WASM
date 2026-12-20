@@ -28,8 +28,9 @@ flowchart LR
 |------|----------------|
 | `wasm/include/BespokeWasm/ModuleCanvas.h` | Canvas API, patch snapshots |
 | `wasm/include/BespokeWasm/AudioGraphTypes.h` | Lock-free audio graph POD types |
-| `wasm/include/BespokeWasm/WasmModuleAdapter.h` | Adapter interface + registry |
+| `wasm/include/BespokeWasm/WasmModuleAdapter.h` | Adapter interface + registry (DSP only) |
 | `wasm/include/BespokeWasm/adapters/FilterModuleAdapter.h` | Filter adapter (DSP + metadata) |
+| `wasm/include/BespokeWasm/PortTypes.h` | Port types, audio roles, categories (shared by DSP and canvas) |
 | `wasm/include/BespokeWasm/modules/WasmModules.h` | Concrete canvas module classes |
 | `wasm/src/ModuleCanvas.cpp` | CRUD, graph snapshot publish, state apply |
 | `wasm/src/ModuleCanvasRender.cpp` | Canvas rendering: z-ordered modules, culling (`lastRenderStats`), selection overlay |
@@ -40,7 +41,8 @@ flowchart LR
 | `wasm/src/Module.cpp` | Base `Module` UI chrome |
 | `wasm/src/modules/*.cpp` | Per-type canvas UI implementations |
 | `wasm/src/WasmModuleAdapterRegistry.cpp` | Built-in adapter registration |
-| `wasm/src/ModuleFactory.cpp` | Thin wrapper over adapter registry |
+| `wasm/src/ModuleFactory.cpp` | Canvas UI per type: `UiModuleFactories.cpp` entries, else the generated panel |
+| `wasm/src/UiModuleFactories.cpp` | Which canvas class (or slider rows) shows each built-in type |
 | `wasm/resource-pack/` | Minimal Emscripten preload set (see [resources.md](resources.md)) |
 
 For desktop architecture, see [`docs/DEVELOPER_CONTEXT.md`](../DEVELOPER_CONTEXT.md). For WASM-specific decisions, this directory is canonical.

@@ -70,7 +70,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          /** Resolves extras["sampleHash"] to `sample` / `sampleId`. */
          void bindParams(int moduleId, const WasmStringMap& extras, void* params) const override;

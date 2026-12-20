@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/SendModuleAdapter.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -23,15 +22,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" }, { PortType::Audio, "Send" } };
 
-         const std::vector<SliderSpec>& sendSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "amount", "Amount", SliderFormat::Percent },
-                                                                           { "crossfade", "Crossfade", SliderFormat::Choice, { "off", "on" } },
-                                                                           });
-            return specs;
-         }
       }
 
       ParamTable SendModuleAdapter::paramTable() const
@@ -47,11 +37,6 @@ namespace bespoke
       std::span<const PortDescriptor> SendModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> SendModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), sendSpecs(), 140.0f);
       }
 
       void SendModuleAdapter::processAudio(void* runtimeState,

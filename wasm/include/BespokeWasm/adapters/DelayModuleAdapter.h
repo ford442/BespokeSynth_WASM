@@ -50,7 +50,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
          /** Stereo for a stereo input, or whenever ping-pong is on. */
          int outputChannelCount(const void* params, const WasmAudioProcessContext& context) const override;
 

@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/GainModuleAdapter.h"
 #include "BespokeWasm/DspSimd.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -41,11 +40,6 @@ namespace bespoke
       std::span<const PortDescriptor> GainModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> GainModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<GainModule>(id);
       }
 
       void GainModuleAdapter::processAudio(void* runtimeState,

@@ -58,7 +58,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          /** The shelf bands (0 and 3) run at a fixed Q. */
          void finalizeParams(void* params) const override;

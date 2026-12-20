@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/PitchBenderModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <cmath>
 #include <cstddef>
 
@@ -25,15 +24,6 @@ namespace bespoke
          // Below this a bend update is inaudible; skipping it keeps an idle bender from flooding the note scratch.
          constexpr float kBendEpsilon = 1e-4f;
 
-         const std::vector<SliderSpec>& benderSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "bend", "Bend", SliderFormat::Decimal },
-                                                                           { "range", "Range", SliderFormat::Decimal },
-                                                                           });
-            return specs;
-         }
       }
 
       ParamTable PitchBenderModuleAdapter::paramTable() const
@@ -49,11 +39,6 @@ namespace bespoke
       std::span<const PortDescriptor> PitchBenderModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> PitchBenderModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), benderSpecs(), 140.0f);
       }
 
       bool PitchBenderModuleAdapter::transformNoteOn(PitchBenderExtraState& extra,

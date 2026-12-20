@@ -47,6 +47,8 @@
 #include "BespokeWasm/adapters/ArpeggiatorModuleAdapter.h"
 #include "BespokeWasm/adapters/NoteFilterModuleAdapter.h"
 #include "BespokeWasm/adapters/NoteRouterModuleAdapter.h"
+#include "BespokeWasm/ModuleFactory.h"
+#include "BespokeWasm/modules/AdapterPanels.h"
 #include "BespokeWasm/PlaceholderModule.h"
 #include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/ScaleQuantize.h"

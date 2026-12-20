@@ -93,7 +93,7 @@ Report absolute bytes, delta bytes, and the retained module list in the PR. The 
 
 The adapter boundary is implemented in code:
 
-- `WasmModuleAdapter` + `WasmModuleAdapterRegistry` register module metadata, UI factories, typed parameter blocks, ports, and DSP.
+- `WasmModuleAdapter` + `WasmModuleAdapterRegistry` register module metadata, typed parameter blocks, ports, and DSP. Adapters are DSP only: the canvas UI of a type comes from `ModuleFactory` (UI module only), see [DSP and UI](#dsp-and-ui).
 - **Filter** is the first adapter with end-to-end `processAudio` using `Source/BiquadFilter` (`FilterModuleAdapter`).
 - **ADSR**, **Delay**, **Noise**, **Oscillator**, **Gain**, **LFO**, **Output**, **Transport**, and **Scale** are first-class adapters (no `SimpleWasmModuleAdapter` lambda pile).
 - **Step Sequencer** (`stepsequencer`) is the first `NoteSource` adapter: transport-synced 16-step grid, Note out → instrument Pitch, pattern/pitch/gate/steps in patch JSON. Desktop sequencers are reference-only (not compiled into WASM).
@@ -102,20 +102,37 @@ The adapter boundary is implemented in code:
 
 ### How to add a module
 
-1. Add `wasm/include/BespokeWasm/adapters/FooModuleAdapter.h` with a POD `FooParams`, an optional runtime-state struct, optional UI class, and `FooModuleAdapter : AdapterStorage<FooParams, FooState>` (sizes, construction and destruction come from the base).
+1. Add `wasm/include/BespokeWasm/adapters/FooModuleAdapter.h` with a POD `FooParams`, an optional runtime-state struct, and `FooModuleAdapter : AdapterStorage<FooParams, FooState>` (sizes, construction and destruction come from the base).
 2. Add `wasm/src/adapters/FooModuleAdapter.cpp` implementing:
    - `typeId`, `displayName`, `category`, `audioRole`
    - `paramTable()`: a `constexpr ParamDescriptor` table, one row per control (`.id` = row index, `.offset = offsetof(FooParams, field)`, `.smoothingMs = kParamSmoothingMs` for level-like controls). Append rows; never reorder, since ids are the wire format of control changes.
    - `inputPorts` / `outputPorts` as `constexpr PortDescriptor` tables (with `PortChannels` when a port needs mono or stereo)
-   - `createUiModule` only when the module needs a custom UI: the default is a `SliderPanelModule` generated from `paramTable()` (see below)
    - `bindParams` / `rebindParams` / `collectResources` only if params point at store memory (samples, arenas)
    - `processAudio` when the module owns DSP (no allocation; see the RT guard in `AudioRtGuard.h`)
    - `BESPOKE_REGISTER_MODULE(FooModuleAdapter);`
 3. Add one line to `BESPOKE_WASM_ADAPTER_SOURCES` in `wasm/CMakeLists.txt`.
+   Only if the generated panel is not enough: a row in `wasm/src/UiModuleFactories.cpp` (and the canvas class under `wasm/src/modules/`, listed in `BESPOKE_WASM_UI_SOURCES`).
 4. Add graph and/or adapter unit tests in `wasm/tests/` (pick the matching `test_*.cpp`, declare in `test_common.h`, call from `test_main.cpp`).
 5. Saved patches stay control-name JSON; bump `kPatchSchemaVersion` only when the on-disk map changes, and extend `migratePatchState()`.
 
-For a flat list of ranged controls, write no UI at all: give each `ParamDescriptor` its presentation (`.label`, `.display` (`ParamDisplay::Percent`, `Hertz`, `Choice`, ..., `Hidden`), `.choices`, `.logarithmic`) and leave `createUiModule` out; `WasmModuleAdapter::createUiModule` builds the panel with `slidersFromParams(paramTable())` (`Bitcrush` is the example). MIDI learn takes its range from the same descriptor (`ModuleCanvas::controlRangeFor`), so a learned CC reaches the whole range. `slidersFromParams(table, { ... })` still picks and orders rows by hand where an adapter wants that. Multi-port audio, multi-output notes and pulse processors are covered in [wasm/audio.md](audio.md#per-port-routing); note processors (`WasmAudioRole::NoteProcessor`, `processNotes`) in [wasm/audio.md](audio.md#note-processors).
+For a flat list of ranged controls, write no UI at all: give each `ParamDescriptor` its presentation (`.label`, `.display` (`ParamDisplay::Percent`, `Hertz`, `Choice`, ..., `Hidden`), `.choices`, `.logarithmic`) and add no UI factory; `ModuleFactory` builds the panel with `slidersFromParams(paramTable())` (`createGeneratedPanel`; `Bitcrush` is the example). MIDI learn takes its range from the same descriptor (`ModuleCanvas::controlRangeFor`), so a learned CC reaches the whole range. `slidersFromParams(adapter.paramTable(), { ... })` in `UiModuleFactories.cpp` still picks and orders rows by hand where a type wants that. Multi-port audio, multi-output notes and pulse processors are covered in [wasm/audio.md](audio.md#per-port-routing); note processors (`WasmAudioRole::NoteProcessor`, `processNotes`) in [wasm/audio.md](audio.md#note-processors).
+
+### DSP and UI
+
+An adapter is the DSP of a type: `paramTable()`, ports, the POD params, runtime state, `processAudio` / `processNotes` / the emitters. It includes no canvas header and never creates a `Module`. The canvas side is separate:
+
+- `ModuleFactory::createModule(type, id)` (UI module only) looks the type up in `builtInUiFactories()` (`wasm/src/UiModuleFactories.cpp`: a custom canvas class, or a `SliderPanelModule` with hand-picked rows) and otherwise builds the panel generated from the descriptors. `ModuleFactory::registerUi` replaces one at run time (tests).
+- CMake builds two object libraries: `bespoke_dsp` (engine, plan, codec, params, sample and looper stores, every adapter) and `bespoke_ui` (`Module`, the canvas, panels and per-type canvas classes, patch JSON, fonts, `WidgetPainter`, `BatchedRenderer2D`). The app links both plus the bridge and renderers; the AudioWorklet engine links `bespoke_dsp` and `AudioWorkletEngine.cpp` only; the unit tests link both. Object libraries rather than static archives, because adapters register from static initializers.
+- Shared enums (`PortType`, `WasmAudioRole`, `ModuleCategory`) live in `PortTypes.h`; `ModuleTypes.h` adds the canvas `Port` and `Connection`.
+
+**Size record (#148, DSP/UI split).** Release (`-O3`, LTO, closure, SIMD) `wasm/dist`, gzip -9, same tree before and after:
+
+| Artifact | Before: raw | Before: gzip | After: raw | After: gzip | Delta gzip |
+| --- | --- | --- | --- | --- | --- |
+| `BespokeSynthWASM_audio.wasm` | 639,028 | 248,527 | 441,036 | 168,476 | **−80,051** (−78.2 KiB, −32%) |
+| `BespokeSynthWASM.wasm` | 1,326,011 | 492,955 | 1,322,946 | 490,679 | −2,276 |
+
+The worklet engine no longer links `Module.cpp`, the 16 module canvas classes, `SliderPanelModule` / `SamplePanelModule`, the note-sequencer grid, `PixelFont`, `SdfFont`, `WidgetPainter` or `ModuleCanvasHelpers`.
 
 ### Catalog wave 2 size record (2026-09)
 

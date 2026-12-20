@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/FmSynthModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/dsp/SineTable.h"
 #include <algorithm>
 #include <cstddef>
@@ -44,30 +43,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& fmSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(
-            kParams,
-            {
-            { "vol", "Volume", SliderFormat::Percent },
-            { "harmratio", "Harm ratio", SliderFormat::Choice, { ".125", ".2", ".25", ".333", ".5", "1", "2", "3", "4", "8", "16" } },
-            { "tweak", "Tweak", SliderFormat::Decimal },
-            { "mod", "Mod index", SliderFormat::Decimal },
-            { "harmratio2", "Harm ratio 2", SliderFormat::Choice, { ".125", ".2", ".25", ".333", ".5", "1", "2", "3", "4", "8", "16" } },
-            { "tweak2", "Tweak 2", SliderFormat::Decimal },
-            { "mod2", "Mod index 2", SliderFormat::Decimal },
-            { "attack", "Attack", SliderFormat::Millis, {}, true },
-            { "decay", "Decay", SliderFormat::Millis, {}, true },
-            { "sustain", "Sustain", SliderFormat::Percent },
-            { "release", "Release", SliderFormat::Millis, {}, true },
-            { "modAttack", "Mod attack", SliderFormat::Millis, {}, true },
-            { "modDecay", "Mod decay", SliderFormat::Millis, {}, true },
-            { "modSustain", "Mod sustain", SliderFormat::Percent },
-            { "voices", "Voices", SliderFormat::Integer },
-            });
-            return specs;
-         }
-
          float wrapCycles(float phase)
          {
             return phase - std::floor(phase);
@@ -92,11 +67,6 @@ namespace bespoke
       std::span<const PortDescriptor> FmSynthModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> FmSynthModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), fmSpecs(), 180.0f);
       }
 
       dsp::EnvelopeSettings FmSynthModuleAdapter::ampEnvelope(const FmSynthParams& params)

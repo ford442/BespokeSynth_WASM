@@ -33,7 +33,7 @@ void test_catalog_wave2_registration()
       snprintf(name, sizeof(name), "%s listed in spawn category", e.type);
       TEST(name, listed);
 
-      auto ui = registry.createModule(e.type, 900);
+      auto ui = ModuleFactory::instance().createModule(e.type, 900);
       snprintf(name, sizeof(name), "%s UI module inherits adapter ports", e.type);
       TEST(name, ui && adapter && ui->getInputs().size() == adapter->inputPorts().size() &&
                  ui->getOutputs().size() == adapter->outputPorts().size());
@@ -47,10 +47,10 @@ void test_catalog_wave2_registration()
       }
    }
 
-   auto mixerUi = registry.createModule("mixer", 901);
+   auto mixerUi = ModuleFactory::instance().createModule("mixer", 901);
    mixerUi->setControlValue("level2", 5.0f);
    TEST("Slider panel clamps to spec range", std::fabs(mixerUi->getControlValue("level2") - 1.0f) < 1e-6f);
-   auto dividerUi = registry.createModule("clockdivider", 902);
+   auto dividerUi = ModuleFactory::instance().createModule("clockdivider", 902);
    dividerUi->setControlValue("divide", 3.4f);
    TEST("Slider panel snaps integer controls", std::fabs(dividerUi->getControlValue("divide") - 3.0f) < 1e-6f);
    TEST("DrumSeq opts out of Scale quantization", !registry.find("drumseq")->quantizesNotesToScale());
@@ -331,7 +331,7 @@ void test_catalog_wave2_pulse_and_drums()
    TEST("DrumSeq without pulses stays silent", noteCount == 0);
    drums.destroyRuntimeState(drumState.data());
 
-   auto drumUi = WasmModuleAdapterRegistry::instance().createModule("drumseq", 903);
+   auto drumUi = ModuleFactory::instance().createModule("drumseq", 903);
    auto* drumModule = dynamic_cast<DrumSeqModule*>(drumUi.get());
    TEST("DrumSeq UI created", drumModule != nullptr);
    if (drumModule)

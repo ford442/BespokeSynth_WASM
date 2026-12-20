@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/VocoderModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -32,20 +31,6 @@ namespace bespoke
 
          // Hann analysis x Hann synthesis at 75 % overlap sums to 1.5.
          constexpr float kOverlapGain = 1.0f / 1.5f;
-
-         const std::vector<SliderSpec>& vocoderSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "input", "Modulator", SliderFormat::Decimal },
-                                                                           { "carrier", "Carrier", SliderFormat::Decimal },
-                                                                           { "volume", "Volume", SliderFormat::Percent },
-                                                                           { "mix", "Mix", SliderFormat::Percent },
-                                                                           { "bands", "Bands", SliderFormat::Integer },
-                                                                           { "smooth", "Smooth", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
 
          /** Mono mid of every cable into `port` at frame `i`. */
          float portSample(const WasmAudioProcessContext& context, int port, int i)
@@ -203,11 +188,6 @@ namespace bespoke
       std::span<const PortDescriptor> VocoderModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> VocoderModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), vocoderSpecs(), 160.0f);
       }
 
       void VocoderModuleAdapter::processAudio(void* runtimeState,

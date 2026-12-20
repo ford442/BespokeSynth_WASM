@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/CompressorModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -30,20 +29,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" }, { PortType::Audio, "Sidechain" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
-
-         const std::vector<SliderSpec>& compressorSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "threshold", "Thresh", SliderFormat::Decibels },
-                                                                           { "ratio", "Ratio", SliderFormat::Ratio },
-                                                                           { "attack", "Attack", SliderFormat::Millis },
-                                                                           { "release", "Release", SliderFormat::Millis },
-                                                                           { "makeup", "Makeup", SliderFormat::Decibels },
-                                                                           { "knee", "Knee", SliderFormat::Decibels },
-                                                                           });
-            return specs;
-         }
 
          float coefficientForMs(float ms, float sampleRate)
          {
@@ -81,18 +66,11 @@ namespace bespoke
          return kOutputs;
       }
 
-      std::unique_ptr<Module> CompressorModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), compressorSpecs());
-      }
-
-
       int CompressorModuleAdapter::outputChannelCount(const void* params, const WasmAudioProcessContext& context) const
       {
          (void)params;
          return std::max(1, audioInputPortChannels(context, kPortMain));
       }
-
 
       void CompressorModuleAdapter::processAudio(void* runtimeState,
                                                  const void* paramsPtr,

@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/AdsrModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -43,11 +42,6 @@ namespace bespoke
       std::span<const PortDescriptor> AdsrModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> AdsrModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<AdsrModule>(id);
       }
 
       void AdsrModuleAdapter::processAudio(void* runtimeState,
