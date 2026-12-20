@@ -24,7 +24,6 @@ namespace bespoke
          WasmAudioRole audioRole() const override { return WasmAudioRole::None; }
 
          ParamTable paramTable() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
       };
 
    } // namespace wasm

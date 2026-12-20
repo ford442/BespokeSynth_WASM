@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/OutputModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -38,11 +37,6 @@ namespace bespoke
       std::span<const PortDescriptor> OutputModuleAdapter::outputPorts() const
       {
          return {};
-      }
-
-      std::unique_ptr<Module> OutputModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<OutputModule>(id);
       }
 
       void OutputModuleAdapter::processAudio(void* runtimeState,

@@ -10,7 +10,6 @@
 
 #pragma once
 
-#include "BespokeWasm/Module.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 
 namespace bespoke
@@ -25,20 +24,6 @@ namespace bespoke
          float mix = 0.35f;
       };
 
-      class ReverbModule : public Module
-      {
-      public:
-         ReverbModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         float mRoomSize = 0.7f;
-         float mDamping = 0.3f;
-         float mMix = 0.35f;
-      };
 
       class ReverbModuleAdapter : public WasmModuleAdapter
       {
@@ -53,7 +38,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          // Not AdapterStorage: the runtime state type stays private to the adapter source.
          size_t paramsSize() const override { return sizeof(ReverbParams); }

@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/ChorderModuleAdapter.h"
 #include "BespokeWasm/NoteProcessorUtil.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -47,21 +46,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Chord" } };
-
-         const std::vector<SliderSpec>& chorderSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "chord", "Chord", SliderFormat::Choice, { "Major", "Minor", "Sus2", "Sus4", "Dim", "Aug", "Maj7", "Min7", "Dom7", "Power", "Octave", "Custom" } },
-                              { "inversion", "Invert", SliderFormat::Integer },
-                              { "tone2", "Tone 2", SliderFormat::Integer },
-                              { "tone3", "Tone 3", SliderFormat::Integer },
-                              { "tone4", "Tone 4", SliderFormat::Integer },
-                              { "level", "Level", SliderFormat::Percent },
-                              });
-            return specs;
-         }
 
          void releaseHeld(ChorderRuntimeState& state, int pitch, NoteWriter& writer)
          {
@@ -128,11 +112,6 @@ namespace bespoke
       std::span<const PortDescriptor> ChorderModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> ChorderModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), chorderSpecs());
       }
 
       void ChorderModuleAdapter::processNotes(void* runtimeState,

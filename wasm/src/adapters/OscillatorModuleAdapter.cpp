@@ -6,7 +6,6 @@
 #include "BespokeWasm/DspSimd.h"
 #include "BespokeWasm/TuningTable.h"
 #include "BespokeWasm/VoiceAllocator.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -81,11 +80,6 @@ namespace bespoke
       std::span<const PortDescriptor> OscillatorModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> OscillatorModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<OscillatorModule>(id);
       }
 
       void OscillatorModuleAdapter::processAudio(void* runtimeState,

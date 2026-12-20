@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/ClockDividerModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <cstddef>
 
 namespace bespoke
@@ -21,15 +20,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Pulse, "Clock" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Pulse, "Out" } };
 
-         const std::vector<SliderSpec>& clockDividerSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "divide", "Divide", SliderFormat::Integer },
-                                                                           { "offset", "Offset", SliderFormat::Integer },
-                                                                           });
-            return specs;
-         }
       }
 
       ParamTable ClockDividerModuleAdapter::paramTable() const
@@ -45,11 +35,6 @@ namespace bespoke
       std::span<const PortDescriptor> ClockDividerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> ClockDividerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), clockDividerSpecs(), 140.0f);
       }
 
       void ClockDividerModuleAdapter::emitPulsesForBeatRange(void* runtimeState,

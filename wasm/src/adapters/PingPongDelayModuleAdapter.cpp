@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/PingPongDelayModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -39,20 +38,6 @@ namespace bespoke
             1.5, // 1/4 dotted
          };
 
-         const std::vector<SliderSpec>& pingPongSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "interval", "Interval", SliderFormat::Choice, { "ms", "1/4", "1/8.", "1/8", "1/8T", "1/16", "1/2", "1/4." } },
-                              { "delay", "Time", SliderFormat::Millis },
-                              { "feedback", "Feedback", SliderFormat::Percent },
-                              { "mix", "Mix", SliderFormat::Percent },
-                              { "tone", "Tone", SliderFormat::Hertz, {}, true },
-                              { "width", "Width", SliderFormat::Percent },
-                              });
-            return specs;
-         }
       }
 
       double PingPongDelayModuleAdapter::intervalBeats(int interval)
@@ -89,11 +74,6 @@ namespace bespoke
       std::span<const PortDescriptor> PingPongDelayModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> PingPongDelayModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), pingPongSpecs(), 170.0f);
       }
 
       void PingPongDelayModuleAdapter::processAudio(void* runtimeState,

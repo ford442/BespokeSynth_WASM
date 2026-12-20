@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/TransportModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <cmath>
 
 namespace bespoke
@@ -32,11 +31,6 @@ namespace bespoke
       std::span<const PortDescriptor> TransportModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> TransportModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<TransportModule>(id);
       }
 
       void TransportModuleAdapter::emitPulsesForBeatRange(void* runtimeState,

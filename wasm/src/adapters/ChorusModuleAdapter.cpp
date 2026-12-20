@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/ChorusModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -31,20 +30,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" }, { PortType::Modulation, "Mod" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& chorusSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "rate", "Rate", SliderFormat::Hertz },
-                                                                           { "depth", "Depth", SliderFormat::Percent },
-                                                                           { "delay", "Delay", SliderFormat::Millis },
-                                                                           { "feedback", "Fdbk", SliderFormat::Percent },
-                                                                           { "mix", "Mix", SliderFormat::Percent },
-                                                                           { "width", "Width", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
-
          float readRing(const float* ring, int writeIndex, float delaySamples)
          {
             constexpr int kMask = ChorusRuntimeState::kRingSize - 1;
@@ -70,11 +55,6 @@ namespace bespoke
       std::span<const PortDescriptor> ChorusModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> ChorusModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), chorusSpecs());
       }
 
       int ChorusModuleAdapter::outputChannelCount(const void* paramsPtr, const WasmAudioProcessContext& context) const

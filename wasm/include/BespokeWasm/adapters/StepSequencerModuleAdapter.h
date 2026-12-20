@@ -40,7 +40,6 @@ namespace bespoke
 
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          void emitNotesForBeatRange(void* runtimeState,
                                     const void* params,

@@ -6,7 +6,6 @@
  */
 
 #include "BespokeWasm/adapters/FilterModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -46,11 +45,6 @@ namespace bespoke
       std::span<const PortDescriptor> FilterModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> FilterModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<FilterModule>(id);
       }
 
       FilterType FilterModuleAdapter::filterTypeFor(int filterType)

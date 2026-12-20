@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/ScriptModuleAdapter.h"
 #include "BespokeWasm/ScriptNoteQueue.h"
-#include "BespokeWasm/modules/WasmModules.h"
 
 namespace bespoke
 {
@@ -18,11 +17,6 @@ namespace bespoke
       std::span<const PortDescriptor> ScriptModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> ScriptModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<ScriptModule>(id);
       }
 
       void ScriptModuleAdapter::bindParams(int moduleId, const WasmStringMap& extras, void* params) const

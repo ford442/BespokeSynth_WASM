@@ -168,7 +168,7 @@ namespace
       painter.drawResponseCurve(0.0f, 0.0f, 100.0f, 40.0f, flat, 1, 20.0f, UITheme::kAccentCyan);
       TEST("A one-point response draws only its panel", recorder.count("stroke") == 0);
 
-      auto eq = WasmModuleAdapterRegistry::instance().createModule("eq", 77);
+      auto eq = ModuleFactory::instance().createModule("eq", 77);
       eq->setPosition(0.0f, 0.0f);
       eq->setControlValue("midGain", 12.0f);
       recorder.calls.clear();

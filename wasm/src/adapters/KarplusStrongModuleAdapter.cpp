@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/KarplusStrongModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/dsp/SineTable.h"
 #include <algorithm>
 #include <cmath>
@@ -44,27 +43,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& karplusSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "vol", "Volume", SliderFormat::Percent },
-                              { "invert", "Invert", SliderFormat::Choice, { "off", "on" } },
-                              { "filter", "Filter", SliderFormat::Decimal },
-                              { "feedback", "Feedback", SliderFormat::Decimal },
-                              { "source", "Source", SliderFormat::Choice, { "sin", "noise", "mix", "saw" } },
-                              { "xfreq", "Exciter freq", SliderFormat::Hertz, {}, true },
-                              { "xatt", "Exciter att", SliderFormat::Millis },
-                              { "xdec", "Exciter dec", SliderFormat::Millis },
-                              { "vel2vol", "Vel > vol", SliderFormat::Percent },
-                              { "pitchtone", "Pitch tone", SliderFormat::Decimal },
-                              { "release", "Release", SliderFormat::Millis, {}, true },
-                              { "voices", "Voices", SliderFormat::Integer },
-                              });
-            return specs;
-         }
-
          float noiseSample(uint32_t& state)
          {
             state ^= state << 13;
@@ -92,11 +70,6 @@ namespace bespoke
       std::span<const PortDescriptor> KarplusStrongModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> KarplusStrongModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), karplusSpecs(), 180.0f);
       }
 
       dsp::EnvelopeSettings KarplusStrongModuleAdapter::ampEnvelope(const KarplusStrongParams& params)

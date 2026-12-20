@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/LfoModuleAdapter.h"
-#include "BespokeWasm/modules/WasmModules.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -64,11 +63,6 @@ namespace bespoke
       std::span<const PortDescriptor> LfoModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> LfoModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<LFOModule>(id);
       }
 
       void LfoModuleAdapter::processAudio(void* runtimeState,

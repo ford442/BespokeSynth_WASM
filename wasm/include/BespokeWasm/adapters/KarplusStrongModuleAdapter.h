@@ -60,7 +60,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          static int voiceLimit(const KarplusStrongParams& params) { return params.voices; }
          static dsp::EnvelopeSettings ampEnvelope(const KarplusStrongParams& params);

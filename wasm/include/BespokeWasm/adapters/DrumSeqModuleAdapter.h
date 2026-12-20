@@ -11,7 +11,6 @@
 
 #pragma once
 
-#include "BespokeWasm/Module.h"
 #include "BespokeWasm/AdapterStorage.h"
 
 namespace bespoke
@@ -38,27 +37,6 @@ namespace bespoke
          double noteOffBeat[kDrumSeqTracks] = { -1.0, -1.0, -1.0, -1.0 };
       };
 
-      class DrumSeqModule : public Module
-      {
-      public:
-         DrumSeqModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-         bool handleMouseDown(float worldX, float worldY) override;
-
-         bool isStepActive(int track, int step) const;
-         void setStepActive(int track, int step, bool active);
-
-      private:
-         float gridTop() const;
-
-         int mPatternMask[kDrumSeqTracks] = { 0x1111, 0x1010, 0x4444, 0x0000 };
-         int mPitch[kDrumSeqTracks] = { 36, 38, 42, 45 };
-         int mSteps = kDrumSeqMaxSteps;
-         float mGate = 0.5f;
-      };
 
       class DrumSeqModuleAdapter : public AdapterStorage<DrumSeqParams, DrumSeqRuntimeState>
       {
@@ -73,7 +51,6 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         std::unique_ptr<Module> createUiModule(int id) const override;
 
          void emitNotesForBeatRange(void* runtimeState,
                                     const void* params,

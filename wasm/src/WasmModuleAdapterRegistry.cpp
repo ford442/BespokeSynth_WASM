@@ -101,13 +101,6 @@ namespace bespoke
          finalizeParams(dst);
       }
 
-      std::unique_ptr<Module> WasmModuleAdapterRegistry::createModule(std::string_view type, int id) const
-      {
-         if (const WasmModuleAdapter* adapter = find(type))
-            return adapter->createUiModule(id);
-         return nullptr;
-      }
-
       bool appendAudioGraphNode(AudioGraphSnapshot& snapshot,
                                 int moduleId,
                                 const std::string& type,

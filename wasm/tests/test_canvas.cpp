@@ -311,7 +311,7 @@ void test_script_note_queue()
    AudioGraphEngine engine;
    TEST("Script note plays the cabled oscillator", buffer_rms(render_graph(graph, &engine)) > 0.01f);
 
-   auto ui = adapter->createUiModule(9);
+   auto ui = ModuleFactory::instance().createModule(adapter->typeId(), 9);
    ui->setStringProperty("script", "bespoke.onBeat(() => {})");
    ui->setStringProperty("status", "running");
    const auto names = ui->stringPropertyNames();

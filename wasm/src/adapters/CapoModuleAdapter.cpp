@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/CapoModuleAdapter.h"
 #include "BespokeWasm/ScaleQuantize.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <cstddef>
 
 namespace bespoke
@@ -23,16 +22,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
 
-         const std::vector<SliderSpec>& capoSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "capo", "Capo", SliderFormat::Integer },
-                                                                           { "retrigger", "Retrigger", SliderFormat::Choice, { "off", "on" } },
-                                                                           { "diatonic", "Diatonic", SliderFormat::Choice, { "off", "on" } },
-                                                                           });
-            return specs;
-         }
       }
 
       int CapoModuleAdapter::shifted(int pitch, const CapoParams& params, const GraphMusicScale* scale)
@@ -55,11 +44,6 @@ namespace bespoke
       std::span<const PortDescriptor> CapoModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> CapoModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), capoSpecs(), 140.0f);
       }
 
       bool CapoModuleAdapter::transformNoteOn(CapoExtraState& extra,

@@ -330,7 +330,7 @@ void test_catalog_wave4_registration()
       snprintf(name, sizeof(name), "%s listed in spawn category", e.type);
       TEST(name, listed);
 
-      auto ui = registry.createModule(e.type, 950);
+      auto ui = ModuleFactory::instance().createModule(e.type, 950);
       snprintf(name, sizeof(name), "%s UI module inherits adapter ports", e.type);
       TEST(name, ui && adapter && ui->getInputs().size() == adapter->inputPorts().size() &&
                  ui->getOutputs().size() == adapter->outputPorts().size());
@@ -823,7 +823,7 @@ void test_catalog_wave4_voices()
       const BundledKitSample& pad = bundledTonalSamples()[0];
       const SampleBuffer* sample = findSampleOrBundled(pad.sha256);
       TEST("Bundled tonal pad resolves by hash", sample && sample->frameCount() > 44100 && pad.rootPitch == 60);
-      auto ui = WasmModuleAdapterRegistry::instance().createModule("seaofgrain", 960);
+      auto ui = ModuleFactory::instance().createModule("seaofgrain", 960);
       TEST("Sea of grain starts on the bundled pad", ui && ui->getStringProperty("sampleHash") == pad.sha256);
 
       auto grains = [&](int pitch, float width)
@@ -944,7 +944,7 @@ void test_catalog_wave4_note_sequencer()
    TEST("Row pitch in chromatic mode is semitones",
         NoteSequencerModuleAdapter::rowPitch({ .octave = 3, .mode = 1 }, 5, &cMajor) == 53);
 
-   auto ui = WasmModuleAdapterRegistry::instance().createModule("notesequencer", 970);
+   auto ui = ModuleFactory::instance().createModule("notesequencer", 970);
    auto* grid = dynamic_cast<NoteSequencerModule*>(ui.get());
    TEST("Note sequencer UI is the grid widget", grid != nullptr);
    if (grid)

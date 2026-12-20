@@ -13,7 +13,7 @@ namespace bespoke
    {
       namespace
       {
-         // Labels and formats live here, so the generated panel (WasmModuleAdapter::createUiModule) is the UI.
+         // Labels and formats live here, so the generated panel (ModuleFactory, createGeneratedPanel) is the UI.
          constexpr ParamDescriptor kParams[] = {
             { .id = 0, .name = "crush", .minValue = 1.0f, .maxValue = 24.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, crush), .flags = kParamClamp, .label = "Crush", .display = ParamDisplay::Decimal },
             { .id = 1, .name = "downsamp", .minValue = 1.0f, .maxValue = 40.0f, .defaultValue = 1.0f, .offset = offsetof(BitcrushParams, downsample), .flags = kParamClamp, .label = "Downsample", .display = ParamDisplay::Integer },

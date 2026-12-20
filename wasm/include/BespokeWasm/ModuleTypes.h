@@ -1,5 +1,5 @@
 /**
- * BespokeSynth WASM - Module canvas shared types
+ * BespokeSynth WASM - Module canvas shared types (ports and cables as the canvas draws them)
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/Renderer2D.h"
 #include <string>
 #include <vector>
@@ -15,38 +16,6 @@ namespace bespoke
 {
    namespace wasm
    {
-
-      enum class ModuleCategory
-      {
-         Instrument,
-         NoteEffect,
-         Synth,
-         AudioEffect,
-         Modulator,
-         Pulse,
-         Other
-      };
-
-      enum class PortType
-      {
-         Audio,
-         Note,
-         Pulse,
-         Modulation
-      };
-
-      enum class WasmAudioRole
-      {
-         None,
-         AudioSource,
-         AudioProcessor,
-         ModulationSource,
-         NoteSource,
-         PulseSource,
-         Sink,
-         /** Consumes Note and emits Note in the same block (chorder, arp, filter, router). */
-         NoteProcessor
-      };
 
       struct Port
       {
@@ -80,13 +49,6 @@ namespace bespoke
          , destPortIndex(0)
          {
          }
-      };
-
-      struct ModuleTypeInfo
-      {
-         std::string type;
-         std::string displayName;
-         ModuleCategory category;
       };
 
    } // namespace wasm

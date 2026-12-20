@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/NoteChanceModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <cmath>
 #include <cstddef>
 
@@ -23,18 +22,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
-
-         const std::vector<SliderSpec>& chanceSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "chance", "Chance", SliderFormat::Percent },
-                                                                           { "deterministic", "Deterministic", SliderFormat::Choice, { "off", "on" } },
-                                                                           { "length", "Length", SliderFormat::Integer },
-                                                                           { "seed", "Seed", SliderFormat::Integer },
-                                                                           });
-            return specs;
-         }
 
          uint32_t mix(uint32_t x)
          {
@@ -76,11 +63,6 @@ namespace bespoke
       std::span<const PortDescriptor> NoteChanceModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> NoteChanceModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), chanceSpecs(), 150.0f);
       }
 
       bool NoteChanceModuleAdapter::transformNoteOn(NoteChanceExtraState& extra,

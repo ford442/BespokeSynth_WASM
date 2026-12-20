@@ -3,7 +3,6 @@
  */
 
 #include "BespokeWasm/adapters/WaveshaperModuleAdapter.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -25,17 +24,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" }, { PortType::Modulation, "Drive" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& waveshaperSpecs()
-         {
-            static const std::vector<SliderSpec> specs = slidersFromParams(kParams,
-                                                                           {
-                                                                           { "drive", "Drive", SliderFormat::Decimal },
-                                                                           { "mode", "Mode", SliderFormat::Choice, { "Soft", "Tanh", "Fold", "Hard" } },
-                                                                           { "mix", "Mix", SliderFormat::Percent },
-                                                                           { "level", "Level", SliderFormat::Percent },
-                                                                           });
-            return specs;
-         }
       }
 
       float WaveshaperModuleAdapter::shape(float x, int mode)
@@ -71,11 +59,6 @@ namespace bespoke
       std::span<const PortDescriptor> WaveshaperModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> WaveshaperModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), waveshaperSpecs());
       }
 
       void WaveshaperModuleAdapter::processAudio(void* runtimeState,

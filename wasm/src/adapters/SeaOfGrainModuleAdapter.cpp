@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/SeaOfGrainModuleAdapter.h"
 #include "BespokeWasm/BundledKit.h"
-#include "BespokeWasm/SamplePanelModule.h"
 #include "BespokeWasm/SampleSource.h"
 #include "BespokeWasm/dsp/SineTable.h"
 #include <algorithm>
@@ -43,32 +42,6 @@ namespace bespoke
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Audio, "Out" } };
 
-         const std::vector<SliderSpec>& grainSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "volume", "Volume", SliderFormat::Percent },
-                              { "mode", "Keys set", SliderFormat::Choice, { "position", "pitch" } },
-                              { "pos", "Position", SliderFormat::Percent },
-                              { "overlap", "Overlap", SliderFormat::Decimal },
-                              { "lenMs", "Grain", SliderFormat::Millis, {}, true },
-                              { "posRandom", "Pos rand", SliderFormat::Millis },
-                              { "speedRandom", "Speed rand", SliderFormat::Decimal },
-                              { "spacingRandom", "Spacing rand", SliderFormat::Percent },
-                              { "octaves", "Octaves", SliderFormat::Choice, { "off", "on" } },
-                              { "width", "Width", SliderFormat::Percent },
-                              { "speed", "Speed", SliderFormat::Decimal },
-                              { "root", "Root", SliderFormat::Integer },
-                              { "keyboardBasePitch", "Key base", SliderFormat::Integer },
-                              { "keyboardNumPitches", "Key range", SliderFormat::Integer },
-                              { "attack", "Attack", SliderFormat::Millis, {}, true },
-                              { "release", "Release", SliderFormat::Millis, {}, true },
-                              { "voices", "Voices", SliderFormat::Integer },
-                              });
-            return specs;
-         }
-
          /** [0, 1) */
          float nextUnit(uint32_t& state)
          {
@@ -106,12 +79,6 @@ namespace bespoke
       std::span<const PortDescriptor> SeaOfGrainModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> SeaOfGrainModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SamplePanelModule>(id, typeId(), displayName(), category(), grainSpecs(), 190.0f, "pos",
-                                                    bundledTonalSamples()[0].sha256);
       }
 
       void SeaOfGrainModuleAdapter::bindParams(int moduleId, const WasmStringMap& extras, void* paramsPtr) const

@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/adapters/RamperModuleAdapter.h"
 #include "BespokeWasm/ModulationTriggers.h"
-#include "BespokeWasm/SliderPanelModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -28,19 +27,6 @@ namespace bespoke
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Trigger" }, { PortType::Pulse, "Pulse" } };
          constexpr PortDescriptor kOutputs[] = { { PortType::Modulation, "Mod" } };
-
-         const std::vector<SliderSpec>& ramperSpecs()
-         {
-            static const std::vector<SliderSpec> specs =
-            slidersFromParams(kParams,
-                              {
-                              { "start", "Start", SliderFormat::Decimal },
-                              { "target", "Target", SliderFormat::Decimal },
-                              { "length", "Length", SliderFormat::Choice, { "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" } },
-                              { "mode", "Mode", SliderFormat::Choice, { "one-shot", "loop" } },
-                              });
-            return specs;
-         }
 
          void renderOneShot(RamperAdapterRuntimeState& state,
                             const RamperParams& params,
@@ -77,11 +63,6 @@ namespace bespoke
       std::span<const PortDescriptor> RamperModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> RamperModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<SliderPanelModule>(id, typeId(), displayName(), category(), ramperSpecs(), 150.0f);
       }
 
       void RamperModuleAdapter::processAudio(void* runtimeState,

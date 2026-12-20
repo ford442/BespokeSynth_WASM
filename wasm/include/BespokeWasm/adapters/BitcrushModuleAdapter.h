@@ -41,7 +41,7 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
-         // No createUiModule: the panel is generated from the param table.
+         // No UI factory entry: the panel is generated from the param table.
 
          void processAudio(void* runtimeState,
                            const void* params,

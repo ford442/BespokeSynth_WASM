@@ -5,7 +5,6 @@
 #include "BespokeWasm/adapters/NoteSequencerModuleAdapter.h"
 #include "BespokeWasm/NoteProcessorUtil.h"
 #include "BespokeWasm/ScaleQuantize.h"
-#include "BespokeWasm/modules/NoteSequencerModule.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -110,11 +109,6 @@ namespace bespoke
       std::span<const PortDescriptor> NoteSequencerModuleAdapter::outputPorts() const
       {
          return kOutputs;
-      }
-
-      std::unique_ptr<Module> NoteSequencerModuleAdapter::createUiModule(int id) const
-      {
-         return std::make_unique<NoteSequencerModule>(id, kParams);
       }
 
       void NoteSequencerModuleAdapter::processNotes(void* runtimeState,
