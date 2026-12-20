@@ -54,7 +54,7 @@ flowchart LR
 | `wasm/src/AudioProcessPlan.cpp` | Compiles a snapshot into a plan: topological order, buffer slots, event-source order |
 | `wasm/src/AudioGraphEngine.cpp` | Lifecycle, runtime state slots (`prepareRuntimeStates`), stats |
 | `wasm/src/AudioGraphEngineParams.cpp` | Live params: snapshot adoption, the param queue, smoothers |
-| `wasm/src/AudioGraphScheduler.cpp` | `processBlock`: note ring, timed notes, stopped-transport folding, splitting a block into pieces |
+| `wasm/src/AudioGraphScheduler.cpp` | `processBlock`: note ring, timed notes, stopped-transport folding, splitting a block into pieces on the 128-frame control grid |
 | `wasm/src/AudioGraphEvents.cpp` | Pulse and note emitters and processors, event merging, MIDI out |
 | `wasm/src/AudioGraphNodes.cpp` | One piece: modulation and audio steps in plan order, host output |
 | `wasm/src/AudioGraphModulation.cpp` | Modulation cables onto controls: per-piece params, audio-rate signals, held values |

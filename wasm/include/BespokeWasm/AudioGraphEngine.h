@@ -454,6 +454,8 @@ namespace bespoke
          bool mTransportWasPlaying = false;
          /** Keys whose final stopped-transport state is still to be emitted. */
          int mStoppedTouchedCount = 0;
+         /** Frames since the last kControlPeriodFrames boundary (counted from Play). */
+         int mControlPhase = 0;
 
          double mAudioTimeSeconds = 0.0;
          double mBeatPosition = 0.0;

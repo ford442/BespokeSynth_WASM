@@ -92,6 +92,8 @@ int main()
    test_latency();
    test_sound_quality();
    test_runtime_states();
+   test_engine_acceptance();
+   test_engine_acceptance_cpu_budget();
    // Last: it re-initializes the shared health counters and SampleStore device rate.
    test_audio_worklet_engine_abi();
 

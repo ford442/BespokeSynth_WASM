@@ -213,6 +213,10 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_init(int sampleRate, int maxBlock)
    w.engine = std::make_unique<AudioGraphEngine>();
    // Same arena sizing as the UI module's engine (bespoke_init).
    w.engine->prepareForBlock(AudioGraphEngine::kMaxBlockSize, 128, 32);
+   // A fresh start: the new engine has no state for an earlier graph, so it waits for a snapshot.
+   w.graph.reset();
+   w.snapshotCount = 0;
+   w.hasLastCallback = false;
    w.nextFrame = 0;
    w.directScriptNotes = 0;
    w.scripts = {};

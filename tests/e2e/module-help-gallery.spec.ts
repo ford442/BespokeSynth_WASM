@@ -44,7 +44,7 @@ test.describe('Demo gallery', () => {
 
     await page.locator('#demoGalleryBtn').click();
     const items = page.locator('#demoGallery .demo-gallery-item');
-    await expect(items).toHaveCount(8);
+    await expect(items).toHaveCount(9);
 
     await page.locator('#demoGallery [data-demo="fm-arpeggio"] .demo-gallery-open').click();
     await expect(page.locator('#demoGallery')).toBeHidden();

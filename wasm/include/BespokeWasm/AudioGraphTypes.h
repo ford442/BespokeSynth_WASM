@@ -104,8 +104,15 @@ namespace bespoke
       /** Most frames the plan delays one audio input to line it up with a slower path. */
       constexpr int kMaxLatencyCompensationFrames = 8192;
 
-      /** Frames a feedback cable delays its signal: one 128-frame render quantum. */
-      constexpr int kFeedbackDelayFrames = 128;
+      /**
+       * The engine's control period. Every block is cut into pieces that end on this grid, counted
+       * from Play, so block-rate controls (an LFO's rate, a modulated knob without kParamAudioRate)
+       * change at the same frames whatever the host's block size: live and offline renders match.
+       */
+      constexpr int kControlPeriodFrames = 128;
+
+      /** Frames a feedback cable delays its signal: one control period (a 128-frame render quantum). */
+      constexpr int kFeedbackDelayFrames = kControlPeriodFrames;
 
       /**
        * A cable that closes a loop: its destination already feeds its source (directly or through

@@ -313,6 +313,7 @@ namespace bespoke
             // transport) are folded in now, then go out as one event per key.
             absorbQueuedNotesWhileStopped();
             mTransportWasPlaying = true;
+            mControlPhase = 0; // the control grid starts at Play
             clearFeedbackLines(); // a loop starts from silence, not from where it was stopped
          }
          if (mStoppedTouchedCount > 0)
@@ -325,10 +326,10 @@ namespace bespoke
             collectBlockNotes(hostTimeSeconds, numSamples, sampleRate);
          }
 
-         // One piece per distinct note offset; without timed notes that is the whole block. A plan
-         // with feedback cables also cuts pieces to the ring length, so their delay is exact.
+         // A piece ends at the next note offset or the next control-period boundary, whichever
+         // comes first. The grid makes block-rate controls independent of the host's block size,
+         // and keeps every piece within a feedback ring's length, so its delay is exact.
          const auto& blockNotes = mScratch->blockNotes;
-         const int maxPiece = plan.feedbackLines.empty() ? numSamples : kFeedbackDelayFrames;
          int start = 0;
          int next = 0;
          int noteSplits = 0;
@@ -339,8 +340,9 @@ namespace bespoke
                deliverNote(graph, blockNotes[static_cast<size_t>(next++)].note);
             const int noteEnd = next < mBlockNoteCount ? blockNotes[static_cast<size_t>(next)].offset : numSamples;
             noteSplits += noteEnd < numSamples ? 1 : 0;
-            const int end = std::min(noteEnd, start + maxPiece);
+            const int end = std::min(noteEnd, start + (kControlPeriodFrames - mControlPhase));
             processPiece(graph, output, hostChannels, start, end - start, sampleRate);
+            mControlPhase = (mControlPhase + (end - start)) % kControlPeriodFrames;
             start = end;
          }
          if (noteSplits > 0) // a timed note split the block (cuts for feedback rings don't count)

@@ -2,7 +2,7 @@
 """Write the demo gallery patches (wasm/resource-pack/demos/*.json + index.json).
 
 Each demo is a WASM patch-state file the gallery (src/ui/demoGallery.ts) loads in one click,
-and an OfflineRender golden test (wasm/tests/test_demo_gallery.cpp, golden values in
+and an OfflineRender golden test (test_golden_demos in wasm/tests/test_golden.cpp, golden values in
 wasm/tests/golden/demos.json). Sample references use the content hashes of the bundled kit
 and tonal pad, which scripts/gen_drum_kit.py and scripts/gen_tonal_samples.py synthesize
 deterministically, so this output is deterministic too.
@@ -227,6 +227,37 @@ def demo_mod_sweep():
     }
 
 
+def demo_feedback_loop():
+    """The signal engine acceptance patch (#148): wasm/tests/test_engine_acceptance.cpp renders it
+    live and offline and checks the two are identical."""
+    return {
+        'title': 'Modulated feedback loop',
+        'description': 'A slow LFO sweeps the rate of a second LFO, which moves the filter on a saw line; '
+                       'each note\'s envelope stretches the delay time, and the delay feeds itself back '
+                       'through a dark filter.',
+        'bpm': 110,
+        'modules': [
+            ('seq', 'notesequencer', 30, 120,
+             dict(seq_steps([0, 4, 7, 4, 9, 7, 4, 2], lens=[0.4] * 8), interval=2, octave=3), {}),
+            ('osc', 'oscillator', 300, 120, {'waveform': 1, 'volume': 0.5}, {}),
+            ('slow', 'lfo', 30, 380, {'rate': 0.3, 'depth': 1.0}, {}),
+            ('wobble', 'lfo', 300, 380, {'rate': 3.0, 'depth': 1.0}, {}),
+            ('filt', 'filter', 540, 120, {'cutoff': 1400, 'resonance': 0.6, 'type': 0}, {}),
+            ('env', 'envelope', 540, 380, {'attack': 40, 'decay': 300, 'sustain': 0.3, 'release': 400}, {}),
+            ('delay', 'delay', 780, 120, {'time': 0.18, 'feedback': 0.0, 'mix': 0.5}, {}),
+            ('dark', 'filter', 780, 380, {'cutoff': 1200, 'resonance': 0.2, 'type': 0}, {}),
+            ('loop', 'gain', 1020, 380, {'gain': 0.45}, {}),
+            ('out', 'output', 1020, 120, {}, {}),
+        ],
+        # The last cable closes delay -> dark -> loop -> delay: it is the loop's feedback cable.
+        'cables': [('seq', 0, 'osc', 0), ('seq', 0, 'env', 0), ('osc', 0, 'filt', 0), ('filt', 0, 'delay', 0),
+                   ('delay', 0, 'out', 0), ('delay', 0, 'dark', 0), ('dark', 0, 'loop', 0), ('loop', 0, 'delay', 0)],
+        # (source, port, destination, control, depth, bipolar): cables onto controls.
+        'mods': [('slow', 0, 'wobble', 'rate', 0.1, True), ('wobble', 0, 'filt', 'cutoff', 0.05, True),
+                 ('env', 0, 'delay', 'time', 0.1, False)],
+    }
+
+
 DEMOS = [
     ('fm-arpeggio', demo_fm_arp),
     ('fm-chord-pad', demo_fm_pad),
@@ -236,15 +267,23 @@ DEMOS = [
     ('robot-vocoder', demo_vocoder),
     ('send-bus', demo_send_bus),
     ('modulated-bass', demo_mod_sweep),
+    ('feedback-loop', demo_feedback_loop),
 ]
+
+# Param ids (ParamDescriptor::id, stable) of the controls the demos modulate. A modulation cable's
+# destination port is kParamPortBase + id; the loader also matches the "param" name.
+PARAM_PORT_BASE = 1 << 16
+PARAM_IDS = {('lfo', 'rate'): 0, ('filter', 'cutoff'): 0, ('delay', 'time'): 0}
 
 
 def build_patch(demo):
     ids = {'transport': 1}
+    types = {'transport': 'transport'}
     modules = [{'id': 1, 'type': 'transport', 'position': {'x': 30.0, 'y': 20.0},
                 'controls': {'bpm': float(demo['bpm']), 'swing': 0.0}}]
     for key, type_, x, y, controls, extras in demo['modules']:
         ids[key] = len(modules) + 1
+        types[key] = type_
         module = {'id': ids[key], 'type': type_, 'position': {'x': float(x), 'y': float(y + 60)},
                   'controls': {name: float(value) for name, value in sorted(controls.items())}}
         if extras:
@@ -253,6 +292,11 @@ def build_patch(demo):
     connections = [{'source': {'module': ids[src], 'port': src_port},
                     'destination': {'module': ids[dst], 'port': dst_port}}
                    for src, src_port, dst, dst_port in demo['cables']]
+    for src, src_port, dst, control, depth, bipolar in demo.get('mods', []):
+        connections.append({'source': {'module': ids[src], 'port': src_port},
+                            'destination': {'module': ids[dst],
+                                            'port': PARAM_PORT_BASE + PARAM_IDS[(types[dst], control)]},
+                            'param': control, 'depth': float(depth), 'bipolar': bipolar})
     return {
         'filetype': 'bespokesynth',
         'format': 'bespokesynth-wasm-state',
