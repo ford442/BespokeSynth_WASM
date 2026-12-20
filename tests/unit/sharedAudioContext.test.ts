@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASSUMED_SAMPLE_RATE, SharedAudioContext } from '../../src/audio/sharedAudioContext.ts';
+import { ASSUMED_SAMPLE_RATE, SharedAudioContext, createAudioContext } from '../../src/audio/sharedAudioContext.ts';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -79,6 +79,23 @@ class FakeContext {
   assert.equal(constructed, 0, 'asking whether Web Audio exists does not create a context');
   delete g.AudioContext;
   assert.equal(SharedAudioContext.supported(), false);
+  g.AudioContext = saved;
+}
+
+// All default context creation uses the same latency options.
+{
+  const saved = g.AudioContext;
+  let options: AudioContextOptions | undefined;
+  g.AudioContext = class {
+    constructor(value?: AudioContextOptions) {
+      options = value;
+    }
+  };
+  createAudioContext();
+  assert.deepEqual(options, { latencyHint: 'interactive' });
+  options = undefined;
+  new SharedAudioContext().acquire();
+  assert.deepEqual(options, { latencyHint: 'interactive' });
   g.AudioContext = saved;
 }
 
