@@ -645,8 +645,12 @@ void test_catalog_wave4_send_and_modulators()
       printf("  envelope VCA: closed %.4f, open %.4f, released %.4f\n", closed, open, released);
       TEST("Modulation sources get performance notes when uncabled (envelope opens the VCA)",
            closed < 1e-5f && open > 0.3f && released < 1e-3f);
-      TEST("Modulation source plan records no Note cable",
-           g.graph.processPlan.modulationSourcePlans.size() == 1 && !g.graph.processPlan.modulationSourcePlans[0].hasNoteCable);
+      const auto modSteps = std::count_if(g.graph.processPlan.steps.begin(), g.graph.processPlan.steps.end(),
+                                          [](const PlanStep& step)
+                                          {
+                                             return step.kind == PlanStepKind::Modulation && !step.hasNoteCable;
+                                          });
+      TEST("Modulation source plan records no Note cable", modSteps == 1);
    }
    // Cabled: a note sequencer triggers the envelope through a Note cable.
    {
@@ -662,8 +666,12 @@ void test_catalog_wave4_send_and_modulators()
       g.connect(4, 0, 5, 0, PortType::Audio);
       g.prepare();
       g.run(90);
-      TEST("Note cable into a modulation source is planned",
-           g.graph.processPlan.modulationSourcePlans.size() == 1 && g.graph.processPlan.modulationSourcePlans[0].hasNoteCable);
+      const auto cabledModSteps = std::count_if(g.graph.processPlan.steps.begin(), g.graph.processPlan.steps.end(),
+                                                [](const PlanStep& step)
+                                                {
+                                                   return step.kind == PlanStepKind::Modulation && step.hasNoteCable;
+                                                });
+      TEST("Note cable into a modulation source is planned", cabledModSteps == 1);
       TEST("Sequenced envelope pulses the VCA", count_onsets(g.allLeft) >= 5);
    }
 
@@ -1137,7 +1145,8 @@ void test_catalog_wave4_saved_state_fixture()
    TEST("Wave-4 snapshot (aux outputs, modulation event plans) crosses the wire",
         decodeAudioGraphSnapshot(wire.data(), wire.size(), decoded, error) &&
         decoded.processPlan.auxOutputSlots == graph->processPlan.auxOutputSlots &&
-        decoded.processPlan.modulationSourcePlans.size() == graph->processPlan.modulationSourcePlans.size() &&
+        decoded.processPlan.steps.size() == graph->processPlan.steps.size() &&
+        decoded.processPlan.modulationSlotCount == graph->processPlan.modulationSlotCount &&
         !decoded.processPlan.auxOutputSlots.empty());
 
    AudioGraphSnapshot local = *graph;

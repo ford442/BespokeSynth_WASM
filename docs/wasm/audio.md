@@ -49,6 +49,19 @@ Each adapter declares a `constexpr ParamDescriptor` table (`WasmParams.h`): `{ .
 - **Adoption.** Each snapshot carries `generation` and the `paramSeq` it already contains. The engine keeps a short history of applied changes and re-applies any newer than the snapshot after adopting it, so a knob value is never rolled back by a publish that crossed it in flight.
 - **Counters.** `__bespoke.getEngineStats()` reports plan compiles, publishes, `prepareRuntimeStates` calls, param changes sent/applied/dropped/stale, and resident resource bytes. A knob drag compiles no plans.
 
+### Per-parameter modulation
+
+Any control with an `.offset` (an audio control) takes modulation cables (`ModuleCanvas::connectModulation`). A cable onto a control is an ordinary connection whose destination port is `paramPort(id)` (`kParamPortBase + id`, `WasmParams.h`), with a **depth** (−1..1, a fraction of the control's range) and a **polarity**.
+
+- **Value.** Each piece, the engine sums `depth × signal` over a control's cables and applies it with `modulateParamValue`: `base + amount × (max − min)`, or `base × (max / min)^amount` for a `.logarithmic` control, clamped to the range. The knob value stays the base; the panel and saved patch never see the modulated value.
+- **Polarity.** A bipolar cable maps its signal to −1..1, a unipolar one to 0..1. Sources declare their range with `PortDescriptor::unipolar` (envelope and ramper are 0..1, LFOs and audio −1..1). A new cable takes its source's polarity; `setModulationBipolar` changes it.
+- **Rate.** Every control follows at block rate: the node runs on a copy of its params where the modulated values are written at the piece's first sample (then `finalizeParams`). A control flagged `kParamAudioRate` also gets the value per sample through `paramSignal(context, id)` (`gain.gain`, `filter.cutoff`, `panner.pan`). Add the flag only where `processAudio` reads that buffer.
+- **Order.** Modulation sources are plan steps in the same topological order as audio steps (`PlanStepKind::Modulation`), so an LFO on another LFO's rate runs first. An Audio output can drive a control or a Modulation port; a stereo slot is read as (L + R) / 2.
+- **Event emitters** (note and pulse sources) run before every step, so a cable onto one of their controls reads the value its source held at the end of the previous piece (`kPlanRouteHeld`).
+- **Depth fast path.** A depth change is a `ParamChange` with `paramId = kModDepthParamBase + ordinal`, where the ordinal counts the cables onto that module's controls in connection order. It compiles no plan. Polarity changes and new cables republish.
+- **Patch JSON.** A cable onto a control saves `"param"` (the control name, which wins on load), `"depth"` and `"bipolar"`. A cable saved without `"bipolar"` takes its source's polarity.
+- **Cycles.** A modulation loop (A modulates B, B modulates A) is still a cycle and silences the plan, as audio loops do.
+
 ## Stereo bus
 
 Audio buffers are **planar stereo**. Each `AudioProcessPlan` slot owns `2 × blockSize` floats in `AudioGraphEngine::mAudioArena` (L, then R), sized in `prepareForBlock` on the UI thread. Modulation slots stay mono.

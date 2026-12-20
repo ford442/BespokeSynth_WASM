@@ -224,6 +224,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphScheduler.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEvents.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphNodes.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphModulation.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
@@ -251,6 +252,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasModulation.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasUndo.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasTransport.cpp
@@ -602,6 +604,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_main.cpp
     ${BESPOKE_WASM_DIR}/tests/test_basic.cpp
     ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_modulation.cpp
     ${BESPOKE_WASM_DIR}/tests/test_adapters.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_correctness.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_io.cpp

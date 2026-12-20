@@ -148,6 +148,21 @@ namespace bespoke
          return row >= 0 ? std::string(mSpecs[static_cast<size_t>(row)].name) : std::string();
       }
 
+      bool SliderPanelModule::controlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         for (size_t row = 0; row < mSpecs.size(); ++row)
+         {
+            if (name != mSpecs[row].name)
+               continue;
+            x = mX + kSidePad;
+            y = mY + slidersTop() + static_cast<float>(row) * kRowStep;
+            w = mWidth - 2.0f * kSidePad;
+            h = kRowHeight;
+            return true;
+         }
+         return false;
+      }
+
       bool SliderPanelModule::controlRange(const std::string& name, float& minValue, float& maxValue) const
       {
          for (const auto& spec : mSpecs)

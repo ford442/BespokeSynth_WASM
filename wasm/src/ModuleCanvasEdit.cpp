@@ -142,13 +142,12 @@ namespace bespoke
          for (const auto& conn : mConnections)
          {
             if (conn.sourceModuleId == moduleId || conn.destModuleId == moduleId)
-               command.connections.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex });
+               command.connections.push_back(cableOf(conn));
          }
          for (const auto& cable : mDanglingConnections)
          {
             if (cable.sourceModuleId == moduleId || cable.destModuleId == moduleId)
-               command.connections.push_back({ cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId,
-                                               cable.destPortIndex });
+               command.connections.push_back(cable);
          }
          for (const auto& binding : mMidiCcMap)
          {
@@ -221,7 +220,7 @@ namespace bespoke
          for (const auto& conn : mConnections)
          {
             if (included(conn.sourceModuleId) && included(conn.destModuleId))
-               snapshot.connections.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex });
+               snapshot.connections.push_back(cableOf(conn));
          }
          for (const auto& cable : mDanglingConnections)
          {
@@ -284,15 +283,16 @@ namespace bespoke
                const auto dest = idMap.find(cable.destModuleId);
                if (source == idMap.end() || dest == idMap.end())
                   continue;
-               const UndoConnection connection{ source->second, cable.sourcePortIndex, dest->second, cable.destPortIndex };
+               UndoConnection connection = cable;
+               connection.sourceModuleId = source->second;
+               connection.destModuleId = dest->second;
                if (isPlaceholderLocked(connection.sourceModuleId) || isPlaceholderLocked(connection.destModuleId))
                {
                   // Kept as a dangling cable; deleting the placeholder (undo) drops it with it.
                   restoreCableLocked(connection);
                   continue;
                }
-               if (connectLocked(connection.sourceModuleId, connection.sourcePortIndex, connection.destModuleId,
-                                 connection.destPortIndex))
+               if (connectLocked(connection))
                   group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Connect, connection));
             }
          }
@@ -771,7 +771,7 @@ namespace bespoke
             const Connection& conn = mConnections[static_cast<size_t>(i)];
             if (conn.destModuleId != destId || conn.destPortIndex != destPort)
                continue;
-            mRedragOriginal = { conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex };
+            mRedragOriginal = cableOf(conn);
             mConnections.erase(mConnections.begin() + i);
             publishAudioGraphSnapshotLocked();
             mRedragActive = true;

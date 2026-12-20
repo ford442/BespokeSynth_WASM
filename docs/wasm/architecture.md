@@ -56,6 +56,7 @@ flowchart LR
 | `wasm/src/AudioGraphEngineParams.cpp` | Live params: snapshot adoption, the param queue, smoothers |
 | `wasm/src/AudioGraphScheduler.cpp` | `processBlock`: note ring, timed notes, stopped-transport folding, splitting a block into pieces |
 | `wasm/src/AudioGraphEvents.cpp` | Pulse and note emitters and processors, event merging, MIDI out |
-| `wasm/src/AudioGraphNodes.cpp` | One piece: modulation sources, audio steps, host output |
+| `wasm/src/AudioGraphNodes.cpp` | One piece: modulation and audio steps in plan order, host output |
+| `wasm/src/AudioGraphModulation.cpp` | Modulation cables onto controls: per-piece params, audio-rate signals, held values |
 
 For desktop architecture, see [`docs/DEVELOPER_CONTEXT.md`](../DEVELOPER_CONTEXT.md). For WASM-specific decisions, this directory is canonical.

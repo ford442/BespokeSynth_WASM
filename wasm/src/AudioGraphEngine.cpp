@@ -134,6 +134,14 @@ namespace bespoke
          growTo(mPulseSourceCounts, plan.pulseSourceNodeIndices.size());
          growTo(mAudioInputScratch, static_cast<size_t>(plan.maxAudioFanIn));
          growTo(mDownmixScratch, static_cast<size_t>(plan.maxAudioFanIn) * static_cast<size_t>(mPreparedBlockSize));
+         growTo(mRouteDepth, plan.paramRoutes.size());
+         growTo(mRouteHeld, plan.paramRoutes.size());
+         growTo(mParamSignalPtrs, static_cast<size_t>(plan.maxModulatedParams));
+         growTo(mParamSignalArena, static_cast<size_t>(plan.maxAudioRateParams) * static_cast<size_t>(mPreparedBlockSize));
+         uint32_t maxParamSize = 0;
+         for (const auto& node : graph.nodes)
+            maxParamSize = std::max(maxParamSize, node.paramSize);
+         growTo(mModulatedParams, static_cast<size_t>(maxParamSize));
          // Adoption copies the arena with assign(), which then stays within capacity.
          if (mLiveParams.capacity() < graph.paramArena.size())
             mLiveParams.reserve(graph.paramArena.size() * 2);

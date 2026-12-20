@@ -25,7 +25,8 @@ namespace bespoke
          static_assert(paramTableIdsAreIndices(kParams));
 
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Trigger" }, { PortType::Pulse, "Pulse" } };
-         constexpr PortDescriptor kOutputs[] = { { PortType::Modulation, "Mod" } };
+         // 0..1 with the default range: a cable onto a control is unipolar unless set otherwise.
+         constexpr PortDescriptor kOutputs[] = { { .type = PortType::Modulation, .name = "Mod", .unipolar = true } };
 
          void render(EnvelopeAdapterRuntimeState& state, const EnvelopeParams& params, float* out, int from, int to)
          {

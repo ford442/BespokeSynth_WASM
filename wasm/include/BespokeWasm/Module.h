@@ -100,6 +100,11 @@ namespace bespoke
             (void)worldY;
             return {};
          }
+         /**
+          * World rect of a control (where a modulation cable lands and its range is drawn); false when
+          * the module shows no such control. The default scans controlNameAt over the body.
+          */
+         virtual bool controlRect(const std::string& name, float& x, float& y, float& w, float& h) const;
          /** UI range for `name`; false lets the canvas use its fallback table. */
          virtual bool controlRange(const std::string& name, float& minValue, float& maxValue) const
          {

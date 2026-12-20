@@ -60,6 +60,7 @@ namespace bespoke
             mAdoptedGraph = &graph;
             mAdoptedGeneration = 0;
             mLiveParamsValid = false;
+            mRouteDepthsLive = false;
             mLivePlaying = graph.transportPlaying;
             mLiveBpm = graph.transportBPM;
             return;
@@ -74,6 +75,17 @@ namespace bespoke
          mLiveBpm = graph.transportBPM;
          for (auto& smoother : mScratch->smoothers)
             smoother.active = false;
+         // Route indices are per plan: depths restart from the snapshot, held values from silence.
+         const auto& routes = graph.processPlan.paramRoutes;
+         mRouteDepthsLive = routes.size() <= mRouteDepth.size() && routes.size() <= mRouteHeld.size();
+         if (mRouteDepthsLive)
+         {
+            for (size_t r = 0; r < routes.size(); ++r)
+            {
+               mRouteDepth[r] = routes[r].depth;
+               mRouteHeld[r] = 0.0f;
+            }
+         }
          mLiveParamsValid = graph.paramArena.size() <= mLiveParams.capacity();
          if (!mLiveParamsValid)
             return; // not prepared for this arena: read the snapshot, ignore changes until it is
@@ -131,6 +143,17 @@ namespace bespoke
          const int nodeIndex = byModule[static_cast<size_t>(change.moduleId)];
          if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= graph.nodes.size())
             return;
+         if (change.paramId >= kModDepthParamBase)
+         {
+            // A modulation cable's depth: the ordinal among the cables onto this module's controls.
+            const PlanRange routes = graph.processPlan.paramRoutesOfNode(nodeIndex);
+            const uint32_t ordinal = static_cast<uint32_t>(change.paramId - kModDepthParamBase);
+            if (!mRouteDepthsLive || ordinal >= routes.count || !std::isfinite(change.value))
+               return;
+            mRouteDepth[routes.begin + ordinal] = clampFloat(change.value, -1.0f, 1.0f);
+            mParamChangesApplied.fetch_add(1, std::memory_order_relaxed);
+            return;
+         }
          const AudioGraphNode& node = graph.nodes[static_cast<size_t>(nodeIndex)];
          const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex);
          void* params = writableLiveParamsFor(graph, node);

@@ -304,14 +304,49 @@ namespace bespoke
       bool ModuleCanvas::connectModules(int sourceId, int sourcePort, int destId, int destPort)
       {
          Lock lock(mMutex);
-         if (!connectLocked(sourceId, sourcePort, destId, destPort))
+         const UndoConnection cable = defaultCableLocked(sourceId, sourcePort, destId, destPort);
+         if (!connectLocked(cable))
             return false;
-         recordLocked(UndoCommand::cable(UndoCommand::Kind::Connect, { sourceId, sourcePort, destId, destPort }));
+         recordLocked(UndoCommand::cable(UndoCommand::Kind::Connect, cable));
          return true;
+      }
+
+      UndoConnection ModuleCanvas::defaultCableLocked(int sourceId, int sourcePort, int destId, int destPort) const
+      {
+         UndoConnection cable{ sourceId, sourcePort, destId, destPort };
+         cable.modDepth = kDefaultModDepth;
+         cable.modBipolar = true;
+         const auto sourceIt = mModules.find(sourceId);
+         if (sourceIt == mModules.end())
+            return cable;
+         if (const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(sourceIt->second->getType()))
+         {
+            const auto outputs = adapter->outputPorts();
+            if (sourcePort >= 0 && sourcePort < static_cast<int>(outputs.size()))
+               cable.modBipolar = !outputs[static_cast<size_t>(sourcePort)].unipolar;
+         }
+         return cable;
+      }
+
+      UndoConnection ModuleCanvas::cableOf(const Connection& conn)
+      {
+         UndoConnection cable{ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex };
+         cable.modDepth = conn.modDepth;
+         cable.modBipolar = conn.modBipolar;
+         return cable;
       }
 
       bool ModuleCanvas::connectLocked(int sourceId, int sourcePort, int destId, int destPort)
       {
+         return connectLocked(defaultCableLocked(sourceId, sourcePort, destId, destPort));
+      }
+
+      bool ModuleCanvas::connectLocked(const UndoConnection& cable)
+      {
+         const int sourceId = cable.sourceModuleId;
+         const int sourcePort = cable.sourcePortIndex;
+         const int destId = cable.destModuleId;
+         const int destPort = cable.destPortIndex;
          if (!portsAreCompatible(sourceId, sourcePort, destId, destPort))
          {
             printf("ModuleCanvas: Rejected incompatible connection %d:%d -> %d:%d\n",
@@ -330,6 +365,8 @@ namespace bespoke
          conn.sourcePortIndex = sourcePort;
          conn.destModuleId = destId;
          conn.destPortIndex = destPort;
+         conn.modDepth = std::isfinite(cable.modDepth) ? std::clamp(cable.modDepth, -1.0f, 1.0f) : kDefaultModDepth;
+         conn.modBipolar = cable.modBipolar;
 
          // Color based on port type
          Module* srcMod = getModule(sourceId);
@@ -370,9 +407,7 @@ namespace bespoke
          for (const auto& conn : mConnections)
          {
             if (conn.sourceModuleId == sourceId && conn.destModuleId == destId)
-               group.children.push_back(UndoCommand::cable(
-               UndoCommand::Kind::Disconnect,
-               { conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex }));
+               group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Disconnect, cableOf(conn)));
          }
          mConnections.erase(
          std::remove_if(mConnections.begin(), mConnections.end(),
@@ -403,9 +438,22 @@ namespace bespoke
             return false;
 
          const auto outputs = sourceAdapter->outputPorts();
+         if (sourcePort >= static_cast<int>(outputs.size()))
+            return false;
+         const PortType sourceType = outputs[static_cast<size_t>(sourcePort)].type;
+         // A control signal: a Mod output, or an Audio output used as one.
+         const bool signal = sourceType == PortType::Modulation || sourceType == PortType::Audio;
+         if (isParamPort(destPort))
+         {
+            const ParamTable table = destAdapter->paramTable();
+            const ParamId id = paramIdOfPort(destPort);
+            return signal && id < table.size() && table[id].isAudio();
+         }
          const auto inputs = destAdapter->inputPorts();
-         return sourcePort < static_cast<int>(outputs.size()) && destPort < static_cast<int>(inputs.size()) &&
-                outputs[static_cast<size_t>(sourcePort)].type == inputs[static_cast<size_t>(destPort)].type;
+         if (destPort >= static_cast<int>(inputs.size()))
+            return false;
+         const PortType destType = inputs[static_cast<size_t>(destPort)].type;
+         return sourceType == destType || (signal && destType == PortType::Modulation);
       }
 
       bool ModuleCanvas::findPortAt(float worldX, float worldY, bool output, int& moduleId, int& portIndex) const
@@ -447,6 +495,19 @@ namespace bespoke
          const Module& dest = *destIt->second;
          x1 = worldToScreenX(source.portWorldX(true));
          y1 = worldToScreenY(source.portWorldY(conn.sourcePortIndex));
+         if (isParamPort(conn.destPortIndex))
+         {
+            // Onto a control: the left end of the control (the title bar while minimized or hidden).
+            float cx = dest.getX(), cy = dest.getY() + Module::kTitleBarHeight * 0.5f, cw = 0.0f, ch = 0.0f;
+            const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(dest.getType());
+            const ParamTable table = adapter ? adapter->paramTable() : ParamTable{};
+            const ParamId id = paramIdOfPort(conn.destPortIndex);
+            if (!dest.isMinimized() && id < table.size() && dest.controlRect(table[id].name, cx, cy, cw, ch))
+               cy += ch * 0.5f;
+            x2 = worldToScreenX(cx);
+            y2 = worldToScreenY(cy);
+            return true;
+         }
          x2 = worldToScreenX(dest.portWorldX(false));
          y2 = worldToScreenY(dest.portWorldY(conn.destPortIndex));
          return true;
@@ -473,8 +534,7 @@ namespace bespoke
          if (index < 0)
             return false;
          const Connection& conn = mConnections[static_cast<size_t>(index)];
-         recordLocked(UndoCommand::cable(UndoCommand::Kind::Disconnect,
-                                         { conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex }));
+         recordLocked(UndoCommand::cable(UndoCommand::Kind::Disconnect, cableOf(conn)));
          mConnections.erase(mConnections.begin() + index);
          return true;
       }
@@ -516,14 +576,7 @@ namespace bespoke
          }
 
          for (const auto& conn : mConnections)
-         {
-            StateConnection stateConn;
-            stateConn.sourceModuleId = conn.sourceModuleId;
-            stateConn.sourcePortIndex = conn.sourcePortIndex;
-            stateConn.destModuleId = conn.destModuleId;
-            stateConn.destPortIndex = conn.destPortIndex;
-            snapshot.connections.push_back(stateConn);
-         }
+            snapshot.connections.push_back(cableOf(conn));
          snapshot.connections.insert(snapshot.connections.end(), mDanglingConnections.begin(),
                                      mDanglingConnections.end());
 
@@ -599,13 +652,16 @@ namespace bespoke
             auto dstIt = idMap.find(stateConn.destModuleId);
             if (srcIt == idMap.end() || dstIt == idMap.end())
                continue;
+            StateConnection cable = stateConn;
+            cable.sourceModuleId = srcIt->second;
+            cable.destModuleId = dstIt->second;
             if (isPlaceholderLocked(srcIt->second) || isPlaceholderLocked(dstIt->second))
             {
-               mDanglingConnections.push_back({ srcIt->second, stateConn.sourcePortIndex, dstIt->second,
-                                                stateConn.destPortIndex });
+               mDanglingConnections.push_back(cable);
                continue;
             }
-            connectModules(srcIt->second, stateConn.sourcePortIndex, dstIt->second, stateConn.destPortIndex);
+            if (connectLocked(cable))
+               recordLocked(UndoCommand::cable(UndoCommand::Kind::Connect, cable));
          }
          refreshPlaceholderBadgesLocked();
 

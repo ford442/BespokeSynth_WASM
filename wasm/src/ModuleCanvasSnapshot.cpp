@@ -66,9 +66,7 @@ namespace bespoke
 
             const auto outputs = srcAdapter->outputPorts();
             const auto inputs = dstAdapter->inputPorts();
-            if (conn.sourcePortIndex < 0 || conn.destPortIndex < 0 ||
-                conn.sourcePortIndex >= static_cast<int>(outputs.size()) ||
-                conn.destPortIndex >= static_cast<int>(inputs.size()))
+            if (conn.sourcePortIndex < 0 || conn.sourcePortIndex >= static_cast<int>(outputs.size()))
                continue;
 
             AudioGraphConnection audioConn;
@@ -77,7 +75,23 @@ namespace bespoke
             audioConn.destModuleId = conn.destModuleId;
             audioConn.destPortIndex = conn.destPortIndex;
             audioConn.sourcePortType = outputs[static_cast<size_t>(conn.sourcePortIndex)].type;
-            audioConn.destPortType = inputs[static_cast<size_t>(conn.destPortIndex)].type;
+            if (isParamPort(conn.destPortIndex))
+            {
+               // A cable onto a control: the plan keeps one route per such cable (its depth ordinal).
+               const ParamTable table = dstAdapter->paramTable();
+               const ParamId id = paramIdOfPort(conn.destPortIndex);
+               if (id >= table.size() || !table[id].isAudio())
+                  continue;
+               audioConn.destPortType = PortType::Modulation;
+               audioConn.modDepth = conn.modDepth;
+               audioConn.modFlags = conn.modBipolar ? kModRouteBipolar : kModRouteNoFlags;
+            }
+            else
+            {
+               if (conn.destPortIndex < 0 || conn.destPortIndex >= static_cast<int>(inputs.size()))
+                  continue;
+               audioConn.destPortType = inputs[static_cast<size_t>(conn.destPortIndex)].type;
+            }
             snapshot.connections.push_back(audioConn);
          }
       }
@@ -110,6 +124,9 @@ namespace bespoke
          // Pin the samples / looper arenas this snapshot names; the host reclaims the rest.
          retainResources(collectSnapshotResources(snapshot), snapshot.generation);
          mParamMirror = snapshot.paramArena;
+         mRouteDepthMirror.clear();
+         for (const PlanParamRoute& route : snapshot.processPlan.paramRoutes)
+            mRouteDepthMirror.push_back(route.depth);
          mMirrorPlaying = snapshot.transportPlaying;
          mMirrorBpm = snapshot.transportBPM;
          ++mPublishCount;
@@ -157,6 +174,12 @@ namespace bespoke
          AudioGraphSnapshot live = mPublishedAudioGraph ? *mPublishedAudioGraph : AudioGraphSnapshot{};
          if (live.paramArena.size() == mParamMirror.size())
             live.paramArena = mParamMirror;
+         // Depths moved over the fast path since the publish (offline bounce reads the plan's).
+         if (live.processPlan.paramRoutes.size() == mRouteDepthMirror.size())
+         {
+            for (size_t r = 0; r < mRouteDepthMirror.size(); ++r)
+               live.processPlan.paramRoutes[r].depth = mRouteDepthMirror[r];
+         }
          live.transportPlaying = mMirrorPlaying;
          live.transportBPM = mMirrorBpm;
          live.paramSeq = mParamSeq;

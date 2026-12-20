@@ -139,6 +139,7 @@ void test_unknown_type_placeholders();
 void test_audio_graph_snapshot_codec();
 void test_audio_worklet_engine_abi();
 void test_timed_notes();
+void test_modulation();
 void test_runtime_safety();
 void test_golden_renders();
 void test_golden_demos();

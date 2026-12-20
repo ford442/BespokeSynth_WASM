@@ -12,6 +12,7 @@
 #pragma once
 
 #include "BespokeWasm/MidiMap.h"
+#include "BespokeWasm/WasmParams.h"
 #include <cstddef>
 #include <deque>
 #include <map>
@@ -23,12 +24,17 @@ namespace bespoke
 {
    namespace wasm
    {
+      /** A cable as undo, the clipboard and patch JSON keep it (ModuleCanvas::StateConnection). */
       struct UndoConnection
       {
          int sourceModuleId = -1;
          int sourcePortIndex = 0;
          int destModuleId = -1;
+         /** An input port, or a control: paramPort(id). */
          int destPortIndex = 0;
+         /** Cables onto a control only. */
+         float modDepth = kDefaultModDepth;
+         bool modBipolar = true;
       };
 
       struct UndoModuleState
@@ -58,6 +64,8 @@ namespace bespoke
             MoveModule,
             /** "enabled" / "minimized" (before/after as 0 or 1) or "title" (beforeText/afterText). */
             SetAttribute,
+            /** A modulation cable's depth (before/after) and polarity (beforeBipolar/afterBipolar). */
+            SetModulation,
             Group,
          };
 
@@ -79,6 +87,8 @@ namespace bespoke
          float after = 0.0f;
          std::string beforeText;
          std::string afterText;
+         bool beforeBipolar = true;
+         bool afterBipolar = true;
          float fromX = 0.0f;
          float fromY = 0.0f;
          float toX = 0.0f;
@@ -167,8 +177,8 @@ namespace bespoke
 
          /**
           * Record a new edit and drop the redo branch. A SetControl on the same
-          * module/control as the previous command within `coalesceTicks` merges
-          * into it (one undo step per knob gesture or API burst).
+          * module/control (or SetModulation of the same cable) as the previous command within
+          * `coalesceTicks` merges into it (one undo step per knob gesture or API burst).
           */
          void push(UndoCommand command, unsigned long long coalesceTicks = 0)
          {
@@ -180,6 +190,22 @@ namespace bespoke
                    last.control == command.control && command.stamp - last.stamp <= coalesceTicks)
                {
                   last.after = command.after;
+                  last.stamp = command.stamp;
+                  return;
+               }
+            }
+            if (coalesceTicks > 0 && command.kind == UndoCommand::Kind::SetModulation && !mUndo.empty())
+            {
+               // A depth drag on one cable.
+               UndoCommand& last = mUndo.back();
+               const UndoConnection& a = last.connection;
+               const UndoConnection& b = command.connection;
+               if (last.kind == UndoCommand::Kind::SetModulation && a.sourceModuleId == b.sourceModuleId &&
+                   a.sourcePortIndex == b.sourcePortIndex && a.destModuleId == b.destModuleId &&
+                   a.destPortIndex == b.destPortIndex && command.stamp - last.stamp <= coalesceTicks)
+               {
+                  last.after = command.after;
+                  last.afterBipolar = command.afterBipolar;
                   last.stamp = command.stamp;
                   return;
                }

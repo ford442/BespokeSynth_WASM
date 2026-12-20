@@ -129,7 +129,7 @@ namespace bespoke
             int& pulseCount = mPulseSourceCounts[static_cast<size_t>(pulseSlot)];
             pulseCount = 0;
             adapter->emitPulsesForBeatRange(state,
-                                            liveParamsFor(graph, node),
+                                            paramsForPiece(piece, pulseNodeIndex, node, *adapter, nullptr),
                                             piece.beatStart,
                                             piece.beatEnd,
                                             pulseSourceEvents(pulseSlot),
@@ -173,8 +173,8 @@ namespace bespoke
                block.hasNoteCable = sourcePlan.hasNoteCable;
                block.scale = &graph.musicScale;
                notesFor(piece, sourcePlan.hasNoteCable, sourcePlan.noteSources, seqSlot, block.notes, block.noteCount);
-               adapter->processNotes(state, liveParamsFor(graph, node), block, emitted, kMaxNoteEventsPerBlock,
-                                     noteCount);
+               adapter->processNotes(state, paramsForPiece(piece, sourcePlan.nodeIndex, node, *adapter, nullptr), block,
+                                     emitted, kMaxNoteEventsPerBlock, noteCount);
             }
             else
             {
@@ -184,7 +184,7 @@ namespace bespoke
                   mergePulses(plan, sourcePlan.pulseSources, piece.pulseSourceCount, sourcePulses, sourcePulseCount);
 
                adapter->emitNotesForBeatRange(state,
-                                              liveParamsFor(graph, node),
+                                              paramsForPiece(piece, sourcePlan.nodeIndex, node, *adapter, nullptr),
                                               piece.beatStart,
                                               piece.beatEnd,
                                               emitted,

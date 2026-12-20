@@ -44,6 +44,12 @@ namespace bespoke
          kParamNoFlags = 0,
          /** Clamp to [minValue, maxValue] before conversion. */
          kParamClamp = 1 << 0,
+         /**
+          * A modulation cable on this control reaches the adapter per sample: the engine fills
+          * paramSignal(context, id) with the modulated value. Without the flag a modulated control
+          * changes once per block (the Params block the adapter reads), which every control gets.
+          */
+         kParamAudioRate = 1 << 1,
       };
 
       /**
@@ -172,6 +178,61 @@ namespace bespoke
       };
 
       constexpr int32_t kGlobalParamModule = -1;
+
+      // --- Per-parameter modulation ---------------------------------------------------------------
+      //
+      // A cable from a Modulation (or Audio) output may end on a control instead of a port. Such a
+      // cable's destination "port" is kParamPortBase + ParamId, so connection lists, undo and patch
+      // JSON carry it like any cable. It adds depth * signal to the control (see modulateParamValue).
+
+      constexpr int kParamPortBase = 1 << 16;
+
+      [[nodiscard]] constexpr bool isParamPort(int port)
+      {
+         return port >= kParamPortBase && port < kParamPortBase + 0x10000;
+      }
+      [[nodiscard]] constexpr ParamId paramIdOfPort(int port)
+      {
+         return static_cast<ParamId>(port - kParamPortBase);
+      }
+      [[nodiscard]] constexpr int paramPort(ParamId id)
+      {
+         return kParamPortBase + static_cast<int>(id);
+      }
+
+      /**
+       * ParamChange::paramId of a modulation cable's depth: base + the cable's ordinal among the cables
+       * into the same module's controls, in connection order. Depth drags take the control fast path.
+       */
+      constexpr ParamId kModDepthParamBase = 0x800;
+      constexpr int kMaxModRoutesPerModule = 0x800;
+
+      enum ModRouteFlags : uint8_t
+      {
+         kModRouteNoFlags = 0,
+         /** Bipolar: the control moves both ways around its value. Unipolar: up from it (down at depth < 0). */
+         kModRouteBipolar = 1 << 0,
+      };
+
+      /** Depth of a new modulation cable, as a fraction of the control's range. */
+      constexpr float kDefaultModDepth = 0.25f;
+
+      /**
+       * `base` moved by `amount` (sum of depth * signal over the control's cables, signal in -1..1 or
+       * 0..1 per polarity): amount 1 is the whole range, linear for most controls and in octaves of
+       * the range for logarithmic ones. Clamped to the range; the caller converts by kind (writeParam).
+       */
+      [[nodiscard]] inline float modulateParamValue(const ParamDescriptor& param, float base, float amount)
+      {
+         float value = base;
+         if (param.logarithmic && param.minValue > 0.0f && base > 0.0f)
+            value = base * std::exp2(amount * std::log2(param.maxValue / param.minValue));
+         else
+            value = base + amount * (param.maxValue - param.minValue);
+         if (!std::isfinite(value))
+            return base;
+         return std::clamp(value, param.minValue, param.maxValue);
+      }
 
    } // namespace wasm
 } // namespace bespoke

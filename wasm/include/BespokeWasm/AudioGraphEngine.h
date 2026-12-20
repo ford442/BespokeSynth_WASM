@@ -263,7 +263,7 @@ namespace bespoke
          struct Piece;
          void runPulseSources(const Piece& piece);
          void runNoteSources(const Piece& piece);
-         void runModulationSources(const Piece& piece);
+         void runModulationStep(const Piece& piece, const PlanStep& step);
          void runAudioStep(const Piece& piece, const PlanStep& step);
          void writeHostOutput(const Piece& piece, float* const* output, int hostChannels);
 
@@ -293,10 +293,29 @@ namespace bespoke
          int gatherAudioInputs(const Piece& piece, const PlanStep& step, int& inputChannels);
          /** Zeroes the step's extra Audio outputs; returns how many it handed out in `auxChannels`. */
          int prepareAuxOutputs(const Piece& piece, const PlanStep& step, int numChannels, float** auxChannels);
-         /** Sum of the step's modulation cables, or null without any. */
+         /** Sum of the step's cables into Modulation ports, or null without any. */
          const float* sumModulation(const Piece& piece, const PlanStep& step);
          /** Silences the outputs of a step that cannot run. */
          void silenceStep(const Piece& piece, const PlanStep& step);
+
+         // Per-parameter modulation (AudioGraphModulation.cpp).
+         /**
+          * The Params `node` runs with this piece: its live params, or a copy with its modulation
+          * cables applied (finalized). With `context`, kParamAudioRate controls also get per-sample
+          * values there (paramSignals) until clearParamSignals.
+          */
+         const void* paramsForPiece(const Piece& piece,
+                                    int nodeIndex,
+                                    const AudioGraphNode& node,
+                                    const WasmModuleAdapter& adapter,
+                                    WasmAudioProcessContext* context);
+         void clearParamSignals(const Piece& piece, int nodeIndex);
+         /** Stores the last value of each route from `step` into an event emitter (read next piece). */
+         void sampleHeldRoutes(const Piece& piece, const PlanStep& step);
+         float routeDepth(const AudioProcessPlan& plan, uint32_t routeIndex) const;
+         /** dst[i] += scale * signal[i] + offset over the piece (an audio slot is read as mono). */
+         void accumulateSignal(float* dst, PlanSignal signal, float scale, float offset, int numSamples);
+         float signalSample(PlanSignal signal, int index, int numSamples);
 
          void pushMidiOut(const WasmNoteEvent* notes, int count);
          void flushMidiOutHeld();
@@ -329,6 +348,14 @@ namespace bespoke
          std::vector<int> mPulseSourceCounts;
          std::vector<WasmAudioInput> mAudioInputScratch;
          std::vector<float> mDownmixScratch; // one block per audio input summed to a Mono port
+
+         // Per-parameter modulation scratch (prepareRuntimeStates sizes it for the plan).
+         std::vector<float> mRouteDepth; // live depth per plan route (kModDepthParamBase changes)
+         bool mRouteDepthsLive = false; // false: read the plan's depths (untracked snapshot)
+         std::vector<float> mRouteHeld; // last raw value of each held route's source
+         std::vector<uint8_t> mModulatedParams; // one node's Params with its cables applied
+         std::vector<const float*> mParamSignalPtrs; // by ParamId, for the step being run
+         std::vector<float> mParamSignalArena; // maxAudioRateParams blocks
 
          // Live parameters: the adopted snapshot's arena with queued changes applied.
          std::vector<uint8_t> mLiveParams;

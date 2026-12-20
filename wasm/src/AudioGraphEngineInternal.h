@@ -6,7 +6,8 @@
  *   AudioGraphEngineParams.cpp  live params, the param queue, smoothers
  *   AudioGraphScheduler.cpp     note ring, timed notes, stopped-transport folding, block pieces
  *   AudioGraphEvents.cpp        pulse and note emitters, event merging, MIDI out
- *   AudioGraphNodes.cpp         one piece: modulation sources, audio steps, host output
+ *   AudioGraphNodes.cpp         one piece: modulation and audio steps, host output
+ *   AudioGraphModulation.cpp    per-parameter modulation (cables onto controls)
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3

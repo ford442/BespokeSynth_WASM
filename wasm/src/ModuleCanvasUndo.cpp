@@ -72,12 +72,11 @@ namespace bespoke
       {
          if (isPlaceholderLocked(cable.sourceModuleId) || isPlaceholderLocked(cable.destModuleId))
          {
-            mDanglingConnections.push_back({ cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId,
-                                             cable.destPortIndex });
+            mDanglingConnections.push_back(cable);
             refreshPlaceholderBadgesLocked();
             return;
          }
-         connectLocked(cable.sourceModuleId, cable.sourcePortIndex, cable.destModuleId, cable.destPortIndex);
+         connectLocked(cable);
       }
 
       void ModuleCanvas::restoreModuleLocked(const UndoModuleState& state)
@@ -153,9 +152,22 @@ namespace bespoke
                const bool add = (command.kind == UndoCommand::Kind::Connect) == forward;
                const UndoConnection& c = command.connection;
                if (add)
-                  connectLocked(c.sourceModuleId, c.sourcePortIndex, c.destModuleId, c.destPortIndex);
+                  connectLocked(c);
                else
                   removeConnection(c);
+               break;
+            }
+            case UndoCommand::Kind::SetModulation:
+            {
+               const UndoConnection& c = command.connection;
+               for (auto& conn : mConnections)
+               {
+                  if (conn.sourceModuleId != c.sourceModuleId || conn.sourcePortIndex != c.sourcePortIndex ||
+                      conn.destModuleId != c.destModuleId || conn.destPortIndex != c.destPortIndex)
+                     continue;
+                  conn.modDepth = forward ? command.after : command.before;
+                  conn.modBipolar = forward ? command.afterBipolar : command.beforeBipolar;
+               }
                break;
             }
             case UndoCommand::Kind::SetControl:

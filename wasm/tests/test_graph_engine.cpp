@@ -34,7 +34,13 @@ void test_audio_process_plan()
    TEST("Canonical graph plan is valid", graph.processPlan.valid);
    TEST("Canonical graph has no cycle", !graph.processPlan.hasCycle);
    TEST("Plan output slot assigned", graph.processPlan.outputBufferSlot >= 0);
-   TEST("Plan step count matches audio nodes", graph.processPlan.steps.size() == 4);
+   const auto audioSteps = std::count_if(graph.processPlan.steps.begin(), graph.processPlan.steps.end(),
+                                         [](const PlanStep& step)
+                                         {
+                                            return step.kind == PlanStepKind::Audio;
+                                         });
+   TEST("Plan step count matches audio nodes (plus the LFO's modulation step)",
+        audioSteps == 4 && graph.processPlan.steps.size() == 5 && graph.processPlan.modulationSlotCount == 1);
 
    bool oscBeforeOutput = false;
    const int oscType = WasmModuleAdapterRegistry::instance().typeIndexFor("oscillator");

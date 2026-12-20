@@ -52,6 +52,11 @@ namespace bespoke
          PortType type = PortType::Audio;
          const char* name = "";
          PortChannels channels = PortChannels::Any;
+         /**
+          * A Modulation output whose signal runs 0..1 (envelope, ramper) rather than -1..1. A cable
+          * from it onto a control is unipolar by default; a bipolar one is mapped to -1..1.
+          */
+         bool unipolar = false;
       };
 
       enum class NoteEventKind : uint8_t
@@ -130,7 +135,22 @@ namespace bespoke
          bool hasNoteCable = false;
          bool hasPulseCable = false;
          bool hasAudioInput = false;
+         /**
+          * Per-sample values of modulated kParamAudioRate controls, by ParamId (null entries, and
+          * every entry past paramSignalCount, are unmodulated). Read with paramSignal().
+          */
+         const float* const* paramSignals = nullptr;
+         int paramSignalCount = 0;
       };
+
+      /**
+       * The modulated per-sample value of a kParamAudioRate control, or null when no cable modulates
+       * it (then the Params block holds its value). Sample 0 equals the Params block value.
+       */
+      inline const float* paramSignal(const WasmAudioProcessContext& context, ParamId id)
+      {
+         return context.paramSignals && id < context.paramSignalCount ? context.paramSignals[id] : nullptr;
+      }
 
       /**
        * One block of Note input for a NoteProcessor. `notes` are the merged events of

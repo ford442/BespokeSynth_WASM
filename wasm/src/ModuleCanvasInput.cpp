@@ -281,16 +281,19 @@ namespace bespoke
                const bool same = landed && destId == original.destModuleId && destPort == original.destPortIndex;
                if (same)
                {
-                  connectLocked(original.sourceModuleId, original.sourcePortIndex, destId, destPort);
+                  connectLocked(original);
                }
                else
                {
                   UndoCommand group;
                   group.kind = UndoCommand::Kind::Group;
                   group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Disconnect, original));
-                  if (landed && connectLocked(mConnectSourceId, mConnectSourcePort, destId, destPort))
-                     group.children.push_back(
-                     UndoCommand::cable(UndoCommand::Kind::Connect, { mConnectSourceId, mConnectSourcePort, destId, destPort }));
+                  // Moved to another input or control: a new cable there, keeping depth and polarity.
+                  UndoConnection moved = original;
+                  moved.destModuleId = destId;
+                  moved.destPortIndex = destPort;
+                  if (landed && connectLocked(moved))
+                     group.children.push_back(UndoCommand::cable(UndoCommand::Kind::Connect, moved));
                   if (group.children.size() == 1)
                      recordLocked(std::move(group.children.front()));
                   else
@@ -305,8 +308,7 @@ namespace bespoke
          else if (mRedragActive)
          {
             // Released by another button or cancelled: put the cable back.
-            connectLocked(mRedragOriginal.sourceModuleId, mRedragOriginal.sourcePortIndex,
-                          mRedragOriginal.destModuleId, mRedragOriginal.destPortIndex);
+            connectLocked(mRedragOriginal);
          }
          if (mControlModuleId >= 0)
          {
@@ -337,8 +339,7 @@ namespace bespoke
          }
          if (mRedragActive)
          {
-            connectLocked(mRedragOriginal.sourceModuleId, mRedragOriginal.sourcePortIndex,
-                          mRedragOriginal.destModuleId, mRedragOriginal.destPortIndex);
+            connectLocked(mRedragOriginal);
             mRedragActive = false;
          }
          // Value/position changes already happened; keep them undoable.

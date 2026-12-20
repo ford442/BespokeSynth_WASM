@@ -92,9 +92,14 @@ namespace bespoke
          // Performance notes are snapped once, before processors and audio modules read them.
          quantizeNotes(graph, mScratch->midiNoteScratch.data(), mMidiNoteCount);
          runNoteSources(piece);
-         runModulationSources(piece);
+         // Modulators and audio modules in one order: a modulator runs before what it modulates.
          for (const auto& step : plan.steps)
-            runAudioStep(piece, step);
+         {
+            if (step.kind == PlanStepKind::Modulation)
+               runModulationStep(piece, step);
+            else
+               runAudioStep(piece, step);
+         }
          writeHostOutput(piece, output, hostChannels);
          mAudioTimeSeconds += static_cast<double>(numSamples) / sampleRate;
       }
@@ -112,47 +117,38 @@ namespace bespoke
          return context;
       }
 
-      void AudioGraphEngine::runModulationSources(const Piece& piece)
+      void AudioGraphEngine::runModulationStep(const Piece& piece, const PlanStep& step)
       {
          const AudioGraphSnapshot& graph = piece.graph;
-         const AudioProcessPlan& plan = piece.plan;
          const int numSamples = piece.numSamples;
-         auto& registry = WasmModuleAdapterRegistry::instance();
-         const WasmAudioProcessContext base = pieceContext(piece);
-
-         for (int lfoSlot = 0; lfoSlot < static_cast<int>(plan.modulationSourceNodeIndices.size()); ++lfoSlot)
+         if (step.nodeIndex < 0 || static_cast<size_t>(step.nodeIndex) >= graph.nodes.size())
+            return;
+         const auto& node = graph.nodes[static_cast<size_t>(step.nodeIndex)];
+         float* buffer = modulationSlotBuffer(step.outBufferSlot, numSamples);
+         if (!buffer)
+            return;
+         std::memset(buffer, 0, static_cast<size_t>(numSamples) * sizeof(float));
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(step.typeIndex);
+         void* state = nullptr;
+         if (!adapter)
+            return;
+         if (!preparedState(step.nodeIndex, node, state))
          {
-            const int lfoNodeIndex = plan.modulationSourceNodeIndices[static_cast<size_t>(lfoSlot)];
-            if (lfoNodeIndex < 0 || static_cast<size_t>(lfoNodeIndex) >= graph.nodes.size())
-               continue;
-            const auto& node = graph.nodes[static_cast<size_t>(lfoNodeIndex)];
-            float* buffer = modulationSlotBuffer(lfoSlot, numSamples);
-            if (!buffer)
-               continue;
-            std::memset(buffer, 0, static_cast<size_t>(numSamples) * sizeof(float));
-            const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
-            void* state = nullptr;
-            if (!adapter)
-               continue;
-            if (!preparedState(lfoNodeIndex, node, state))
-            {
-               mSkippedNodes.fetch_add(1, std::memory_order_relaxed);
-               continue;
-            }
-            // Note- or pulse-triggered sources (envelope, ramper) read the emitters that already ran.
-            WasmAudioProcessContext context = base;
-            if (lfoSlot < static_cast<int>(plan.modulationSourcePlans.size()))
-            {
-               const EventSourcePlan& sourcePlan = plan.modulationSourcePlans[static_cast<size_t>(lfoSlot)];
-               context.hasNoteCable = sourcePlan.hasNoteCable;
-               context.hasPulseCable = sourcePlan.hasPulseCable;
-               notesFor(piece, sourcePlan.hasNoteCable, sourcePlan.noteSources, piece.noteSourceCount, context.notes,
-                        context.noteCount);
-               if (sourcePlan.hasPulseCable)
-                  mergePulses(plan, sourcePlan.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
-            }
-            adapter->processMono(state, liveParamsFor(graph, node), buffer, context);
+            mSkippedNodes.fetch_add(1, std::memory_order_relaxed);
+            return;
          }
+         // Note- or pulse-triggered sources (envelope, ramper) read the emitters that already ran.
+         WasmAudioProcessContext context = pieceContext(piece);
+         context.hasNoteCable = step.hasNoteCable;
+         context.hasPulseCable = step.hasPulseCable;
+         notesFor(piece, step.hasNoteCable, step.noteSources, piece.noteSourceCount, context.notes, context.noteCount);
+         if (step.hasPulseCable)
+            mergePulses(piece.plan, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
+         context.modulationBuffer = sumModulation(piece, step);
+         const void* params = paramsForPiece(piece, step.nodeIndex, node, *adapter, &context);
+         adapter->processMono(state, params, buffer, context);
+         clearParamSignals(piece, step.nodeIndex);
+         sampleHeldRoutes(piece, step);
       }
 
       void AudioGraphEngine::silenceStep(const Piece& piece, const PlanStep& step)
@@ -240,19 +236,13 @@ namespace bespoke
 
       const float* AudioGraphEngine::sumModulation(const Piece& piece, const PlanStep& step)
       {
-         const auto modSlots = piece.plan.modulationSlotsOf(step);
-         if (modSlots.empty())
+         const auto signals = piece.plan.modulationInputsOf(step);
+         if (signals.empty())
             return nullptr;
          const int numSamples = piece.numSamples;
          std::memset(mSummedModulation.data(), 0, static_cast<size_t>(numSamples) * sizeof(float));
-         for (int modSlot : modSlots)
-         {
-            const float* modSource = modulationSlotBuffer(modSlot, numSamples);
-            if (!modSource)
-               continue;
-            for (int i = 0; i < numSamples; ++i)
-               mSummedModulation[static_cast<size_t>(i)] += modSource[i];
-         }
+         for (const PlanSignal& signal : signals)
+            accumulateSignal(mSummedModulation.data(), signal, 1.0f, 0.0f, numSamples);
          return mSummedModulation.data();
       }
 
@@ -289,7 +279,8 @@ namespace bespoke
          context.audioInputCount = audioInputCount;
          context.inputChannels = inputChannels;
 
-         const void* params = liveParamsFor(graph, node);
+         const void* params = adapter ? paramsForPiece(piece, step.nodeIndex, node, *adapter, &context)
+                                      : liveParamsFor(graph, node);
          const int numChannels =
          std::max(1, std::min(2, adapter ? adapter->outputChannelCount(params, context) : inputChannels));
          context.numChannels = numChannels;
@@ -321,7 +312,11 @@ namespace bespoke
          context.modulationBuffer = sumModulation(piece, step);
 
          if (adapter)
+         {
             adapter->processAudio(state, params, channels, context);
+            clearParamSignals(piece, step.nodeIndex);
+         }
+         sampleHeldRoutes(piece, step);
       }
 
       void AudioGraphEngine::writeHostOutput(const Piece& piece, float* const* output, int hostChannels)

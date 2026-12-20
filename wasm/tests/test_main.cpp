@@ -86,6 +86,7 @@ int main()
    test_desktop_import_32bit_end_to_end();
    test_desktop_import_hostile_layouts();
    test_timed_notes();
+   test_modulation();
    // Last: it re-initializes the shared health counters and SampleStore device rate.
    test_audio_worklet_engine_abi();
 
