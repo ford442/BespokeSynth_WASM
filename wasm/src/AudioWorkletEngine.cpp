@@ -514,6 +514,24 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_drain_midi_out(int* out, int maxEvents)
 }
 
 /**
+ * Recording stems: from the next block, the engine copies each listed module's main output into
+ * a stem buffer (AudioGraphEngine::setStemTaps). Called from the processor's message handler when
+ * a take starts (with the armed modules) and ends (count 0). Returns the taps set.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_set_stem_taps(const int* moduleIds, int count)
+{
+   auto& w = worklet();
+   return w.engine ? w.engine->setStemTaps(moduleIds, count) : 0;
+}
+
+/** Stem `stem`, channel 0/1, of the last bespoke_audio_process block (planar floats); 0 when none. */
+EMSCRIPTEN_KEEPALIVE const float* bespoke_audio_stem_buffer(int stem, int channel)
+{
+   auto& w = worklet();
+   return w.engine ? w.engine->stemChannel(stem, channel) : nullptr;
+}
+
+/**
  * Fills `count` AudioEngineStatusSlot values. Peaks are taken (reset) by this call, so the
  * host folds them into its own running maximum.
  */

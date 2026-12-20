@@ -13,6 +13,7 @@ import {
   EVENT_WORDS,
   INPUT_RING_WORDS,
   MIDI_OUT_RING_WORDS,
+  RING_DROPPED,
   RING_READ,
   RING_WRITE,
   SCRIPT_NOTE_ON,
@@ -31,6 +32,7 @@ import {
   ST_READY,
   ST_SEQ,
   createAnalysisRing,
+  createRecordRing,
   createSabRing,
   createScriptChannel,
   createStatusBlock,
@@ -186,6 +188,30 @@ class FakeEngine {
     this.blockFrames.push(blockFrame);
     new Float32Array(this.HEAPU8.buffer, left, frames).fill(this.blocks);
     new Float32Array(this.HEAPU8.buffer, right, frames).fill(-this.blocks);
+    this.fillStems(frames);
+  }
+
+  /** Stem taps (AudioGraphEngine::setStemTaps): stem s, channel c holds 100 * (s + 1) + c after a block. */
+  stemTaps: number[] = [];
+  private stemPtr = 0;
+
+  _bespoke_audio_set_stem_taps(ptr: number, count: number): number {
+    this.stemTaps = count > 0 ? Array.from(new Int32Array(this.HEAPU8.buffer, ptr, count)) : [];
+    if (count > 0 && !this.stemPtr) this.stemPtr = this._malloc(8 * 2 * 2048 * 4);
+    return this.stemTaps.length;
+  }
+
+  _bespoke_audio_stem_buffer(stem: number, channel: number): number {
+    if (stem < 0 || stem >= this.stemTaps.length || channel < 0 || channel > 1) return 0;
+    return this.stemPtr + (stem * 2 + channel) * 2048 * 4;
+  }
+
+  private fillStems(frames: number): void {
+    for (let s = 0; s < this.stemTaps.length; s += 1) {
+      for (let c = 0; c < 2; c += 1) {
+        new Float32Array(this.HEAPU8.buffer, this._bespoke_audio_stem_buffer(s, c), frames).fill(100 * (s + 1) + c);
+      }
+    }
   }
 
   _bespoke_audio_drain_midi_out(ptr: number, max: number): number {
@@ -502,6 +528,65 @@ assert.ok(
   ringPushRecord(replacement.ring, 63 | SCRIPT_NOTE_ON, 0, 0, 0);
   render(proc);
   assert.equal(fake.events.length, atReplace + 1, 'invalid channels never register');
+}
+
+// Recording: master and stem frames go into the take's ring, interleaved and whole; a quantum
+// that does not fit is dropped and counted; Stop reports both.
+{
+  const width = 2 + 2 * 2;
+  // Room for four quanta, one frame of which always stays empty: three fit.
+  const ring = createSabRing(4 * QUANTUM * width);
+  proc.port.onmessage?.({ data: { type: 'recordStart', ring: ring.sab, stems: [5, 9] } });
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'recordStarted', stems: 2 });
+  assert.deepEqual(fake.stemTaps, [5, 9], 'the armed modules become stem taps');
+  const block = fake.blocks + 1;
+  render(proc);
+  assert.equal(Atomics.load(ring.header, RING_WRITE), QUANTUM * width);
+  assert.deepEqual(Array.from(ring.floats.subarray(0, width)), [block, -block, 100, 101, 200, 201], 'master, then each stem');
+  assert.deepEqual(
+    Array.from(ring.floats.subarray((QUANTUM - 1) * width, QUANTUM * width)),
+    [block, -block, 100, 101, 200, 201],
+    'every frame of the quantum',
+  );
+  render(proc);
+  render(proc);
+  render(proc);
+  assert.equal(Atomics.load(ring.header, RING_DROPPED), QUANTUM, 'a full ring drops the whole quantum');
+  assert.equal(Atomics.load(ring.header, RING_WRITE), 3 * QUANTUM * width);
+  // The writer drains; recording goes on.
+  Atomics.store(ring.header, RING_READ, 3 * QUANTUM * width);
+  render(proc);
+  assert.equal(Atomics.load(ring.header, RING_WRITE), 0, 'wraps on a frame boundary');
+  proc.port.onmessage?.({ data: { type: 'recordStop' } });
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'recordStopped', frames: 4 * QUANTUM, dropped: QUANTUM });
+  assert.deepEqual(fake.stemTaps, [], 'Stop clears the taps');
+  render(proc);
+  assert.equal(Atomics.load(ring.header, RING_WRITE), 0, 'nothing written after Stop');
+
+  // createRecordRing sizes the ring in whole frames.
+  const sized = createRecordRing(width, 48000);
+  assert.equal(Atomics.load(sized.header, 2) % width, 0);
+
+  // Refused starts: a ring that splits frames, no shared ring; nothing is tapped.
+  proc.port.onmessage?.({ data: { type: 'recordStart', ring: createSabRing(QUANTUM * width + 1).sab, stems: [5, 9] } });
+  assert.equal(proc.port.posted.at(-1)?.type, 'recordError');
+  assert.deepEqual(fake.stemTaps, []);
+  proc.port.onmessage?.({ data: { type: 'recordStart', ring: new ArrayBuffer(64), stems: [] } });
+  assert.equal(proc.port.posted.at(-1)?.type, 'recordError');
+  // A bad id never reaches the engine, and the take is refused: the host's frames count it.
+  const bad = createSabRing(4 * QUANTUM * width);
+  proc.port.onmessage?.({ data: { type: 'recordStart', ring: bad.sab, stems: [5, -1] } });
+  assert.equal(proc.port.posted.at(-1)?.type, 'recordError');
+  assert.deepEqual(fake.stemTaps, []);
+  render(proc);
+  assert.equal(Atomics.load(bad.header, RING_WRITE), 0);
+  // No stems: master only.
+  const masterOnly = createSabRing(4 * QUANTUM * 2);
+  proc.port.onmessage?.({ data: { type: 'recordStart', ring: masterOnly.sab, stems: [] } });
+  assert.deepEqual(proc.port.posted.at(-1), { type: 'recordStarted', stems: 0 });
+  render(proc);
+  assert.equal(Atomics.load(masterOnly.header, RING_WRITE), QUANTUM * 2, 'master only');
+  proc.port.onmessage?.({ data: { type: 'recordStop' } });
 }
 
 // Wrong pairing: the UI and audio modules come from different builds.

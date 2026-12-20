@@ -64,6 +64,11 @@ namespace bespoke
          void setEnabled(bool enabled) { mEnabled = enabled; }
          bool isMinimized() const { return mMinimized; }
          void setMinimized(bool minimized) { mMinimized = minimized; }
+         /** Armed for stem recording (ModuleCanvas::setModuleStemArmed): a session setting, never saved. */
+         bool isStemArmed() const { return mStemArmed; }
+         void setStemArmed(bool armed) { mStemArmed = armed; }
+         /** Whether the module has an Audio output a take can record as a stem. */
+         bool hasAudioOutput() const;
 
          const std::vector<Port>& getInputs() const { return mInputs; }
          const std::vector<Port>& getOutputs() const { return mOutputs; }
@@ -147,6 +152,7 @@ namespace bespoke
          float mWidth, mHeight;
          bool mEnabled;
          bool mMinimized;
+         bool mStemArmed = false;
          std::vector<Port> mInputs;
          std::vector<Port> mOutputs;
          std::string mTitle;

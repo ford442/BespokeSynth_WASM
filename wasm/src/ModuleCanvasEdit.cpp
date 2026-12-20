@@ -389,6 +389,56 @@ namespace bespoke
       }
 
       // ---------------------------------------------------------------------------------------
+      // Stem recording
+      // ---------------------------------------------------------------------------------------
+
+      bool ModuleCanvas::setModuleStemArmed(int moduleId, bool armed)
+      {
+         Lock lock(mMutex);
+         Module* module = getModule(moduleId);
+         if (!module || module->isStemArmed() == armed)
+            return false;
+         if (armed)
+         {
+            if (!module->hasAudioOutput() || module->getType() == "output")
+               return false;
+            if (static_cast<int>(stemArmedModules().size()) >= kMaxStemArmed)
+            {
+               if (mNoticeListener)
+                  mNoticeListener("At most " + std::to_string(kMaxStemArmed) + " stems can be armed");
+               return false;
+            }
+         }
+         module->setStemArmed(armed);
+         return true;
+      }
+
+      std::vector<int> ModuleCanvas::stemArmedModules() const
+      {
+         Lock lock(mMutex);
+         std::vector<int> ids;
+         for (const auto& [id, module] : mModules)
+         {
+            if (module->isStemArmed())
+               ids.push_back(id);
+         }
+         std::sort(ids.begin(), ids.end());
+         return ids;
+      }
+
+      void ModuleCanvas::setRecordingActive(bool active)
+      {
+         Lock lock(mMutex);
+         mRecordingActive = active;
+      }
+
+      bool ModuleCanvas::isRecordingActive() const
+      {
+         Lock lock(mMutex);
+         return mRecordingActive;
+      }
+
+      // ---------------------------------------------------------------------------------------
       // View
       // ---------------------------------------------------------------------------------------
 
@@ -537,6 +587,10 @@ namespace bespoke
          if (!permanent && module.getType() != "comment")
             items.push_back(module.isEnabled() ? "Bypass" : "Enable");
          items.push_back(module.isMinimized() ? "Expand" : "Minimize");
+         if (module.isStemArmed())
+            items.push_back("Disarm stem");
+         else if (module.hasAudioOutput() && module.getType() != "output")
+            items.push_back("Arm stem");
          if (!ModuleHelp::instance().description(module.serializedType()).empty())
             items.push_back("Help");
          if (!permanent)
@@ -578,6 +632,8 @@ namespace bespoke
             setModuleEnabled(moduleId, !module.isEnabled());
          else if (item == "Minimize" || item == "Expand")
             setModuleMinimized(moduleId, !module.isMinimized());
+         else if (item == "Arm stem" || item == "Disarm stem")
+            setModuleStemArmed(moduleId, item == "Arm stem");
          else if (item == "Help")
          {
             if (mNoticeListener)

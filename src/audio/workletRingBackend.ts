@@ -18,6 +18,7 @@ import {
 } from './ringBuffer';
 import { workletSupport } from './audioMode';
 import { LookaheadController } from './lookahead';
+import type { BlockTap } from '../recording/blockTap';
 
 function ringPlayerUrl(): string {
   return versionedAssetUrl('audio/ringPlayer.worklet.js', window.location.href);
@@ -44,6 +45,8 @@ export interface WorkletRingBackend {
   setProcessorErrorHandler(handler: ((message: string) => void) | null): void;
   getContext(): AudioContext | null;
   getStats(): WorkletRingStats | null;
+  /** Hands every block the graph renders to `tap` as well (a take recording), until set to null. */
+  setBlockTap(tap: BlockTap | null): void;
 }
 
 export function canUseWorkletRingBackend(): { ok: boolean; reason?: string } {
@@ -60,6 +63,7 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
   let heapBufferPtr = 0;
   let heapBufferFrames = 0;
   let lookahead: LookaheadController | null = null;
+  let blockTap: BlockTap | null = null;
   const blockFrames = 128;
 
   const syncHealth = () => {
@@ -88,6 +92,7 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
     while (ringFramesAvailable(ring.header) < target && ringFramesFree(ring.header) >= blockFrames) {
       if (!ensureHeapBuffer(blockFrames)) break; // heap exhausted: underrun rather than write to 0
       module._bespoke_process_audio_block(heapBufferPtr, blockFrames);
+      blockTap?.captureBlock(module, heapBufferPtr, blockFrames);
       // Emscripten replaces module.HEAPF32 when the heap grows, so read it after the call.
       const start = heapBufferPtr >> 2;
       const copy = module.HEAPF32.slice(start, start + blockFrames * 2);
@@ -208,6 +213,10 @@ export function createWorkletRingBackend(module: BespokeSynthModule): WorkletRin
 
     setProcessorErrorHandler(handler) {
       processorErrorHandler = handler;
+    },
+
+    setBlockTap(tap) {
+      blockTap = tap;
     },
 
     getContext() {

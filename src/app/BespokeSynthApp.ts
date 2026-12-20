@@ -38,6 +38,9 @@ import { writeShareUrl } from '../samples/patchShare';
 import { downloadOfflineWav } from '../samples/offlineExport';
 import { LiveInstrument } from './liveInstrument';
 import { setupScriptPanel, type ScriptPanelHandle } from '../ui/scriptPanel';
+import { TakeRecorder } from '../recording/takeRecorder';
+import { installTakeDropTarget } from '../recording/takeSampler';
+import { setupTakesPanel, type TakesPanelHandle } from '../ui/takesPanel';
 
 /** How often the session notices edits, auto-saves and refreshes the recovery snapshot. */
 const BACKGROUND_TICK_MS = 1500;
@@ -59,6 +62,7 @@ export class BespokeSynthApp {
   private refreshPatchList: (() => Promise<unknown>) | null = null;
   private readonly disposers: Array<() => void> = [];
   private scriptPanel: ScriptPanelHandle | null = null;
+  private takesPanel: TakesPanelHandle | null = null;
 
   readonly live = new LiveInstrument(() => this.module);
   private readonly canvasHost = new CanvasHost({
@@ -70,6 +74,15 @@ export class BespokeSynthApp {
     getModule: () => this.module,
     notify: this.notify,
     live: this.live,
+  });
+  /** Rec / Stop: takes of what plays, written to the Origin Private File System (src/recording/). */
+  readonly recorder = new TakeRecorder({
+    getModule: () => this.module,
+    play: () => this.audio.play(),
+    recordingSource: () => this.audio.recordingSource(),
+    live: this.live,
+    notify: this.notify,
+    onTakeSaved: () => void this.takesPanel?.refresh(),
   });
   readonly patches = new PatchSessionController({
     host: createModulePatchHost(() => this.module),
@@ -122,7 +135,9 @@ export class BespokeSynthApp {
     await this.audio.play();
   }
 
+  /** Header Stop: also ends a take, before the transport stops so its tail is not silence. */
   stop(): void {
+    if (this.recorder.state === 'recording') void this.recorder.stop();
     this.audio.stop();
   }
 
@@ -208,6 +223,11 @@ export class BespokeSynthApp {
         loadDemo: (title, json) => this.patches.loadDemo(title, json),
       });
       this.scriptPanel = setupScriptPanel(controls, () => this.module, this.live, () => this.audio.runningEngine());
+      this.takesPanel = setupTakesPanel(controls, {
+        recorder: this.recorder,
+        getModule: () => this.module,
+        notify: this.notify,
+      });
     }
 
     setupKeyboardShortcuts(rendererBackend, () => void this.captureScreenshot(), confirmLeave);
@@ -242,11 +262,12 @@ export class BespokeSynthApp {
 
     installInputBridge(canvas, module, {
       onPlay: () => void this.audio.play(),
-      onStop: () => this.audio.stop(),
+      onStop: () => this.stop(),
       piano: this.live.piano,
     });
     this.canvasHost.startRenderLoop();
     this.canvasHost.installExtras(canvas);
+    this.disposers.push(installTakeDropTarget(canvas, () => this.module, this.notify));
 
     applyPostInitOptions({
       module,
@@ -332,6 +353,7 @@ export class BespokeSynthApp {
     delete bespokeWindow.__bespoke_on_canvas_notice;
     delete bespokeWindow.__bespoke_on_samples_missing;
     delete bespokeWindow.__bespoke_on_playback_requested;
+    this.recorder.dispose();
     this.audio.dispose();
     this.canvasHost.dispose();
     this.module?._bespoke_shutdown();

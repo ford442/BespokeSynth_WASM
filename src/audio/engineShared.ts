@@ -283,3 +283,16 @@ export interface ScriptEngineLink {
   /** The script stopped: the engine drops the channel (its held notes go with ScriptClear). */
   closeScriptChannel(channel: ScriptChannel): void;
 }
+
+/**
+ * A take's frames on their way from the AudioWorklet engine to the take writer worker
+ * (src/audio/processors/takeWriter.worker.js): a SabRing of floats whose capacity is a whole number
+ * of frames `width` floats wide (master L, R, then L, R per stem), so a frame never wraps. The worker
+ * drains it every 20 ms; this many seconds of room absorbs a slow disk.
+ */
+export const RECORD_RING_SECONDS = 4;
+
+export function createRecordRing(width: number, sampleRate: number, seconds = RECORD_RING_SECONDS): SabRing {
+  const frames = Math.max(4096, Math.ceil(sampleRate * seconds));
+  return createSabRing(frames * width);
+}

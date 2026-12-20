@@ -180,6 +180,89 @@ body {
     margin-top: 4px;
 }
 
+/* Rec button and takes popover (src/ui/takesPanel.ts) */
+.btn.record-btn {
+    font-variant-numeric: tabular-nums;
+    min-width: 64px;
+}
+
+.btn.record-btn.recording {
+    background: #b3261e;
+    border-color: #e5534b;
+    color: #fff;
+}
+
+.takes-popover {
+    min-width: 320px;
+    max-width: min(92vw, 420px);
+    max-height: min(70vh, 560px);
+    overflow-y: auto;
+}
+
+.takes-list,
+.takes-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.takes-item {
+    padding: 8px 0;
+}
+
+.takes-item + .takes-item {
+    border-top: 1px solid #34343e;
+}
+
+.takes-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.takes-item-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.takes-item-meta {
+    margin: 2px 0 4px;
+    font-size: 11px;
+    color: #8a8a98;
+}
+
+.takes-file {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: grab;
+}
+
+.takes-file--midi {
+    cursor: default;
+}
+
+.takes-file:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.takes-file-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #dcdce4;
+}
+
+.btn.takes-action {
+    padding: 2px 8px;
+    font-size: 11px;
+}
+
 /* MIDI status popover */
 .midi-control {
     position: relative;

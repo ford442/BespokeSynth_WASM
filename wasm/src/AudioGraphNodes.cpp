@@ -395,6 +395,8 @@ namespace bespoke
             adapter->processAudio(state, params, channels, context);
             clearParamSignals(piece, step.nodeIndex);
          }
+         if (mStemCount > 0)
+            captureStem(piece, node.id, channels, numChannels);
          sampleHeldRoutes(piece, step);
       }
 

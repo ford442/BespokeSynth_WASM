@@ -60,6 +60,16 @@ namespace bespoke
                 worldY >= mY && worldY <= mY + kTitleBarHeight;
       }
 
+      bool Module::hasAudioOutput() const
+      {
+         for (const Port& port : mOutputs)
+         {
+            if (port.type == PortType::Audio)
+               return true;
+         }
+         return false;
+      }
+
       bool Module::controlRect(const std::string& name, float& x, float& y, float& w, float& h) const
       {
          // Bounding box of the body points controlNameAt names it at (a 4-unit grid; custom UIs only).

@@ -201,6 +201,20 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     /** JSON [{id,type}] */
     _bespoke_get_modules_json(): number;
 
+    // Recording (docs/wasm/samples.md#recording)
+    /** Arms (1) or disarms (0) a module's main Audio output for stem recording; 1 when it changed. */
+    _bespoke_set_module_stem_armed(moduleId: number, armed: number): number;
+    /** JSON [{id,type,name}] of armed modules, ascending. */
+    _bespoke_get_stem_armed_json(): number;
+    /** A take is recording: armed modules draw a lit record dot. */
+    _bespoke_set_recording_active(active: number): void;
+    /** Stem taps on the UI module's engine (main-thread players); returns the taps set. */
+    _bespoke_set_stem_taps(moduleIds: number, count: number): number;
+    /** Planar float pointer to stem `stem`, channel 0/1, of the last block; 0 when none. */
+    _bespoke_get_stem_buffer(stem: number, channel: number): number;
+    /** JSON {moduleId,type,worldX,worldY} under a canvas point (CSS px); "{}" above the canvas. */
+    _bespoke_drop_target_json(x: number, y: number): number;
+
     // MIDI channel filter + CC learn
     _bespoke_set_midi_note_channel(channel: number): void;
     _bespoke_get_midi_note_channel(): number;
