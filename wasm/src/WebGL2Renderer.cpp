@@ -6,13 +6,11 @@
  */
 
 #include "BespokeWasm/WebGL2Renderer.h"
-#include "BespokeWasm/WebGL2Shaders.h"
-#include "BespokeWasm/Theme.h"
-#include "BespokeWasm/PixelFont.h"
 #include "BespokeWasm/SdfFont.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 
 namespace bespoke
@@ -29,6 +27,8 @@ namespace bespoke
       {
          if (mVertexBuffer)
             glDeleteBuffers(1, &mVertexBuffer);
+         if (mUniformBuffer)
+            glDeleteBuffers(1, &mUniformBuffer);
          if (mVertexArray)
             glDeleteVertexArrays(1, &mVertexArray);
          if (mAtlasTexture)
@@ -42,7 +42,7 @@ namespace bespoke
             glDeleteShader(mSharedVertexShader);
       }
 
-      GLuint WebGL2Renderer::compileShader(GLenum type, const char* source)
+      GLuint WebGL2Renderer::compileShader(GLenum type, const char* source, const char* entryPoint)
       {
          GLuint shader = glCreateShader(type);
          glShaderSource(shader, 1, &source, nullptr);
@@ -54,14 +54,14 @@ namespace bespoke
          {
             char log[1024];
             glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-            printf("WebGL2Renderer: shader compile error: %s\n", log);
+            printf("WebGL2Renderer: %s compile error: %s\n", entryPoint, log);
             glDeleteShader(shader);
             return 0;
          }
          return shader;
       }
 
-      GLuint WebGL2Renderer::linkProgram(GLuint vertexShader, GLuint fragmentShader)
+      GLuint WebGL2Renderer::linkProgram(GLuint vertexShader, GLuint fragmentShader, const char* entryPoint)
       {
          GLuint program = glCreateProgram();
          glAttachShader(program, vertexShader);
@@ -74,89 +74,82 @@ namespace bespoke
          {
             char log[1024];
             glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-            printf("WebGL2Renderer: program link error: %s\n", log);
+            printf("WebGL2Renderer: %s link error: %s\n", entryPoint, log);
             glDeleteProgram(program);
             return 0;
          }
          return program;
       }
 
-      bool WebGL2Renderer::buildProgram(BatchPipeline kind, const char* fragmentSrc, bool needsTime)
+      void WebGL2Renderer::bindProgramResources(GLuint program, const char* entryPoint)
       {
-         GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragmentSrc);
+         glUseProgram(program);
+         for (const char* stage : { kRender2DVertexEntryPoint, entryPoint })
+         {
+            size_t count = 0;
+            const GlslBindingName* names = render2dGlslBindings(stage, count);
+            for (size_t i = 0; i < count; ++i)
+            {
+               const ShaderBindingSlot* slot = findRender2DBinding(names[i].group, names[i].binding);
+               if (!slot || slot->glSlot < 0)
+               {
+                  printf("WebGL2Renderer: %s uses @group(%u) @binding(%u), which has no WebGL2 slot\n", stage,
+                         names[i].group, names[i].binding);
+                  continue;
+               }
+               if (names[i].kind == GlslBindingKind::UniformBlock)
+               {
+                  const GLuint index = glGetUniformBlockIndex(program, names[i].glName);
+                  if (index != GL_INVALID_INDEX)
+                     glUniformBlockBinding(program, index, static_cast<GLuint>(slot->glSlot));
+               }
+               else
+               {
+                  const GLint location = glGetUniformLocation(program, names[i].glName);
+                  if (location >= 0)
+                     glUniform1i(location, slot->glSlot);
+               }
+            }
+         }
+         glUseProgram(0);
+      }
+
+      bool WebGL2Renderer::buildProgram(BatchPipeline kind)
+      {
+         const char* entryPoint = batchPipelineEntryPoint(kind);
+         const char* fragmentSrc = render2dGlslSource(entryPoint, false);
+         if (!fragmentSrc)
+            return false; // WebGPU-only entry point (reads var<storage>); the caller falls back.
+
+         GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragmentSrc, entryPoint);
          if (!fs)
             return false;
 
-         GLuint program = linkProgram(mSharedVertexShader, fs);
+         GLuint program = linkProgram(mSharedVertexShader, fs, entryPoint);
          glDeleteShader(fs);
          if (!program)
             return false;
 
-         GL2Program& slot = mPrograms[static_cast<size_t>(kind)];
-         slot.program = program;
-         slot.uViewSize = glGetUniformLocation(program, "uViewSize");
-         slot.uTime = needsTime ? glGetUniformLocation(program, "uTime") : -1;
+         bindProgramResources(program, entryPoint);
+         mPrograms[static_cast<size_t>(kind)].program = program;
          return true;
       }
 
       void WebGL2Renderer::createPrograms()
       {
-         mSharedVertexShader = compileShader(GL_VERTEX_SHADER, gl2VertexShaderSrc());
+         const char* vertexSrc = render2dGlslSource(kRender2DVertexEntryPoint, true);
+         mSharedVertexShader = vertexSrc ? compileShader(GL_VERTEX_SHADER, vertexSrc, kRender2DVertexEntryPoint) : 0;
          if (!mSharedVertexShader)
             return;
 
-         buildProgram(BatchPipeline::Solid, gl2SolidFragmentSrc(), false);
-         buildProgram(BatchPipeline::KnobHighlight, gl2KnobHighlightFragmentSrc(), false);
-         buildProgram(BatchPipeline::DialTicks, gl2DialTicksFragmentSrc(), false);
-         buildProgram(BatchPipeline::WireGlow, gl2WireGlowFragmentSrc(), false);
-         buildProgram(BatchPipeline::ConnectionPulse, gl2ConnectionPulseFragmentSrc(), true);
-         buildProgram(BatchPipeline::SliderTrack, gl2SliderTrackFragmentSrc(), false);
-         buildProgram(BatchPipeline::SliderFill, gl2SliderFillFragmentSrc(), true);
-         buildProgram(BatchPipeline::SliderHandle, gl2SliderHandleFragmentSrc(), false);
-         buildProgram(BatchPipeline::Button, gl2ButtonFragmentSrc(), false);
-         buildProgram(BatchPipeline::ButtonHover, gl2ButtonHoverFragmentSrc(), true);
-         buildProgram(BatchPipeline::ToggleSwitch, gl2ToggleSwitchFragmentSrc(), false);
-         buildProgram(BatchPipeline::ToggleThumb, gl2ToggleThumbFragmentSrc(), false);
-         buildProgram(BatchPipeline::VUMeter, gl2VUMeterFragmentSrc(), false);
-         buildProgram(BatchPipeline::ADSRGrid, gl2ADSRGridFragmentSrc(), false);
-         buildProgram(BatchPipeline::PanelBackground, gl2PanelBackgroundFragmentSrc(), false);
-         buildProgram(BatchPipeline::PanelBordered, gl2PanelBorderedFragmentSrc(), false);
-         buildProgram(BatchPipeline::LEDOn, gl2LEDOnFragmentSrc(), false);
-         buildProgram(BatchPipeline::LEDOff, gl2LEDOffFragmentSrc(), false);
-         buildProgram(BatchPipeline::SpectrumBar, gl2SpectrumBarFragmentSrc(), false);
-         buildProgram(BatchPipeline::SpectrumPeak, gl2SpectrumPeakFragmentSrc(), false);
-         buildProgram(BatchPipeline::ProgressBar, gl2ProgressBarFragmentSrc(), true);
-         buildProgram(BatchPipeline::ModWheel, gl2ModWheelFragmentSrc(), false);
-         buildProgram(BatchPipeline::ScopeGrid, gl2ScopeGridFragmentSrc(), false);
-         buildProgram(BatchPipeline::FaderGroove, gl2FaderGrooveFragmentSrc(), false);
-         buildProgram(BatchPipeline::FaderCap, gl2FaderCapFragmentSrc(), false);
-
-         std::string pixelTextSrc = gl2PixelTextFragmentPrefix();
-         pixelTextSrc += std::to_string(kPixelFontGlyphCount);
-         pixelTextSrc += gl2PixelTextFragmentSuffix();
-         buildProgram(BatchPipeline::PixelText, pixelTextSrc.c_str(), false);
-
-         const GLint fontColsLoc = glGetUniformLocation(programFor(BatchPipeline::PixelText).program, "uFontCols");
-         if (fontColsLoc >= 0)
-         {
-            const uint32_t* cols = getPixelFontColumns();
-            std::vector<GLint> fontData(kPixelFontGlyphCount * kPixelFontColumnsPerGlyph);
-            for (size_t i = 0; i < fontData.size(); ++i)
-               fontData[i] = static_cast<GLint>(cols[i]);
-            glUseProgram(programFor(BatchPipeline::PixelText).program);
-            glUniform1iv(fontColsLoc, static_cast<GLsizei>(fontData.size()), fontData.data());
-         }
-
-         buildProgram(BatchPipeline::SdfText, gl2SdfTextFragmentSrc(), false);
-         buildProgram(BatchPipeline::SdfShape, gl2SdfShapeFragmentSrc(), false);
-         buildProgram(BatchPipeline::DotGrid, gl2DotGridFragmentSrc(), false);
+         for (size_t i = 0; i < static_cast<size_t>(BatchPipeline::Count); ++i)
+            buildProgram(static_cast<BatchPipeline>(i));
       }
 
       void WebGL2Renderer::createTextAtlas()
       {
          const SdfFont& font = uiSdfFont();
-         const GLuint program = programFor(BatchPipeline::SdfText).program;
-         if (!font.isLoaded() || !program)
+         if (!font.isLoaded() || !programFor(BatchPipeline::SdfText).program)
             return;
 
          glGenTextures(1, &mAtlasTexture);
@@ -170,13 +163,9 @@ namespace bespoke
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
          glBindTexture(GL_TEXTURE_2D, 0);
 
-         // Atlas parameters never change, so set them once.
-         glUseProgram(program);
-         glUniform1i(glGetUniformLocation(program, "uAtlas"), 0);
-         glUniform2f(glGetUniformLocation(program, "uAtlasSize"), static_cast<float>(font.atlasWidth()),
-                     static_cast<float>(font.atlasHeight()));
-         glUniform1f(glGetUniformLocation(program, "uSdfPxRange"), font.pxRange());
-         glUseProgram(0);
+         mUniforms.atlasSize[0] = static_cast<float>(font.atlasWidth());
+         mUniforms.atlasSize[1] = static_cast<float>(font.atlasHeight());
+         mUniforms.sdfPxRange = font.pxRange();
       }
 
       bool WebGL2Renderer::sdfTextAvailable() const
@@ -214,6 +203,11 @@ namespace bespoke
          glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex2D), reinterpret_cast<void*>(offsetof(Vertex2D, shape)));
 
          glBindVertexArray(0);
+
+         glGenBuffers(1, &mUniformBuffer);
+         glBindBuffer(GL_UNIFORM_BUFFER, mUniformBuffer);
+         glBufferData(GL_UNIFORM_BUFFER, sizeof(FrameUniforms), nullptr, GL_DYNAMIC_DRAW);
+         glBindBuffer(GL_UNIFORM_BUFFER, 0);
       }
 
       bool WebGL2Renderer::initialize()
@@ -256,7 +250,21 @@ namespace bespoke
          glBindBuffer(GL_ARRAY_BUFFER, mVertexBuffer);
          glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(Vertex2D), vertices.data());
 
-         const float viewSize[2] = { static_cast<float>(mWidth), static_cast<float>(mHeight) };
+         // One uniform block for every program (struct Uniforms in render2d.wgsl), and the SDF atlas
+         // on its unit, both at the slots kRender2DBindings gives them.
+         mUniforms.viewSize[0] = static_cast<float>(mWidth);
+         mUniforms.viewSize[1] = static_cast<float>(mHeight);
+         mUniforms.time = mTime;
+         const ShaderBindingSlot* uniformSlot = findRender2DBinding(0, 0);
+         glBindBuffer(GL_UNIFORM_BUFFER, mUniformBuffer);
+         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(FrameUniforms), &mUniforms);
+         glBindBuffer(GL_UNIFORM_BUFFER, 0);
+         glBindBufferBase(GL_UNIFORM_BUFFER, static_cast<GLuint>(uniformSlot->glSlot), mUniformBuffer);
+         if (mAtlasTexture)
+         {
+            glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(findRender2DBinding(0, 2)->glSlot));
+            glBindTexture(GL_TEXTURE_2D, mAtlasTexture);
+         }
 
          // dc.scissor is authored in the same logical (CSS) pixel space as mWidth/mHeight,
          // but glScissor operates on the actual (physical) framebuffer set up by
@@ -289,16 +297,6 @@ namespace bespoke
                continue;
 
             glUseProgram(prog.program);
-            if (dc.pipeline == BatchPipeline::SdfText)
-            {
-               glActiveTexture(GL_TEXTURE0);
-               glBindTexture(GL_TEXTURE_2D, mAtlasTexture);
-            }
-            if (prog.uViewSize >= 0)
-               glUniform2fv(prog.uViewSize, 1, viewSize);
-            if (prog.uTime >= 0)
-               glUniform1f(prog.uTime, mTime);
-
             glDrawArrays(GL_TRIANGLES, static_cast<GLint>(dc.firstVertex), static_cast<GLsizei>(dc.vertexCount));
          }
 

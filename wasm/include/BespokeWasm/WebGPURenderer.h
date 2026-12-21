@@ -9,70 +9,16 @@
 #pragma once
 
 #include "BespokeWasm/BatchedRenderer2D.h"
-#include "BespokeWasm/PixelFont.h"
+#include "BespokeWasm/Render2DShaders.h"
 #include "BespokeWasm/WebGPUContext.h"
-#include <vector>
-#include <string>
+#include <array>
 #include <cstdint>
-#include <map>
+#include <vector>
 
 namespace bespoke
 {
    namespace wasm
    {
-
-      // Shader Pipelines storage
-      struct Pipelines
-      {
-         WGPURenderPipeline solid;
-         WGPURenderPipeline knob_highlight;
-         WGPURenderPipeline wire_glow;
-         WGPURenderPipeline vu_meter;
-         WGPURenderPipeline connection_pulse;
-         WGPURenderPipeline slider_track;
-         WGPURenderPipeline slider_fill;
-         WGPURenderPipeline slider_handle;
-         WGPURenderPipeline button;
-         WGPURenderPipeline button_hover;
-         WGPURenderPipeline toggle_switch;
-         WGPURenderPipeline toggle_thumb;
-         WGPURenderPipeline adsr_envelope;
-         WGPURenderPipeline adsr_grid;
-         WGPURenderPipeline waveform;
-         WGPURenderPipeline waveform_filled;
-         WGPURenderPipeline spectrum_bar;
-         WGPURenderPipeline spectrum_peak;
-         WGPURenderPipeline panel_background;
-         WGPURenderPipeline panel_bordered;
-         WGPURenderPipeline text_glow;
-         WGPURenderPipeline text_shadow;
-         WGPURenderPipeline progress_bar;
-         WGPURenderPipeline scope_display;
-         WGPURenderPipeline scope_grid;
-         WGPURenderPipeline led_indicator;
-         WGPURenderPipeline led_off;
-         WGPURenderPipeline dial_ticks;
-         WGPURenderPipeline fader_groove;
-         WGPURenderPipeline fader_cap;
-         WGPURenderPipeline mod_wheel;
-         WGPURenderPipeline pixel_text;
-         WGPURenderPipeline sdf_text;
-         WGPURenderPipeline live_waveform;
-         WGPURenderPipeline live_spectrum;
-         WGPURenderPipeline sdf_shape;
-         WGPURenderPipeline dot_grid;
-      };
-
-      // Mirrors `struct Uniforms` in render2d.wgsl (binding 0).
-      struct FrameUniforms
-      {
-         float viewSize[2] = { 0.0f, 0.0f };
-         float time = 0.0f;
-         float padding = 0.0f;
-         float atlasSize[2] = { 1.0f, 1.0f };
-         float sdfPxRange = 1.0f;
-         float analyzerBins = 0.0f;
-      };
 
       /**
  * WebGPU backend: geometry comes from BatchedRenderer2D; this maps each BatchPipeline to a
@@ -110,7 +56,8 @@ namespace bespoke
 
          WebGPUContext& mContext;
 
-         Pipelines mPipelines{};
+         // One pipeline per BatchPipeline: vs_main + kBatchPipelineEntryPoints (Render2DShaders.h).
+         std::array<WGPURenderPipeline, static_cast<size_t>(BatchPipeline::Count)> mPipelines{};
 
          WGPUBuffer mVertexBuffer = nullptr;
          uint32_t mVertexCapacity = 0;

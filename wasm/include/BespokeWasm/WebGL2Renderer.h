@@ -1,8 +1,10 @@
 /**
  * BespokeSynth WASM - WebGL2 Renderer
  *
- * Geometry comes from BatchedRenderer2D; this backend compiles one GLSL program per
- * BatchPipeline, keeps a vertex buffer that grows to the frame's size and draws the batches.
+ * Geometry comes from BatchedRenderer2D; this backend links one program per BatchPipeline from
+ * the GLSL ES 3.00 generated out of render2d.wgsl (Render2DShaders.h), binds its uniform block
+ * and sampler through kRender2DBindings, keeps a vertex buffer that grows to the frame's size
+ * and draws the batches.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -11,6 +13,7 @@
 #pragma once
 
 #include "BespokeWasm/BatchedRenderer2D.h"
+#include "BespokeWasm/Render2DShaders.h"
 #include "BespokeWasm/WebGL2Context.h"
 #include <GLES3/gl3.h>
 #include <array>
@@ -40,13 +43,13 @@ namespace bespoke
          struct GL2Program
          {
             GLuint program = 0;
-            GLint uViewSize = -1;
-            GLint uTime = -1;
          };
 
-         GLuint compileShader(GLenum type, const char* source);
-         GLuint linkProgram(GLuint vertexShader, GLuint fragmentShader);
-         bool buildProgram(BatchPipeline kind, const char* fragmentSrc, bool needsTime);
+         GLuint compileShader(GLenum type, const char* source, const char* entryPoint);
+         GLuint linkProgram(GLuint vertexShader, GLuint fragmentShader, const char* entryPoint);
+         bool buildProgram(BatchPipeline kind);
+         /** Points the program's uniform blocks and samplers at their kRender2DBindings slots. */
+         void bindProgramResources(GLuint program, const char* entryPoint);
          void createPrograms();
          void createBuffers();
          void createTextAtlas();
@@ -62,7 +65,9 @@ namespace bespoke
          GLuint mVertexBuffer = 0;
          GLuint mVertexArray = 0;
          uint32_t mVertexCapacity = 0;
-         GLuint mAtlasTexture = 0; ///< SdfFont atlas (R8), bound to unit 0 for SdfText
+         GLuint mUniformBuffer = 0; ///< FrameUniforms, at the uniforms row's binding point
+         FrameUniforms mUniforms;
+         GLuint mAtlasTexture = 0; ///< SdfFont atlas (R8), at the textureData row's unit
       };
 
    } // namespace wasm

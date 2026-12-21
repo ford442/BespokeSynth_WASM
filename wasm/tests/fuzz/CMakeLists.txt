@@ -33,7 +33,7 @@ set(BROWSER_ONLY
     AudioRemote.cpp AudioWorkletEngine.cpp SDL2AudioBackend.cpp WasmAudioEngine.cpp WasmBridgeAudio.cpp
     WasmBridgeInit.cpp WasmBridgeInput.cpp WasmBridgeLive.cpp WasmBridgePatch.cpp
     WasmBridgeRender.cpp WasmInputRouter.cpp WasmMain.cpp WasmRuntimeState.cpp WebGL2Context.cpp
-    WebGL2Renderer.cpp WebGL2Shaders.cpp WebGPUContext.cpp WebGPURenderer.cpp
+    WebGL2Renderer.cpp Render2DShaders.cpp WebGPUContext.cpp WebGPURenderer.cpp
     WebGPURendererPipelines.cpp juce_colour_stub.cpp RtAllocGuard.cpp)
 foreach(name IN LISTS BROWSER_ONLY)
     list(REMOVE_ITEM CORE_SRC "${WASM}/src/${name}")
