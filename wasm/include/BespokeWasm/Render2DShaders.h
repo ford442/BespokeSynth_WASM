@@ -124,6 +124,7 @@ namespace bespoke
          "fs_fader_cap", // FaderCap
          "fs_live_waveform", // LiveWaveform (WebGPU only: reads var<storage>)
          "fs_live_spectrum", // LiveSpectrum (WebGPU only: reads var<storage>)
+         "fs_aa_stroke", // AaStroke
       };
       static_assert(sizeof(kBatchPipelineEntryPoints) / sizeof(kBatchPipelineEntryPoints[0]) ==
                     static_cast<size_t>(BatchPipeline::Count),

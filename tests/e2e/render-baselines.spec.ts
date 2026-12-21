@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'node:url';
 import { testRenderer, waitForBespokeReady } from './helpers';
-import { comparePngs, type PixelDiff } from './pixelDiff';
+import { comparePngs, pixelAt, type PixelDiff } from './pixelDiff';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
 const SCENES = [1, 2] as const;
@@ -106,6 +106,12 @@ for (const scene of SCENES) {
       await attachDiff('webgpu-vs-webgl', diff);
       const stats = describeDiff(diff);
       expect(diff.actualSize[0], 'canvas width').toBe(diff.expectedSize[0]);
+      // Both write shader colours to an 8-bit target without conversion: the canvas title bar's
+      // Color(0.1, 0.1, 0.12) is (26, 26, 31). An sRGB render target (WebGPU *-srgb format or an
+      // sRGB framebuffer) would encode it to about (89, 89, 97) and fail here on one backend.
+      for (const [name, frame] of [['WebGPU', webgpu], ['WebGL2', webgl]] as const) {
+        expect(await pixelAt(page, frame, 600, 20), `${name} title bar colour`).toEqual([26, 26, 31, 255]);
+      }
       expect(diff.differingFraction, stats).toBeLessThanOrEqual(CROSS_BACKEND_LIMITS.maxFraction);
       expect(diff.meanAbsDiff, stats).toBeLessThanOrEqual(CROSS_BACKEND_LIMITS.maxMean);
     } finally {

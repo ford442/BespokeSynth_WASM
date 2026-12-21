@@ -296,6 +296,7 @@ set(BESPOKE_WASM_UI_SOURCES
 set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmMain.cpp
     ${BESPOKE_WASM_DIR}/src/WebGPUContext.cpp
+    ${BESPOKE_WASM_DIR}/src/GpuPassTimer.cpp
     ${BESPOKE_WASM_DIR}/src/WebGPURenderer.cpp
     ${BESPOKE_WASM_DIR}/src/WebGPURendererPipelines.cpp
     ${BESPOKE_WASM_DIR}/src/WebGL2Context.cpp

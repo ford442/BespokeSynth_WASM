@@ -1,5 +1,6 @@
 #include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/GpuErrorCounter.h"
+#include "BespokeWasm/GpuPassTiming.h"
 
 #include <cassert>
 #include <limits>
@@ -82,5 +83,40 @@ int main()
       assert(!generation.isCurrent(first) && generation.isCurrent(second));
       generation.invalidate();
       assert(!generation.isCurrent(second));
+   }
+
+   // Pass timings from resolved timestamps (ns): unwritten (zero) or reversed pairs are ignored,
+   // and only the passes a frame wrote are recorded.
+   {
+      using bespoke::wasm::GpuPass;
+      using bespoke::wasm::gpuPassStatField;
+      using bespoke::wasm::GpuPassTimingStats;
+      GpuPassTimingStats stats;
+      assert(gpuPassStatField(stats, 0, 3) == 0.0);
+      assert(!stats.record(GpuPass::Main2D, 0, 5'000'000));
+      assert(!stats.record(GpuPass::Main2D, 9'000'000, 5'000'000));
+      assert(stats.get(GpuPass::Main2D).samples == 0);
+
+      assert(stats.record(GpuPass::Main2D, 1'000'000, 3'000'000));
+      assert(stats.get(GpuPass::Main2D).lastMs == 2.0);
+      assert(stats.get(GpuPass::Main2D).avgMs == 2.0); // the first sample sets the average
+      assert(stats.record(GpuPass::Main2D, 10'000'000, 28'000'000));
+      assert(stats.get(GpuPass::Main2D).lastMs == 18.0);
+      assert(stats.get(GpuPass::Main2D).avgMs == 2.0 + 16.0 / 16.0);
+      assert(stats.get(GpuPass::Main2D).maxMs == 18.0);
+      assert(gpuPassStatField(stats, 0, 3) == 2.0);
+
+      const uint64_t resolved[bespoke::wasm::kGpuTimestampCount] = { 100, 600'100, 1'000'000, 1'500'000 };
+      GpuPassTimingStats frame;
+      frame.recordResolved(resolved, 1u << static_cast<int>(GpuPass::AnalyzerFft));
+      assert(frame.get(GpuPass::Main2D).samples == 0);
+      assert(frame.get(GpuPass::AnalyzerFft).lastMs == 0.5);
+      frame.recordResolved(resolved, 0b11);
+      assert(frame.get(GpuPass::Main2D).lastMs == 0.6);
+      assert(gpuPassStatField(frame, 1, 3) == 2.0);
+      assert(gpuPassStatField(frame, 2, 0) == -1.0);
+      assert(gpuPassStatField(frame, 0, 7) == -1.0);
+      frame.reset();
+      assert(frame.get(GpuPass::AnalyzerFft).samples == 0);
    }
 }

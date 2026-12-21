@@ -342,6 +342,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
 
    state.context = std::make_unique<WebGPUContext>();
    state.context->setHighPerformance(state.gpuPowerPreference == 1);
+   state.context->setGpuProfiling(state.gpuProfiling);
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
 
    const uint64_t generation = state.gpuInitGeneration.begin();
@@ -515,6 +516,30 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference)
 EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void)
 {
    return runtimeState().gpuPowerPreference;
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_profiling(int enabled)
+{
+   // Read when the WebGPU device is requested: effective at init, or at the next bespoke_reinit_renderer.
+   runtimeState().gpuProfiling = enabled != 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_profiling_state(void)
+{
+   const auto& state = runtimeState();
+   if (state.rendererBackend == RendererBackendType::WebGPU && state.context)
+      return static_cast<int>(state.context->gpuProfilingState());
+   // WebGL2 has no portable GPU timer (EXT_disjoint_timer_query_webgl2 is rarely exposed).
+   return static_cast<int>(state.gpuProfiling ? bespoke::wasm::GpuProfilingState::Unsupported
+                                              : bespoke::wasm::GpuProfilingState::Off);
+}
+
+EMSCRIPTEN_KEEPALIVE double bespoke_get_gpu_pass_timing(int pass, int field)
+{
+   const auto& state = runtimeState();
+   if (state.rendererBackend != RendererBackendType::WebGPU || !state.context)
+      return bespoke::wasm::gpuPassStatField(bespoke::wasm::GpuPassTimingStats{}, pass, field);
+   return bespoke::wasm::gpuPassStatField(state.context->passTimer().stats(), pass, field);
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_renderer_backend(int backend)

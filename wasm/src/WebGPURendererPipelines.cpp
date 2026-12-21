@@ -388,7 +388,9 @@ namespace bespoke
          // Submitted ahead of the frame's render command buffer, so fs_live_spectrum
          // reads this frame's result.
          WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(mContext.getDevice(), nullptr);
-         WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, nullptr);
+         WGPUComputePassDescriptor passDesc = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
+         passDesc.timestampWrites = mContext.passTimer().writesFor(GpuPass::AnalyzerFft);
+         WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
          wgpuComputePassEncoderSetPipeline(pass, mAnalyzerPipeline);
          wgpuComputePassEncoderSetBindGroup(pass, 0, mAnalyzerBindGroup, 0, nullptr);
          wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);

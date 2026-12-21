@@ -108,3 +108,21 @@ export async function comparePngs(
   const { diffBase64, ...rest } = result;
   return { ...rest, diffPng: Buffer.from(diffBase64, 'base64') };
 }
+
+/** RGBA of one pixel of a PNG capture. */
+export async function pixelAt(page: Page, png: Buffer, x: number, y: number): Promise<[number, number, number, number]> {
+  return page.evaluate(
+    async ([url, px, py]) => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const canvas = new OffscreenCanvas(img.width, img.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      ctx.drawImage(img, 0, 0);
+      const [r, g, b, a] = ctx.getImageData(px, py, 1, 1).data;
+      return [r, g, b, a] as [number, number, number, number];
+    },
+    [`data:image/png;base64,${png.toString('base64')}`, x, y] as const,
+  );
+}

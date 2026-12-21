@@ -794,6 +794,22 @@ body {
     text-overflow: ellipsis;
 }
 
+/* ?gpuProfile=1: GPU pass timings, above the audio HUD. */
+.gpu-profile-hud {
+    position: fixed;
+    right: 12px;
+    bottom: 72px;
+    z-index: 1200;
+    padding: 6px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: #d8d8de;
+    background: rgba(20, 22, 28, 0.92);
+    border: 1px solid #3a3a48;
+    border-radius: 4px;
+    pointer-events: none;
+}
+
 /* Audio output status (src/ui/audioStatusIndicator.ts) */
 .audio-status {
     display: inline-flex;

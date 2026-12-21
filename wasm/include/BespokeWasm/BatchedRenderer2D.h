@@ -62,6 +62,7 @@ namespace bespoke
          FaderCap,
          LiveWaveform,
          LiveSpectrum,
+         AaStroke, // path strokes with analytic edge coverage (fs_aa_stroke)
          Count
       };
 

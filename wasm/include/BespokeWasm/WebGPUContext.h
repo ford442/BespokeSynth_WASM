@@ -2,6 +2,7 @@
 
 #include <webgpu/webgpu.h>
 #include "BespokeWasm/GpuErrorCounter.h"
+#include "BespokeWasm/GpuPassTimer.h"
 #include <cstdint>
 #include <string>
 
@@ -26,6 +27,12 @@ public:
    // asleep for a UI that mostly sits still; high performance is chosen on request (?gpu=high) or
    // by the host when measured frame times need it.
    void setHighPerformance(bool enabled) { mHighPerformance = enabled; }
+   // ?gpuProfile=1: ask for timestamp-query (only if the adapter has it) and time the frame's passes.
+   // Set before initializeAsync; a session without it never requests the feature.
+   void setGpuProfiling(bool requested) { mGpuProfilingRequested = requested; }
+   bool gpuProfilingRequested() const { return mGpuProfilingRequested; }
+   bespoke::wasm::GpuProfilingState gpuProfilingState() const;
+   bespoke::wasm::GpuPassTimer& passTimer() { return mPassTimer; }
    bool isInitialized() const { return mDevice != nullptr; }
 
    // Process pending WebGPU events (for async callbacks)
@@ -83,6 +90,8 @@ public:
 
 private:
    bool mHighPerformance = false;
+   bool mGpuProfilingRequested = false;
+   bespoke::wasm::GpuPassTimer mPassTimer;
    // Called when the device request completes successfully
    void onDeviceReady();
 
