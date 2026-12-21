@@ -27,10 +27,28 @@ jobs:
       - name: Check workflow
         run: '"$(go env GOPATH)/bin/actionlint"'
 
+  glsl:
+    name: Check generated GLSL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore Cargo cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/wgsl_to_glsl/target
+          key: wgsl-to-glsl-${{ runner.os }}-${{ hashFiles('tools/wgsl_to_glsl/Cargo.lock') }}
+      # Regenerates wasm/shaders/glsl from render2d.wgsl with naga and fails on any difference.
+      - name: Check generated GLSL is up to date
+        run: npm run test:glsl
+
   wasm:
     name: Build and test WASM
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -145,13 +163,35 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Install browsers for Playwright
+        id: browsers
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run Chromium end-to-end tests
         env:
           PERF_E2E_OUT: ${{ github.workspace }}/perf/perf-e2e.json
         run: npm run test:e2e -- --project=chromium
+
+      # The browser projects below still run when an earlier one fails, so one run shows them
+      # all; each writes its own report and results so a later run does not clear them.
+      - name: Run WebGPU end-to-end tests (SwiftShader Vulkan)
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/chromium-webgpu
+        run: npm run test:e2e -- --project=chromium-webgpu --output=test-results/chromium-webgpu
+
+      # Headless Firefox finds no GL driver, so it runs headed on Xvfb (Mesa llvmpipe).
+      - name: Run Firefox end-to-end tests
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/firefox
+        run: xvfb-run -a npm run test:e2e -- --project=firefox --headed --output=test-results/firefox
+
+      - name: Run WebKit end-to-end tests
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/webkit
+        run: npm run test:e2e -- --project=webkit --output=test-results/webkit
 
       - name: Collect performance numbers
         if: always()

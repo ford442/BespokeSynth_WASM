@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Renderer specs: the subset the non-default browsers and backends run.
+const GPU_SPECS = ['basic.spec.ts', 'gpu-context.spec.ts', 'render-baselines.spec.ts'];
+// Firefox and WebKit run the WebGL2 path only; the audio specs depend on Chromium's
+// AudioWorklet/SharedArrayBuffer behaviour and its fake media devices.
+const WEBGL_BROWSER_SPECS = [...GPU_SPECS, 'text-rendering.spec.ts'];
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -15,7 +21,9 @@ export default defineConfig({
 
   projects: [
     {
+      // WebGL2 through ANGLE on SwiftShader GL. Runs every spec.
       name: 'chromium',
+      metadata: { renderer: 'webgl' },
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
@@ -30,11 +38,48 @@ export default defineConfig({
       },
     },
     {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      // WebGPU (Dawn) on SwiftShader Vulkan, the default backend. ANGLE must run on Vulkan too:
+      // with ANGLE on SwiftShader GL the compositor cannot import the WebGPU swap chain
+      // ("Could not find SharedImageBackingFactory ... WebgpuSwapChainTexture") and the device
+      // is destroyed on the first present. WebGL2 pages in this project use ANGLE on Vulkan.
+      name: 'chromium-webgpu',
+      metadata: { renderer: 'webgpu' },
+      testMatch: [...GPU_SPECS, 'runtime-safety.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: [
+            '--enable-unsafe-webgpu',
+            '--use-webgpu-adapter=swiftshader',
+            '--enable-features=Vulkan',
+            '--use-vulkan=swiftshader',
+            '--use-angle=vulkan',
+          ],
+        },
+      },
     },
     {
+      // The WebGL2 path on Gecko (Firefox has no WebGPU on Linux) over Mesa llvmpipe. Headless
+      // Firefox finds no GL driver ("Exhausted GL driver options"), so CI runs this project
+      // headed under Xvfb: `xvfb-run -a npm run test:e2e -- --project=firefox --headed`.
+      name: 'firefox',
+      metadata: { renderer: 'webgl' },
+      testMatch: WEBGL_BROWSER_SPECS,
+      use: {
+        ...devices['Desktop Firefox'],
+        launchOptions: {
+          firefoxUserPrefs: {
+            // No GPU in CI; allow WebGL on the software rasterizer.
+            'webgl.force-enabled': true,
+          },
+        },
+      },
+    },
+    {
+      // The WebGL2 path on WebKitGTK (no WebGPU in Playwright's WebKit). Runs headless.
       name: 'webkit',
+      metadata: { renderer: 'webgl' },
+      testMatch: WEBGL_BROWSER_SPECS,
       use: { ...devices['Desktop Safari'] },
     },
   ],
