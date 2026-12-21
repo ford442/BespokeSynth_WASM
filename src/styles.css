@@ -794,10 +794,10 @@ body {
     text-overflow: ellipsis;
 }
 
-/* ?gpuProfile=1: GPU pass timings, above the audio HUD. */
+/* ?gpuProfile=1: GPU pass timings, bottom left (the docked analyzer sits bottom right). */
 .gpu-profile-hud {
     position: fixed;
-    right: 12px;
+    left: 12px;
     bottom: 72px;
     z-index: 1200;
     padding: 6px 10px;

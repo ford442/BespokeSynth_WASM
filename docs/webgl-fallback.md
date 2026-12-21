@@ -107,7 +107,7 @@ Opens `wasm/render_test.html` for quick links. Modules placed at fixed positions
 ## Text: SDF atlas + pixel font
 
 UI text on both backends draws from one SDF atlas (`SdfFont`, `wasm/resource-pack/fonts/ui_font.bsdf`).
-WebGPU samples it in `fs_sdf_text` and WebGL2 in `gl2SdfTextFragmentSrc()`, both as an R8 texture.
+Both backends sample it in `fs_sdf_text` (WebGL2 through the generated GLSL), as an R8 texture.
 Layout and `textWidth()` share `SdfFont::layout`/`textWidth` and use the pixel font's baseline
 convention (`kPixelFontBaselineRatio`, `textHeight() == fontSize`).
 
@@ -126,25 +126,26 @@ Visual regression overlay:
 Module._bespoke_set_font_test_visible(1); // toggle with 0 to hide
 ```
 
-## Porting WGSL Effects to GLSL
+## Shaders: written once in WGSL
 
-WebGL2 uses GLSL ES 3.0 fragment shaders ported from the WebGPU/WGSL set. Sources live in:
+There is no hand-written GLSL. `wasm/shaders/render2d.wgsl` is the source for both backends:
+WebGL2 runs GLSL ES 3.00 that `tools/wgsl_to_glsl` (naga) generates into `wasm/shaders/glsl/`
+(`npm run gen:glsl`, checked in; CI fails if it is stale). Bindings, the uniform block and the
+entry point per pipeline come from one table, `Render2DShaders.h`. See
+[wasm/gpu-testing.md](wasm/gpu-testing.md#one-shader-source).
 
-- `wasm/src/WebGL2Shaders.cpp` (embedded at runtime; the canonical GLSL source)
+To change a shader:
 
-Pipelines wired into `WebGL2Renderer` mirror the WebGPU `drawKnob`, `drawSlider`, `drawCableWithSag`, `drawButton`, `drawToggle`, `drawVUMeter`, `drawPanel`, `drawLED`, `drawSpectrum`, `drawProgressBar`, `drawFader`, `drawModWheel`, `drawADSR`, and `text()` helpers. Animated shaders receive `uTime` from the frame clock.
-
-1. Prototype in `wasm/src/WebGL2Renderer.cpp` when Playwright or manual screenshots need visible pixels.
-2. Keep uniform/state names aligned with the WebGPU equivalents in `WebGPURenderer.cpp`.
-3. Port final logic to `wasm/shaders/render2d.wgsl` (embedded at build time by `scripts/embed_shaders.cmake`).
-4. Smoke both `?renderer=webgl` and `?renderer=webgpu` when the environment supports WebGPU.
+1. Edit `wasm/shaders/render2d.wgsl` (a new pipeline also needs a `BatchPipeline` value and a row
+   in `kBatchPipelineEntryPoints`).
+2. `npm run gen:glsl` and commit `wasm/shaders/glsl/` with it.
+3. Rebuild, check `?renderer=webgl` and `?renderer=webgpu`, and refresh the pixel baselines if the
+   change is meant to be visible ([wasm/gpu-testing.md](wasm/gpu-testing.md#pixel-baselines)).
 
 Important differences:
 
-- The canvas toolbar's **Analyzer** button shows or hides the docked analyzer (hidden by default so it does not cover the patch). It runs its FFT in a WebGPU compute pass (`analyzer_fft.wgsl`) and draws from GPU buffers (`drawLiveWaveform`/`drawLiveSpectrum`). WebGL2 keeps the CPU path (`AudioAnalysis::computeSpectrum`). `__bespoke.getAnalyzerStats()` reports `cpuFftCount`/`gpuFftCount`.
-
-- WebGPU uses specialized WGSL fragment shaders for knobs, sliders, and spectrum views; WebGL2 uses simplified solid-color geometry plus a subset of GLSL effects.
-- WebGPU remains the source of truth for deployment-quality output.
+- The canvas toolbar's **Analyzer** button shows or hides the docked analyzer (hidden by default so it does not cover the patch). It runs its FFT in a WebGPU compute pass (`analyzer_fft.wgsl`) and draws from GPU buffers (`drawLiveWaveform`/`drawLiveSpectrum`). WebGL2 keeps the CPU path (`AudioAnalysis::computeSpectrum`): `fs_live_waveform`/`fs_live_spectrum` read `var<storage>`, which GLSL ES 3.00 lacks. `__bespoke.getAnalyzerStats()` reports `cpuFftCount`/`gpuFftCount`.
+- Everything else draws with the same shaders on both backends; the pixel difference between them is a few levels on SDF edges (`render-baselines.spec.ts` checks it).
 - WebGL2 enables `preserveDrawingBuffer` only for explicit WebGL/screenshot flows; fallback WebGL2 keeps it off.
 
 ## Build Notes
