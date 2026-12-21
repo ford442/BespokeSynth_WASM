@@ -1,10 +1,20 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-/** Headless CI uses WebGL2; local runs can override via PLAYWRIGHT_RENDERER=webgpu */
+/**
+ * Renderer the app is loaded with: the project's `metadata.renderer` (`chromium-webgpu` runs
+ * WebGPU on SwiftShader Vulkan; the other projects run WebGL2), overridable with
+ * PLAYWRIGHT_RENDERER=webgpu|webgl.
+ */
 export function testRenderer(): 'webgl' | 'webgpu' {
   const fromEnv = process.env.PLAYWRIGHT_RENDERER;
   if (fromEnv === 'webgpu' || fromEnv === 'webgl') return fromEnv;
-  return 'webgl';
+  let fromProject: unknown;
+  try {
+    fromProject = (test.info().project.metadata as { renderer?: unknown } | undefined)?.renderer;
+  } catch {
+    // Outside a running test (module scope): no project to ask.
+  }
+  return fromProject === 'webgpu' ? 'webgpu' : 'webgl';
 }
 
 /**

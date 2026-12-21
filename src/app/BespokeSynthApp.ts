@@ -30,6 +30,8 @@ import {
   setupRendererPanel,
 } from '../ui/rendererPanel';
 import { setupAudioHealthHud } from '../ui/audioHealthHud';
+import { setupGpuProfileHud } from '../ui/gpuProfileHud';
+import { isGpuProfileRequested, readGpuPassTimings } from '../gpuProfile';
 import { setupAudioStatusIndicator } from '../ui/audioStatusIndicator';
 import { setupDemoGallery } from '../ui/demoGallery';
 import { importStatusMessage, promptForAudioFile, restorePatchSamples } from '../samples/sampleIo';
@@ -255,6 +257,9 @@ export class BespokeSynthApp {
     );
     this.audio.status.start();
 
+    if (isGpuProfileRequested()) {
+      setupGpuProfileHud(() => readGpuPassTimings(this.module));
+    }
     if (isDebugRequested()) {
       setupFloatingRendererToggle(rendererBackend, confirmLeave);
       setupAudioHealthHud(

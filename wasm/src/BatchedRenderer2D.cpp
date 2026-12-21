@@ -576,10 +576,18 @@ namespace bespoke
             materializeShape();
          }
 
-         setPipeline(BatchPipeline::Solid);
+         // Analytic edge coverage (fs_aa_stroke) on a quad widened by a 1px fringe; it is the
+         // anti-aliasing for strokes on both backends (4x MSAA cost more, see
+         // docs/wasm/gpu-testing.md#anti-aliasing). Wireframe debug keeps hard 1px lines.
+         const bool analytic = hasPipeline(BatchPipeline::AaStroke) && mDebugMode != WebGLDebugMode::Wireframe;
+         setPipeline(analytic ? BatchPipeline::AaStroke : BatchPipeline::Solid);
          float w = mCurrentState.strokeWidth;
          if (w < 1.0f || mDebugMode == WebGLDebugMode::Wireframe)
             w = 1.0f;
+         const float halfWidth = w * 0.5f;
+         const float extent = analytic ? halfWidth + 1.0f : halfWidth;
+         const float shape[4] = { halfWidth, 0.0f, 0.0f, 0.0f };
+         const Color& c = mCurrentState.strokeColor;
          for (size_t i = 0; i + 3 < mPathPoints.size(); i += 4)
          {
             const float x1 = mPathPoints[i];
@@ -593,15 +601,15 @@ namespace bespoke
             if (len < 0.0001f)
                continue;
 
-            const float nx = -dy / len * w * 0.5f;
-            const float ny = dx / len * w * 0.5f;
-            const Color& c = mCurrentState.strokeColor;
-            pushVertex(x1 - nx, y1 - ny, 0.0f, 0.0f, c);
-            pushVertex(x1 + nx, y1 + ny, 0.0f, 0.0f, c);
-            pushVertex(x2 + nx, y2 + ny, 0.0f, 0.0f, c);
-            pushVertex(x1 - nx, y1 - ny, 0.0f, 0.0f, c);
-            pushVertex(x2 + nx, y2 + ny, 0.0f, 0.0f, c);
-            pushVertex(x2 - nx, y2 - ny, 0.0f, 0.0f, c);
+            // v is the offset from the centre line in px.
+            const float nx = -dy / len * extent;
+            const float ny = dx / len * extent;
+            pushVertex(x1 - nx, y1 - ny, 0.0f, -extent, c, shape);
+            pushVertex(x1 + nx, y1 + ny, 0.0f, extent, c, shape);
+            pushVertex(x2 + nx, y2 + ny, 0.0f, extent, c, shape);
+            pushVertex(x1 - nx, y1 - ny, 0.0f, -extent, c, shape);
+            pushVertex(x2 + nx, y2 + ny, 0.0f, extent, c, shape);
+            pushVertex(x2 - nx, y2 - ny, 0.0f, -extent, c, shape);
          }
       }
 

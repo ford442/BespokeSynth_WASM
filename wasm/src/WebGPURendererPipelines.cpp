@@ -30,52 +30,15 @@ namespace bespoke
             return WGPUStringView{ str, strlen(str) };
          }
 
-         struct PipelineEntry
+         WGPUShaderStage toWgpuStages(uint8_t stages)
          {
-            WGPURenderPipeline Pipelines::*slot;
-            const char* entryPoint;
-         };
-
-         // Every triangle-list pipeline built from render2d.wgsl (vs_main + one fragment entry point).
-         constexpr PipelineEntry kPipelineEntries[] = {
-            { &Pipelines::solid, "fs_solid" },
-            { &Pipelines::knob_highlight, "fs_knob_highlight" },
-            { &Pipelines::wire_glow, "fs_wire_glow" },
-            { &Pipelines::vu_meter, "fs_vu_meter" },
-            { &Pipelines::connection_pulse, "fs_connection_pulse" },
-            { &Pipelines::slider_track, "fs_slider_track" },
-            { &Pipelines::slider_fill, "fs_slider_fill" },
-            { &Pipelines::slider_handle, "fs_slider_handle" },
-            { &Pipelines::button, "fs_button" },
-            { &Pipelines::button_hover, "fs_button_hover" },
-            { &Pipelines::toggle_switch, "fs_toggle_switch" },
-            { &Pipelines::toggle_thumb, "fs_toggle_thumb" },
-            { &Pipelines::adsr_envelope, "fs_adsr_envelope" },
-            { &Pipelines::adsr_grid, "fs_adsr_grid" },
-            { &Pipelines::waveform, "fs_waveform" },
-            { &Pipelines::waveform_filled, "fs_waveform_filled" },
-            { &Pipelines::spectrum_bar, "fs_spectrum_bar" },
-            { &Pipelines::spectrum_peak, "fs_spectrum_peak" },
-            { &Pipelines::panel_background, "fs_panel_background" },
-            { &Pipelines::panel_bordered, "fs_panel_bordered" },
-            { &Pipelines::text_glow, "fs_text_glow" },
-            { &Pipelines::text_shadow, "fs_text_shadow" },
-            { &Pipelines::progress_bar, "fs_progress_bar" },
-            { &Pipelines::scope_display, "fs_scope_display" },
-            { &Pipelines::scope_grid, "fs_scope_grid" },
-            { &Pipelines::led_indicator, "fs_led_indicator" },
-            { &Pipelines::led_off, "fs_led_off" },
-            { &Pipelines::dial_ticks, "fs_dial_ticks" },
-            { &Pipelines::fader_groove, "fs_fader_groove" },
-            { &Pipelines::fader_cap, "fs_fader_cap" },
-            { &Pipelines::mod_wheel, "fs_mod_wheel" },
-            { &Pipelines::pixel_text, "fs_pixel_text" },
-            { &Pipelines::sdf_text, "fs_sdf_text" },
-            { &Pipelines::live_waveform, "fs_live_waveform" },
-            { &Pipelines::live_spectrum, "fs_live_spectrum" },
-            { &Pipelines::sdf_shape, "fs_sdf_shape" },
-            { &Pipelines::dot_grid, "fs_dot_grid" },
-         };
+            WGPUShaderStage out = WGPUShaderStage_None;
+            if (stages & kShaderStageVertex)
+               out |= WGPUShaderStage_Vertex;
+            if (stages & kShaderStageFragment)
+               out |= WGPUShaderStage_Fragment;
+            return out;
+         }
 
          WGPUShaderModule createWgslModule(WGPUDevice device, const char* source, const char* label)
          {
@@ -129,9 +92,9 @@ namespace bespoke
          if (mAnalysisSpectrumBuffer)
             wgpuBufferRelease(mAnalysisSpectrumBuffer);
 
-         for (const PipelineEntry& entry : kPipelineEntries)
-            if (mPipelines.*entry.slot)
-               wgpuRenderPipelineRelease(mPipelines.*entry.slot);
+         for (WGPURenderPipeline pipeline : mPipelines)
+            if (pipeline)
+               wgpuRenderPipelineRelease(pipeline);
       }
 
       bool WebGPURenderer::initialize()
@@ -143,7 +106,7 @@ namespace bespoke
          createTextAtlas();
          createAnalyzer();
          createBuffers();
-         return mPipelines.solid != nullptr;
+         return pipelineFor(BatchPipeline::Solid) != nullptr;
       }
 
       void WebGPURenderer::createPipelines()
@@ -171,29 +134,35 @@ namespace bespoke
          vertexBufferLayout.attributeCount = 4;
          vertexBufferLayout.attributes = attributes;
 
-         // One bind group shared by every render pipeline (see Uniforms in render2d.wgsl):
-         // 0 uniforms, 1/2 SDF atlas sampler + texture, 3/4 live analyzer samples + spectrum.
-         WGPUBindGroupLayoutEntry entries[5] = {};
-         entries[0].binding = 0;
-         entries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-         entries[0].buffer.type = WGPUBufferBindingType_Uniform;
-         entries[0].buffer.minBindingSize = sizeof(FrameUniforms);
-         entries[1].binding = 1;
-         entries[1].visibility = WGPUShaderStage_Fragment;
-         entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
-         entries[2].binding = 2;
-         entries[2].visibility = WGPUShaderStage_Fragment;
-         entries[2].texture.sampleType = WGPUTextureSampleType_Float;
-         entries[2].texture.viewDimension = WGPUTextureViewDimension_2D;
-         entries[3].binding = 3;
-         entries[3].visibility = WGPUShaderStage_Fragment;
-         entries[3].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
-         entries[4].binding = 4;
-         entries[4].visibility = WGPUShaderStage_Fragment;
-         entries[4].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+         // One bind group shared by every render pipeline; its rows are kRender2DBindings, the table
+         // WebGL2Renderer binds the generated GLSL through.
+         WGPUBindGroupLayoutEntry entries[kRender2DBindingCount] = {};
+         for (size_t i = 0; i < kRender2DBindingCount; ++i)
+         {
+            const ShaderBindingSlot& slot = kRender2DBindings[i];
+            entries[i].binding = slot.binding;
+            entries[i].visibility = toWgpuStages(slot.stages);
+            switch (slot.kind)
+            {
+               case ShaderResourceKind::UniformBuffer:
+                  entries[i].buffer.type = WGPUBufferBindingType_Uniform;
+                  entries[i].buffer.minBindingSize = sizeof(FrameUniforms);
+                  break;
+               case ShaderResourceKind::FilteringSampler:
+                  entries[i].sampler.type = WGPUSamplerBindingType_Filtering;
+                  break;
+               case ShaderResourceKind::Texture2D:
+                  entries[i].texture.sampleType = WGPUTextureSampleType_Float;
+                  entries[i].texture.viewDimension = WGPUTextureViewDimension_2D;
+                  break;
+               case ShaderResourceKind::ReadOnlyStorage:
+                  entries[i].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+                  break;
+            }
+         }
 
          WGPUBindGroupLayoutDescriptor bindGroupLayoutDesc = {};
-         bindGroupLayoutDesc.entryCount = 5;
+         bindGroupLayoutDesc.entryCount = kRender2DBindingCount;
          bindGroupLayoutDesc.entries = entries;
          mBindGroupLayout = wgpuDeviceCreateBindGroupLayout(device, &bindGroupLayoutDesc);
 
@@ -205,7 +174,7 @@ namespace bespoke
          WGPURenderPipelineDescriptor pipelineDesc = {};
          pipelineDesc.layout = pipelineLayout;
          pipelineDesc.vertex.module = shaderModule;
-         pipelineDesc.vertex.entryPoint = s("vs_main");
+         pipelineDesc.vertex.entryPoint = s(kRender2DVertexEntryPoint);
          pipelineDesc.vertex.bufferCount = 1;
          pipelineDesc.vertex.buffers = &vertexBufferLayout;
 
@@ -234,10 +203,10 @@ namespace bespoke
          pipelineDesc.multisample.count = 1;
          pipelineDesc.multisample.mask = ~0u;
 
-         for (const PipelineEntry& entry : kPipelineEntries)
+         for (size_t i = 0; i < mPipelines.size(); ++i)
          {
-            fragmentState.entryPoint = s(entry.entryPoint);
-            mPipelines.*entry.slot = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
+            fragmentState.entryPoint = s(batchPipelineEntryPoint(static_cast<BatchPipeline>(i)));
+            mPipelines[i] = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
          }
 
          wgpuShaderModuleRelease(shaderModule);
@@ -365,22 +334,28 @@ namespace bespoke
          mVertexBuffer = createBuffer(device, sizeof(Vertex2D) * mVertexCapacity,
                                       WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst, "vertices");
 
-         WGPUBindGroupEntry entries[5] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
-                                           WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT };
-         entries[0].binding = 0;
-         entries[0].buffer = mUniformBuffer;
-         entries[1].binding = 1;
-         entries[1].sampler = mAtlasSampler;
-         entries[2].binding = 2;
-         entries[2].textureView = mAtlasView;
-         entries[3].binding = 3;
-         entries[3].buffer = mAnalysisSampleBuffer;
-         entries[4].binding = 4;
-         entries[4].buffer = mAnalysisSpectrumBuffer;
+         // The resource behind each kRender2DBindings row, by its WGSL name.
+         WGPUBindGroupEntry entries[kRender2DBindingCount];
+         for (size_t i = 0; i < kRender2DBindingCount; ++i)
+         {
+            const ShaderBindingSlot& slot = kRender2DBindings[i];
+            entries[i] = WGPU_BIND_GROUP_ENTRY_INIT;
+            entries[i].binding = slot.binding;
+            if (std::strcmp(slot.name, "uniforms") == 0)
+               entries[i].buffer = mUniformBuffer;
+            else if (std::strcmp(slot.name, "textureSampler") == 0)
+               entries[i].sampler = mAtlasSampler;
+            else if (std::strcmp(slot.name, "textureData") == 0)
+               entries[i].textureView = mAtlasView;
+            else if (std::strcmp(slot.name, "analysisSamples") == 0)
+               entries[i].buffer = mAnalysisSampleBuffer;
+            else if (std::strcmp(slot.name, "analysisSpectrum") == 0)
+               entries[i].buffer = mAnalysisSpectrumBuffer;
+         }
 
          WGPUBindGroupDescriptor bindGroupDesc = {};
          bindGroupDesc.layout = mBindGroupLayout;
-         bindGroupDesc.entryCount = 5;
+         bindGroupDesc.entryCount = kRender2DBindingCount;
          bindGroupDesc.entries = entries;
          mBindGroup = wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
       }
@@ -413,7 +388,9 @@ namespace bespoke
          // Submitted ahead of the frame's render command buffer, so fs_live_spectrum
          // reads this frame's result.
          WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(mContext.getDevice(), nullptr);
-         WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, nullptr);
+         WGPUComputePassDescriptor passDesc = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
+         passDesc.timestampWrites = mContext.passTimer().writesFor(GpuPass::AnalyzerFft);
+         WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
          wgpuComputePassEncoderSetPipeline(pass, mAnalyzerPipeline);
          wgpuComputePassEncoderSetBindGroup(pass, 0, mAnalyzerBindGroup, 0, nullptr);
          wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);

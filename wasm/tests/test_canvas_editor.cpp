@@ -7,6 +7,7 @@
 #include "RecordingRenderer.h"
 #include "test_common.h"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <string>
 
@@ -17,6 +18,7 @@ namespace
    {
    public:
       bool sdfShapes = true;
+      bool aaStroke = true;
       bool sdfText = false;
       uint32_t submittedVertices = 0;
       uint32_t peakBufferVertices = 0;
@@ -27,6 +29,8 @@ namespace
    protected:
       bool hasPipeline(BatchPipeline pipeline) const override
       {
+         if (pipeline == BatchPipeline::AaStroke)
+            return aaStroke;
          return sdfShapes || (pipeline != BatchPipeline::SdfShape && pipeline != BatchPipeline::DotGrid);
       }
       bool sdfTextAvailable() const override { return sdfText; }
@@ -86,6 +90,37 @@ static void test_batched_renderer_headroom()
    renderer.endFrame();
    TEST("A filled rounded rect and a stroked circle are two SDF quads",
         renderer.frameStats().sdfShapes == 2 && countPipeline(renderer, BatchPipeline::SdfShape) == 12);
+
+   // Strokes: one quad per segment for fs_aa_stroke, widened by a 1px fringe, v the offset from
+   // the centre line and shape.x the half width; without the pipeline (or in wireframe) hard quads.
+   const auto strokeQuad = [](HeadlessBatchedRenderer& r, float expectExtent, float expectHalfWidth)
+   {
+      r.beginFrame(800, 600, 1.0f);
+      r.strokeColor(Color(0, 1, 0, 1));
+      r.strokeWidth(2.0f);
+      r.line(10, 100, 110, 100);
+      r.endFrame();
+      bool ok = r.frameVertices().size() == 6;
+      for (const Vertex2D& v : r.frameVertices())
+      {
+         ok = ok && std::fabs(std::fabs(v.y - 100.0f) - expectExtent) < 1e-4f;
+         ok = ok && (expectHalfWidth == 0.0f || (std::fabs(std::fabs(v.v) - expectExtent) < 1e-4f &&
+                                                 std::fabs(v.shape[0] - expectHalfWidth) < 1e-4f));
+      }
+      return ok;
+   };
+   TEST("A 2px stroke is an fs_aa_stroke quad with a 1px fringe",
+        strokeQuad(renderer, 2.0f, 1.0f) && countPipeline(renderer, BatchPipeline::AaStroke) == 6);
+   {
+      HeadlessBatchedRenderer hard;
+      hard.aaStroke = false;
+      TEST("Without fs_aa_stroke a stroke is a hard quad", strokeQuad(hard, 1.0f, 0.0f) &&
+                                                           countPipeline(hard, BatchPipeline::Solid) == 6);
+      HeadlessBatchedRenderer wireframe;
+      wireframe.setDebugMode(WebGLDebugMode::Wireframe);
+      TEST("Wireframe debug keeps hard 1px strokes", strokeQuad(wireframe, 0.5f, 0.0f) &&
+                                                     countPipeline(wireframe, BatchPipeline::Solid) == 6);
+   }
 
    renderer.beginFrame(800, 600, 1.0f);
    renderer.save();

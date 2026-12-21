@@ -38,6 +38,12 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_edit_generation(): number;
     _bespoke_set_gpu_power_preference(preference: number): void;
     _bespoke_get_gpu_power_preference(): number;
+    /** ?gpuProfile=1: request timestamp-query at the next WebGPU init. */
+    _bespoke_set_gpu_profiling(enabled: number): void;
+    /** 0 off, 1 asked for but unavailable, 2 timing passes. */
+    _bespoke_get_gpu_profiling_state(): number;
+    /** pass: 0 main 2D, 1 analyzer FFT; field: 0 last ms, 1 avg ms, 2 max ms, 3 samples. */
+    _bespoke_get_gpu_pass_timing(pass: number, field: number): number;
     _bespoke_resize(width: number, height: number): void;
     _bespoke_reset_host_counters(): void;
     _bespoke_get_host_render_count(): number;

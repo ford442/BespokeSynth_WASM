@@ -99,3 +99,6 @@ DerivedData/
 # Code scanning
 _codeql_detected_source_root
 perf/
+
+# tools/wgsl_to_glsl build output
+tools/wgsl_to_glsl/target/

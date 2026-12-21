@@ -55,3 +55,82 @@ test('uncaptured WebGPU validation errors increment health', async ({ page }) =>
   });
   await expect.poll(() => page.evaluate(() => window.__bespoke?.getGpuHealth().uncapturedErrorCount)).toBe(before + 1);
 });
+
+/** Records the features each GPUAdapter.requestDevice call asked for. */
+async function recordRequestedFeatures(page: import('@playwright/test').Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Adapter = { requestDevice(descriptor?: { requiredFeatures?: Iterable<string> }): Promise<unknown> };
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(...args: unknown[]): Promise<Adapter | null> } }).gpu;
+    if (!gpu) return;
+    const requested: string[][] = [];
+    (window as unknown as { requestedGpuFeatures: string[][] }).requestedGpuFeatures = requested;
+    const requestAdapter = gpu.requestAdapter.bind(gpu);
+    gpu.requestAdapter = async (...args) => {
+      const adapter = await requestAdapter(...args);
+      if (adapter) {
+        const requestDevice = adapter.requestDevice.bind(adapter);
+        adapter.requestDevice = (descriptor) => {
+          requested.push([...(descriptor?.requiredFeatures ?? [])]);
+          return requestDevice(descriptor);
+        };
+      }
+      return adapter;
+    };
+  });
+}
+
+function requestedFeatures(page: import('@playwright/test').Page): Promise<string[][]> {
+  return page.evaluate(() => (window as unknown as { requestedGpuFeatures?: string[][] }).requestedGpuFeatures ?? []);
+}
+
+test('without ?gpuProfile=1 no device feature is requested and timings are off', async ({ page }) => {
+  test.skip(testRenderer() !== 'webgpu', 'requires a WebGPU-capable browser');
+  await recordRequestedFeatures(page);
+  await gotoApp(page, 'renderTest=1&recover=0');
+  await waitForBespokeReady(page);
+  expect(await requestedFeatures(page)).toEqual([[]]);
+  const timings = await page.evaluate(() => window.__bespoke?.getGpuPassTimings());
+  expect(timings?.state).toBe('off');
+  await expect(page.locator('#gpuProfileHud')).toHaveCount(0);
+});
+
+test('?gpuProfile=1 times the main 2D pass and the analyzer FFT on the GPU', async ({ page }) => {
+  test.skip(testRenderer() !== 'webgpu', 'requires a WebGPU-capable browser');
+  await recordRequestedFeatures(page);
+  await gotoApp(page, 'renderTest=1&recover=0&gpuProfile=1');
+  await waitForBespokeReady(page);
+  expect(await requestedFeatures(page)).toEqual([['timestamp-query']]);
+  // Dock the live analyzer (title bar "Analyzer" button) so frames also run the FFT compute pass.
+  await page.locator('#canvas').click({ position: { x: 300, y: 20 } });
+
+  // Readbacks resolve a few frames late; draw until both passes have been timed.
+  await expect
+    .poll(
+      async () => {
+        const timings = await page.evaluate(() => {
+          window.__bespoke?.renderFrame();
+          return window.__bespoke?.getGpuPassTimings();
+        });
+        return timings ? Math.min(timings.main2d.samples, timings.analyzerFft.samples) : 0;
+      },
+      { timeout: 15000 },
+    )
+    .toBeGreaterThan(2);
+  const timings = await page.evaluate(() => window.__bespoke?.getGpuPassTimings());
+  expect(timings?.state).toBe('active');
+  for (const pass of [timings?.main2d, timings?.analyzerFft]) {
+    expect(pass?.avgMs).toBeGreaterThanOrEqual(0);
+    expect(pass?.maxMs).toBeGreaterThanOrEqual(pass?.lastMs ?? 0);
+    expect(pass?.maxMs).toBeLessThan(1000);
+  }
+  await expect(page.locator('#gpuProfileHud')).toContainText('2d:');
+  expect(await page.evaluate(() => window.__bespoke?.getGpuHealth().uncapturedErrorCount)).toBe(0);
+});
+
+test('?gpuProfile=1 on WebGL2 reports unsupported', async ({ page }) => {
+  test.skip(testRenderer() !== 'webgl', 'the WebGL2 projects');
+  await gotoApp(page, 'recover=0&gpuProfile=1');
+  await waitForBespokeReady(page);
+  expect((await page.evaluate(() => window.__bespoke?.getGpuPassTimings()))?.state).toBe('unsupported');
+  await expect(page.locator('#gpuProfileHud')).toContainText('no timestamp-query');
+});

@@ -2,7 +2,7 @@
  * BespokeSynth WASM - WebGPU Renderer: per-frame submission
  *
  * Geometry (paths, SDF shapes, text, shader quads) is built by BatchedRenderer2D; this file
- * maps its pipelines to render2d.wgsl entry points and submits a frame.
+ * submits a frame with the pipeline built for each BatchPipeline (Render2DShaders.h).
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -23,42 +23,8 @@ namespace bespoke
 
       WGPURenderPipeline WebGPURenderer::pipelineFor(BatchPipeline pipeline) const
       {
-         switch (pipeline)
-         {
-            case BatchPipeline::Solid: return mPipelines.solid;
-            case BatchPipeline::PixelText: return mPipelines.pixel_text;
-            case BatchPipeline::SdfText: return mPipelines.sdf_text;
-            case BatchPipeline::SdfShape: return mPipelines.sdf_shape;
-            case BatchPipeline::DotGrid: return mPipelines.dot_grid;
-            case BatchPipeline::KnobHighlight: return mPipelines.knob_highlight;
-            case BatchPipeline::DialTicks: return mPipelines.dial_ticks;
-            case BatchPipeline::WireGlow: return mPipelines.wire_glow;
-            case BatchPipeline::ConnectionPulse: return mPipelines.connection_pulse;
-            case BatchPipeline::SliderTrack: return mPipelines.slider_track;
-            case BatchPipeline::SliderFill: return mPipelines.slider_fill;
-            case BatchPipeline::SliderHandle: return mPipelines.slider_handle;
-            case BatchPipeline::Button: return mPipelines.button;
-            case BatchPipeline::ButtonHover: return mPipelines.button_hover;
-            case BatchPipeline::ToggleSwitch: return mPipelines.toggle_switch;
-            case BatchPipeline::ToggleThumb: return mPipelines.toggle_thumb;
-            case BatchPipeline::VUMeter: return mPipelines.vu_meter;
-            case BatchPipeline::ADSRGrid: return mPipelines.adsr_grid;
-            case BatchPipeline::PanelBackground: return mPipelines.panel_background;
-            case BatchPipeline::PanelBordered: return mPipelines.panel_bordered;
-            case BatchPipeline::LEDOn: return mPipelines.led_indicator;
-            case BatchPipeline::LEDOff: return mPipelines.led_off;
-            case BatchPipeline::SpectrumBar: return mPipelines.spectrum_bar;
-            case BatchPipeline::SpectrumPeak: return mPipelines.spectrum_peak;
-            case BatchPipeline::ProgressBar: return mPipelines.progress_bar;
-            case BatchPipeline::ModWheel: return mPipelines.mod_wheel;
-            case BatchPipeline::ScopeGrid: return mPipelines.scope_grid;
-            case BatchPipeline::FaderGroove: return mPipelines.fader_groove;
-            case BatchPipeline::FaderCap: return mPipelines.fader_cap;
-            case BatchPipeline::LiveWaveform: return mPipelines.live_waveform;
-            case BatchPipeline::LiveSpectrum: return mPipelines.live_spectrum;
-            case BatchPipeline::Count: break;
-         }
-         return nullptr;
+         const size_t index = static_cast<size_t>(pipeline);
+         return index < mPipelines.size() ? mPipelines[index] : nullptr;
       }
 
       bool WebGPURenderer::hasPipeline(BatchPipeline pipeline) const
@@ -117,7 +83,7 @@ namespace bespoke
 
       bool WebGPURenderer::drawLiveWaveform(float x, float y, float w, float h, const Color& traceColor)
       {
-         if (!mPipelines.live_waveform || !mAnalyzerPipeline)
+         if (!pipelineFor(BatchPipeline::LiveWaveform) || !mAnalyzerPipeline)
             return false;
          // fs_live_waveform only reads the sample buffer, but it is refreshed by the same upload.
          mAnalyzerRequested = true;
@@ -127,7 +93,7 @@ namespace bespoke
 
       bool WebGPURenderer::drawLiveSpectrum(float x, float y, float w, float h)
       {
-         if (!mPipelines.live_spectrum || !mAnalyzerPipeline)
+         if (!pipelineFor(BatchPipeline::LiveSpectrum) || !mAnalyzerPipeline)
             return false;
          mAnalyzerRequested = true;
          // Same base color drawSpectrum() passes to its bar/peak shaders.

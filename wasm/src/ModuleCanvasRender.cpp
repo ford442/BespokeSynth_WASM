@@ -54,10 +54,13 @@ namespace bespoke
          renderer.rect(0, 0, w, kTitleBarHeight);
          renderer.fill();
 
-         // Title bar bottom border
+         // Title bar bottom border: the row just under the bar. A 1px line centred on a whole
+         // pixel has both neighbouring pixel centres on its edges, and GL (origin bottom-left)
+         // and WebGPU (origin top-left) break that tie on opposite rows; centring it on the
+         // pixel row draws the same row on both backends.
          renderer.strokeColor(Color(0.3f, 0.3f, 0.35f, 1.0f));
          renderer.strokeWidth(1.0f);
-         renderer.line(0, kTitleBarHeight, w, kTitleBarHeight);
+         renderer.line(0, kTitleBarHeight + 0.5f, w, kTitleBarHeight + 0.5f);
 
          // Logo / title
          if (viewWidth >= 360)

@@ -172,12 +172,24 @@ static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatu
             requiredLimits.maxTextureDimension2D = adapterLimits.maxTextureDimension2D;
          }
 
-         // No features are required: nothing uses timestamp queries or filtered
-         // float32 textures. A consumer (e.g. a timestamp-query frame-time HUD)
-         // should enable its feature only when it is switched on.
+         // No features are required. timestamp-query is requested only for ?gpuProfile=1 and
+         // only when the adapter offers it (GpuPassTimer); otherwise the device has none.
          WGPUDeviceDescriptor deviceDesc = {};
          deviceDesc.label = WGPUStringView{ "BespokeSynth WASM device", strlen("BespokeSynth WASM device") };
          deviceDesc.requiredLimits = &requiredLimits;
+         static const WGPUFeatureName kProfilingFeatures[] = { WGPUFeatureName_TimestampQuery };
+         if (context->gpuProfilingRequested())
+         {
+            if (wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery))
+            {
+               deviceDesc.requiredFeatureCount = 1;
+               deviceDesc.requiredFeatures = kProfilingFeatures;
+            }
+            else
+            {
+               printf("WebGPUContext: ?gpuProfile=1 but the adapter has no timestamp-query; pass timings are off\n");
+            }
+         }
 
          // Set up error callback in device descriptor
          deviceDesc.uncapturedErrorCallbackInfo.callback = deviceErrorCallback;
@@ -256,6 +268,7 @@ void WebGPUContext::releaseGpuResources()
       wgpuCommandEncoderRelease(mCurrentEncoder);
       mCurrentEncoder = nullptr;
    }
+   mPassTimer.release();
    if (mSurface)
    {
       wgpuSurfaceRelease(mSurface);
@@ -416,6 +429,9 @@ void WebGPUContext::onDeviceReady()
 
    // Error callback was already set in device descriptor
 
+   if (mGpuProfilingRequested && wgpuDeviceHasFeature(mDevice, WGPUFeatureName_TimestampQuery))
+      mPassTimer.create(mDevice);
+
    printf("WebGPUContext: Getting surface capabilities...\n");
    WGPUSurfaceCapabilities caps = {};
    const bool capsOk = wgpuSurfaceGetCapabilities(mSurface, mAdapter, &caps) == WGPUStatus_Success;
@@ -443,6 +459,14 @@ void WebGPUContext::onDeviceReady()
    printf("WebGPUContext: Device ready, initialization complete\n");
    if (mOnComplete)
       mOnComplete(true);
+}
+
+bespoke::wasm::GpuProfilingState WebGPUContext::gpuProfilingState() const
+{
+   using bespoke::wasm::GpuProfilingState;
+   if (!mGpuProfilingRequested)
+      return GpuProfilingState::Off;
+   return mPassTimer.active() ? GpuProfilingState::Active : GpuProfilingState::Unsupported;
 }
 
 void WebGPUContext::assignAdapter(WGPUAdapter adapter)
@@ -522,6 +546,7 @@ void WebGPUContext::reconfigureSurface()
 
 WGPURenderPassEncoder WebGPUContext::beginFrame()
 {
+   mPassTimer.beginFrame();
    if (!mSurface)
    {
       printf("WebGPUContext: ERROR - Surface is null in beginFrame\n");
@@ -616,6 +641,7 @@ WGPURenderPassEncoder WebGPUContext::beginFrame()
    WGPURenderPassDescriptor passDesc = {};
    passDesc.colorAttachmentCount = 1;
    passDesc.colorAttachments = &colorAttachment;
+   passDesc.timestampWrites = mPassTimer.writesFor(bespoke::wasm::GpuPass::Main2D);
 
    mCurrentPass = wgpuCommandEncoderBeginRenderPass(mCurrentEncoder, &passDesc);
    if (!mCurrentPass)
@@ -637,12 +663,15 @@ void WebGPUContext::endFrame()
 
    if (mCurrentEncoder)
    {
+      // Last encoder of the frame: the analyzer's compute pass was submitted before it.
+      mPassTimer.encodeResolve(mCurrentEncoder);
       WGPUCommandBufferDescriptor cmdBufDesc = {};
       WGPUCommandBuffer cmdBuf = wgpuCommandEncoderFinish(mCurrentEncoder, &cmdBufDesc);
       wgpuQueueSubmit(mQueue, 1, &cmdBuf);
       wgpuCommandBufferRelease(cmdBuf);
       wgpuCommandEncoderRelease(mCurrentEncoder);
       mCurrentEncoder = nullptr;
+      mPassTimer.afterSubmit();
    }
 
    if (mCurrentView)

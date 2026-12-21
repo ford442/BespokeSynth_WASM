@@ -10,6 +10,8 @@
     "build:wasm:debug": "cd wasm && ./build.sh Debug",
     "build:wasm:profile": "cd wasm && ./build.sh Profile",
     "sync:font": "python3 scripts/sync_pixel_font_shader.py",
+    "gen:glsl": "cargo run --quiet --release --locked --manifest-path tools/wgsl_to_glsl/Cargo.toml -- --out-dir wasm/shaders/glsl render2d=wasm/shaders/render2d.wgsl",
+    "test:glsl": "cargo run --quiet --release --locked --manifest-path tools/wgsl_to_glsl/Cargo.toml -- --check --out-dir wasm/shaders/glsl render2d=wasm/shaders/render2d.wgsl",
     "build:webpack": "webpack --mode production",
     "build:web-only": "npm run build:webpack",
     "dev": "webpack serve --mode development",

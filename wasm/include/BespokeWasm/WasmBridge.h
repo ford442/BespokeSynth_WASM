@@ -48,6 +48,13 @@ EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void);
 // 0 = low power (default), 1 = high performance. Read when the renderer is created.
 EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference);
 EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void);
+// ?gpuProfile=1: 1 requests timestamp-query at the next WebGPU init (only if the adapter has it).
+EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_profiling(int enabled);
+// 0 = off, 1 = asked for but unavailable (no timestamp-query, or WebGL2), 2 = timing passes.
+EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_profiling_state(void);
+// One stat of a timed pass (GpuPass: 0 main 2D render pass, 1 analyzer FFT compute pass).
+// field: 0 last ms, 1 average ms, 2 max ms, 3 sample count. -1 for an unknown pass or field.
+EMSCRIPTEN_KEEPALIVE double bespoke_get_gpu_pass_timing(int pass, int field);
 EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height);
 
 // Host-layer diagnostics (single input/render path verification)
