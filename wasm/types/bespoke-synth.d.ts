@@ -244,6 +244,7 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_modules_json(): number;
     /** Modules with their controls as ParamDescriptors describe them (src/app/outline.ts). */
     _bespoke_get_outline_json(): number;
+    _bespoke_set_reduced_motion(enabled: number): void;
 
     // Recording (docs/wasm/samples.md#recording)
     /** Arms (1) or disarms (0) a module's main Audio output for stem recording; 1 when it changed. */

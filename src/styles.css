@@ -755,12 +755,12 @@ body {
 }
 
 .btn-play {
-    background: #4CAF50;
+    background: #2e7d32;
     color: white;
 }
 
 .btn-play:hover {
-    background: #45a049;
+    background: #27692b;
 }
 
 .btn-play:active {
@@ -768,12 +768,12 @@ body {
 }
 
 .btn-stop {
-    background: #f44336;
+    background: #c62828;
     color: white;
 }
 
 .btn-stop:hover {
-    background: #da190b;
+    background: #b71c1c;
 }
 
 .btn-stop:active {
@@ -1049,7 +1049,7 @@ body {
 
 #footer .info {
     font-size: 12px;
-    color: #888;
+    color: #a0a0aa;
 }
 
 .audio-health-hud {
@@ -1338,4 +1338,92 @@ body {
 #exportProgress {
     width: 100%;
     height: 10px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#canvas:focus-visible {
+    outline: 3px solid #7fb4ff;
+    outline-offset: -3px;
+}
+
+/* The parameter outline: out of sight until the keyboard is in it (src/ui/paramOutline.ts). */
+.param-outline {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.param-outline:focus-within {
+    top: 48px;
+    left: 8px;
+    width: min(340px, calc(100% - 16px));
+    height: auto;
+    max-height: calc(100% - 56px);
+    overflow: auto;
+    clip-path: none;
+    padding: 8px 12px;
+    background: #24262d;
+    border: 1px solid #5a5a66;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    z-index: 900;
+}
+
+.param-outline h2 {
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+.param-outline summary {
+    min-height: 44px;
+    line-height: 44px;
+    cursor: pointer;
+}
+
+.param-outline__row {
+    display: grid;
+    grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 4em;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 13px;
+}
+
+.param-outline__row select {
+    grid-column: 2 / 4;
+    min-height: 44px;
+    background: #31353f;
+    color: #f0f0f4;
+    border: 1px solid #5a5a66;
+    border-radius: 4px;
+}
+
+.param-outline__row input[type="range"] {
+    width: 100%;
+    min-height: 44px;
+}
+
+.param-outline :focus-visible {
+    outline: 2px solid #7fb4ff;
+    outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

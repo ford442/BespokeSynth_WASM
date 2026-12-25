@@ -87,7 +87,8 @@ export function setupAudioStatusIndicator(monitor: AudioStatusMonitor, backendNo
     // 'suspended' is only a warning after Play (the evaluator downgrades it to idle before).
     const showBanner = status.level === 'warn' || status.level === 'error';
     if (status.state !== dismissedState) dismissedState = null;
-    text.textContent = status.message;
+    // Only on a change: the banner is an alert, and a rewrite would be read out again.
+    if (text.textContent !== status.message) text.textContent = status.message;
     banner.dataset.level = status.level;
     banner.hidden = !showBanner || dismissedState === status.state;
   });

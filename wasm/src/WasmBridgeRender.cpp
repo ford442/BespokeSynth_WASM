@@ -199,7 +199,7 @@ namespace
       auto& state = runtimeState();
       gHostRenderCallCount.fetch_add(1, std::memory_order_relaxed);
       // Render-test scenes are regression fixtures: shader animation stays at t = 0 so frames compare pixel for pixel.
-      if (!state.renderTestMode)
+      if (!state.renderTestMode && !state.reducedMotion)
          state.renderTime += gFrameDeltaSeconds;
       state.renderer->beginFrame(state.width, state.height,
                                  static_cast<float>(emscripten_get_device_pixel_ratio()),
@@ -284,6 +284,12 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_live_redraw_hz(float hz)
 EMSCRIPTEN_KEEPALIVE int bespoke_get_host_render_skip_count(void)
 {
    return static_cast<int>(runtimeState().redraw.skippedCount());
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_set_reduced_motion(int enabled)
+{
+   runtimeState().reducedMotion = enabled != 0;
+   requestRedraw();
 }
 
 EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void)

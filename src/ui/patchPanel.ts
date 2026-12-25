@@ -235,16 +235,22 @@ export function createPatchStatusHelpers(): {
 } {
   const patchStatusTimerRef: { current: number | null } = { current: null };
 
+  // In the page before the first message: a live region added with its text is often not read.
+  const ensureToast = (): HTMLElement => {
+    const existing = document.getElementById('patch-status-toast');
+    if (existing) return existing;
+    const toast = document.createElement('div');
+    toast.id = 'patch-status-toast';
+    toast.className = 'patch-status-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toast);
+    return toast;
+  };
+  if (typeof document !== 'undefined') ensureToast();
+
   const showPatchStatus = (message: string, durationMs = 3200): void => {
-    let toast = document.getElementById('patch-status-toast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'patch-status-toast';
-      toast.className = 'patch-status-toast';
-      toast.setAttribute('role', 'status');
-      toast.setAttribute('aria-live', 'polite');
-      document.body.appendChild(toast);
-    }
+    const toast = ensureToast();
     toast.textContent = message;
     toast.classList.add('visible');
     if (patchStatusTimerRef.current !== null) window.clearTimeout(patchStatusTimerRef.current);

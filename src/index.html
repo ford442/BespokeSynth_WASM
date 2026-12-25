@@ -27,7 +27,8 @@
             </div>
         </header>
         <main id="canvas-container">
-            <canvas id="canvas"></canvas>
+            <canvas id="canvas" tabindex="0" role="application" aria-label="Patch canvas" aria-describedby="canvasHelp">The patch is drawn on a canvas, which this browser cannot show.</canvas>
+            <p id="canvasHelp" class="sr-only">Modules and their cables. Press / to add a module. Press Tab to reach every module's controls as sliders and lists.</p>
             <div id="status">
                 <div class="status-header">Initializing BespokeSynth</div>
                 <div class="status-subheader">Setting up renderer and audio...</div>

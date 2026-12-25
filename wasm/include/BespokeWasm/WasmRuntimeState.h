@@ -71,6 +71,8 @@ namespace bespoke::wasm
       int height = 600;
       InitPhase initPhase = InitPhase::NotStarted;
       float renderTime = 0.0f;
+      /** The system asks for less motion: shader animation holds still. */
+      bool reducedMotion = false;
       /** Whether a frame is drawn at all: idle patches draw nothing (bespoke_render_if_needed). */
       RedrawGovernor redraw;
       /** Adapter preference for the next WebGPU init: 0 = low power (default), 1 = high performance. */
