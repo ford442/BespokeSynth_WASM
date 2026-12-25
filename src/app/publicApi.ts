@@ -20,6 +20,7 @@ import type { MpeSettings } from '../mpe/mpeSettings';
 import { switchAudioPreference, type AudioBackendId } from '../audio/audioMode';
 import { readEngineStats } from '../audio/engineStats';
 import { readGpuPassTimings } from '../gpuProfile';
+import { colorModeFromCode } from '../colorMode';
 import { downloadOfflineWav, renderOfflineWav } from '../samples/offlineExport';
 import { parsePatchFragment, writeShareUrl } from '../samples/patchShare';
 import { importAudioFile } from '../samples/sampleIo';
@@ -157,6 +158,10 @@ export function createPublicApi(app: BespokeSynthApp) {
       mod?._bespoke_set_font_test_visible(visible ? 1 : 0);
       mod?._bespoke_render();
     },
+    /** Layout size in CSS pixels, exact backing size, and backing pixels per CSS pixel. */
+    getCanvasSize: () => app.getCanvasSize(),
+    /** What the WebGPU canvas is presented as (?color=); always 'srgb' on WebGL2. */
+    getColorMode: () => colorModeFromCode(app.getModule()?._bespoke_get_color_mode() ?? 0),
     renderFrame: () => app.getModule()?._bespoke_render(),
     /** Frames drawn since the counters were reset; an idle patch draws none (render_if_needed). */
     getHostRenderCount: () => app.getModule()?._bespoke_get_host_render_count() ?? 0,
@@ -170,6 +175,9 @@ export function createPublicApi(app: BespokeSynthApp) {
       renderCalls: app.getModule()?._bespoke_get_host_render_count() ?? 0,
       skippedCalls: app.getModule()?._bespoke_get_host_render_skip_count() ?? 0,
       needsRedraw: (app.getModule()?._bespoke_needs_redraw() ?? 0) === 1,
+      /** Shader pipelines still compiling; what they draw is missing until this is 0. */
+      pendingPipelines: app.getModule()?._bespoke_get_pending_pipeline_count() ?? 0,
+      compatibilityAdapter: (app.getModule()?._bespoke_uses_compatibility_adapter() ?? 0) === 1,
       gpuPowerPreference: (app.getModule()?._bespoke_get_gpu_power_preference() ?? 0) === 1 ? 'high' : 'low',
     }),
     /** Advances on every change the saved patch could show; equal values mean no edit happened. */

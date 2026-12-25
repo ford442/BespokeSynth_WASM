@@ -231,7 +231,7 @@ void bespoke_process_events(void);  // Process async WebGPU events
 
 // Rendering
 void bespoke_render(void);
-void bespoke_resize(int width, int height);
+void bespoke_resize(int width, int height, int pixelWidth, int pixelHeight, float pixelRatio);
 
 // Input
 void bespoke_mouse_move(int x, int y);
@@ -328,7 +328,7 @@ The WebGPU renderer implements a NanoVG-like API for 2D UI rendering:
 - `fill()`, `stroke()` - Drawing operations
 - `text()` - Text rendering
 - `drawKnob()`, `drawSlider()`, `drawVUMeter()` - UI controls
-- `drawCableWithSag()` - Patch cables with physics simulation
+- `WidgetPainter::drawCables()` - All patch cables of a frame, in two draw calls
 
 ### Shader Pipeline
 
@@ -337,11 +337,9 @@ Shaders are written in WGSL (WebGPU Shading Language) and located in `wasm/shade
 - `vs_main` - Vertex shader for 2D rendering
 - `fs_solid` - Solid color fragment shader
 - `fs_knob_highlight` - 3D radial gradient for knobs
-- `fs_wire_glow` - Glowing cable effect
+- `fs_cable_glow/core` - Patch cables
 - `fs_slider_track/fill/handle` - Slider components
-- `fs_neon_wire` - Animated rainbow wire effect
-- `fs_beat_pulse` - Pulsing ring animation
-- And 40+ more specialized shaders
+- And about 20 more widget, text and analyzer shaders
 
 ### Audio System
 

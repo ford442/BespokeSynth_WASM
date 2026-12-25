@@ -166,6 +166,22 @@ namespace bespoke
          {
             calls.push_back({ "quad", kind, x, y, w, h, mState.fill });
          }
+         void drawCableStrip(CablePass pass, const CableStrip& strip) override
+         {
+            // x, y: the lowest point of the strip; w: half width; h: dash period.
+            float lowX = 0.0f;
+            float lowY = -1e9f;
+            for (size_t i = 0; i < strip.count; ++i)
+            {
+               if (strip.points[i * 2 + 1] > lowY)
+               {
+                  lowX = strip.points[i * 2];
+                  lowY = strip.points[i * 2 + 1];
+               }
+            }
+            calls.push_back({ pass == CablePass::Glow ? "cableGlow" : "cableCore", ShaderKind::Solid, lowX, lowY,
+                              strip.halfWidth, strip.dashPeriod, strip.color });
+         }
          Color currentFillColor() const override { return mState.fill; }
 
          void setDebugMode(WebGLDebugMode mode) override { debugMode = mode; }

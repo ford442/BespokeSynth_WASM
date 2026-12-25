@@ -431,8 +431,14 @@
                 function resizeCanvas() {
                     const container = document.getElementById('canvas-container');
                     if (!container || !canvas) return;
-                    canvas.width = container.clientWidth;
-                    canvas.height = container.clientHeight;
+                    const w = Math.max(1, container.clientWidth);
+                    const h = Math.max(1, container.clientHeight);
+                    const ratio = window.devicePixelRatio || 1;
+                    const pw = Math.max(1, Math.round(w * ratio));
+                    const ph = Math.max(1, Math.round(h * ratio));
+                    if (canvas.width !== pw) canvas.width = pw;
+                    if (canvas.height !== ph) canvas.height = ph;
+                    Module._bespoke_resize(w, h, pw, ph, ratio);
                 }
                 resizeCanvas();
                 window.addEventListener('resize', resizeCanvas);
@@ -444,8 +450,9 @@
                 }
 
                 // Async initialization with event pumping
-                const w = canvas.clientWidth;
-                const h = canvas.clientHeight;
+                const container = document.getElementById('canvas-container');
+                const w = Math.max(1, container.clientWidth);
+                const h = Math.max(1, container.clientHeight);
                 console.log('Starting bespoke_init', w, h);
                 if (Module._bespoke_init) Module._bespoke_init(w, h, 44100, 512);
 

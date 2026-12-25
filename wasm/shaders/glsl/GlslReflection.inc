@@ -4,18 +4,10 @@
 
 static const GlslBindingName kRender2dGlslBindings[] = {
    { "vs_main", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
-   { "fs_textured", 0, 2, GlslBindingKind::CombinedSampler, "_group_0_binding_2_fs" },
-   { "fs_connection_pulse", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
+   { "fs_cable_core", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
    { "fs_slider_fill", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
    { "fs_button_hover", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_text_glow", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
    { "fs_progress_bar", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_neon_wire", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_beat_pulse", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_gradient_bg", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_metallic_knob", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_spectrum_circular", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_active_glow", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
    { "fs_sdf_text", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
    { "fs_sdf_text", 0, 2, GlslBindingKind::CombinedSampler, "_group_0_binding_2_fs" },
 };

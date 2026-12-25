@@ -12,13 +12,12 @@
 // Mathematical constants
 const PI: f32 = 3.14159265;
 const TWO_PI: f32 = 6.28318530;
-const HALF_PI: f32 = 1.57079632;
 
 struct VertexInput {
     @location(0) position: vec2<f32>,
     @location(1) texcoord: vec2<f32>,
     @location(2) color: vec4<f32>,
-    // SDF shapes / dot grid only: (half width, half height, radius, stroke width) in px.
+    // Per-shape parameters in px (Vertex2D::shape in Renderer2D.h).
     @location(3) shape: vec4<f32>,
 };
 
@@ -42,6 +41,114 @@ struct Uniforms {
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 
+// ============================================================================
+// OUTPUT COLOR
+// ============================================================================
+// What the canvas is presented as: 0 = sRGB, 1 = display-p3, 2 = display-p3 with values above 1.0
+// for HDR displays (?color=p3|hdr). WebGPURendererPipelines.cpp replaces this line when it
+// creates the module; the checked-in value, and WebGL2, are always 0.
+const OUTPUT_COLOR_MODE: u32 = 0u;
+// Encoded value a fully lit glow, meter or clip light reaches in mode 2 (1.0 is SDR white).
+const HDR_PEAK: f32 = 1.6;
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+
+fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
+    return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), c * 12.92, c <= vec3<f32>(0.0031308));
+}
+
+// Every fragment shader returns through present() or present_vivid(). Colors are authored in sRGB;
+// on a display-p3 canvas they are converted, so they look the same.
+fn present(color: vec4<f32>) -> vec4<f32> {
+    if (OUTPUT_COLOR_MODE == 0u) {
+        return color;
+    }
+    let linear = srgb_to_linear(clamp(color.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+    let p3 = vec3<f32>(
+        dot(linear, vec3<f32>(0.8224621, 0.1775380, 0.0)),
+        dot(linear, vec3<f32>(0.0331941, 0.9668058, 0.0)),
+        dot(linear, vec3<f32>(0.0170827, 0.0723974, 0.9105199))
+    );
+    return vec4<f32>(linear_to_srgb(clamp(p3, vec3<f32>(0.0), vec3<f32>(1.0))), color.a);
+}
+
+// Things that emit light (glow, meters, clip lights) keep their numbers and so land on the wider
+// primaries; in HDR what is bright goes past SDR white. Dark greys (unlit segments) do neither.
+fn present_vivid(color: vec4<f32>) -> vec4<f32> {
+    if (OUTPUT_COLOR_MODE == 0u) {
+        return color;
+    }
+    if (OUTPUT_COLOR_MODE == 1u) {
+        return color;
+    }
+    let brightest = max(color.r, max(color.g, color.b));
+    return vec4<f32>(color.rgb * mix(1.0, HDR_PEAK, smoothstep(0.4, 0.8, brightest)), color.a);
+}
+
+// ============================================================================
+// EDGES
+// ============================================================================
+// The size of a screen pixel in the units of `v`: the gradient's length, so diagonals are as
+// sharp as axis-aligned edges.
+fn pixel_size(v: f32) -> f32 {
+    return max(length(vec2<f32>(dpdx(v), dpdy(v))), 1e-4);
+}
+
+// Coverage of a pixel whose centre is `d` outside (negative: inside) an edge.
+fn edge_coverage(d: f32, pixel: f32) -> f32 {
+    return clamp(0.5 - d / pixel, 0.0, 1.0);
+}
+
+fn rounded_box_coverage(p: vec2<f32>, half_size: vec2<f32>, radius: f32, pixel: f32) -> f32 {
+    let q = abs(p) - half_size + vec2<f32>(radius);
+    let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    return edge_coverage(d, pixel);
+}
+
+// How much of a pixel centred `p` from the middle of a span the span covers (also when it is
+// thinner than the pixel).
+fn span_coverage(p: f32, half_size: f32, pixel: f32) -> f32 {
+    let overlap = min(p + pixel * 0.5, half_size) - max(p - pixel * 0.5, -half_size);
+    return clamp(overlap / pixel, 0.0, 1.0);
+}
+
+// A line a pixel wide at 0
+fn line_coverage(p: f32, pixel: f32) -> f32 {
+    return clamp(1.0 - abs(p) / pixel, 0.0, 1.0);
+}
+
+// drawQuad widgets: position inside the widget (0..1), and offset from its middle in px.
+fn widget_uv(input: VertexOutput) -> vec2<f32> {
+    return clamp(input.texcoord, vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn widget_offset(input: VertexOutput) -> vec2<f32> {
+    return (input.texcoord - vec2<f32>(0.5)) * input.shape.xy;
+}
+
+fn widget_box_coverage(input: VertexOutput) -> f32 {
+    let p = widget_offset(input);
+    let half_size = input.shape.xy * 0.5;
+    return span_coverage(p.x, half_size.x, pixel_size(p.x)) * span_coverage(p.y, half_size.y, pixel_size(p.y));
+}
+
+// The widget's box with corners rounded by `fraction` of its short side.
+fn widget_corner_coverage(input: VertexOutput, fraction: f32) -> f32 {
+    let p = widget_offset(input);
+    let radius = fraction * min(input.shape.x, input.shape.y);
+    return rounded_box_coverage(p, input.shape.xy * 0.5, radius, pixel_size(p.x));
+}
+
+// Lines a pixel wide every `spacing` of the widget, edges included.
+fn grid_lines(input: VertexOutput, spacing: f32) -> f32 {
+    let cell = input.texcoord / spacing;
+    let p = (cell - round(cell)) * spacing * input.shape.xy;
+    let offset = widget_offset(input);
+    return max(line_coverage(p.x, pixel_size(offset.x)), line_coverage(p.y, pixel_size(offset.y)));
+}
+
 // Vertex shader for basic 2D rendering
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
@@ -62,7 +169,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 // Fragment shader for solid color
 @fragment
 fn fs_solid(input: VertexOutput) -> @location(0) vec4<f32> {
-    return input.color;
+    return present(input.color);
 }
 
 // Rounded rect / circle as one quad (BatchedRenderer2D): texcoord is the offset from the
@@ -81,7 +188,7 @@ fn fs_sdf_shape(input: VertexOutput) -> @location(0) vec4<f32> {
     if (coverage <= 0.0) {
         discard;
     }
-    return vec4<f32>(input.color.rgb, input.color.a * coverage);
+    return present(vec4<f32>(input.color.rgb, input.color.a * coverage));
 }
 
 // Path strokes (BatchedRenderer2D::stroke): each segment is a quad widened by a 1px fringe,
@@ -96,7 +203,7 @@ fn fs_aa_stroke(input: VertexOutput) -> @location(0) vec4<f32> {
     if (coverage <= 0.0) {
         discard;
     }
-    return vec4<f32>(input.color.rgb, input.color.a * coverage);
+    return present(vec4<f32>(input.color.rgb, input.color.a * coverage));
 }
 
 // Canvas dot grid as one quad: texcoord counts cells from a dot, shape is
@@ -110,377 +217,223 @@ fn fs_dot_grid(input: VertexOutput) -> @location(0) vec4<f32> {
     if (coverage <= 0.0) {
         discard;
     }
-    return vec4<f32>(input.color.rgb, input.color.a * coverage);
+    return present(vec4<f32>(input.color.rgb, input.color.a * coverage));
 }
 
-// Fragment shader with texture
+// SDF text atlas (fs_sdf_text)
 @group(0) @binding(1) var textureSampler: sampler;
 @group(0) @binding(2) var textureData: texture_2d<f32>;
 
-@fragment
-fn fs_textured(input: VertexOutput) -> @location(0) vec4<f32> {
-    let texColor = textureSample(textureData, textureSampler, input.texcoord);
-    return texColor * input.color;
+// ============================================================================
+// CABLES
+// ============================================================================
+// BatchedRenderer2D::drawCableStrip builds one mitred strip per cable. texcoord is the distance
+// along the cable and the signed distance across it, in px; shape is (core half width, cable
+// length, dash period or 0, 0). The strip runs past both ends to leave room for round caps.
+
+// Distance from the centre line of the cable, or of its nearest dash (half of every period).
+fn cable_distance(along: f32, across: f32, shape: vec4<f32>) -> f32 {
+    var past = max(max(-along, along - shape.y), 0.0);
+    if (shape.z > 0.0) {
+        let from_dash = abs(along - shape.z * round(along / shape.z));
+        past = max(past, from_dash - shape.z * 0.25);
+    }
+    return length(vec2<f32>(max(past, 0.0), across));
 }
 
-// Knob highlight shader
+// Coverage of a core `half_width` px wide. One thinner than a pixel is drawn a pixel wide and
+// proportionally fainter, so a zoomed-out cable stays an even line.
+fn cable_core_coverage(d: f32, half_width: f32, pixel: f32) -> f32 {
+    let drawn = max(half_width, pixel * 0.5);
+    return clamp(0.5 - (d - drawn) / pixel, 0.0, 1.0) * (half_width / drawn);
+}
+
+@fragment
+fn fs_cable_glow(input: VertexOutput) -> @location(0) vec4<f32> {
+    let half_width = input.shape.x;
+    let d = cable_distance(input.texcoord.x, input.texcoord.y, input.shape);
+    // From the core's edge outwards; the core itself is drawn over it.
+    let falloff = clamp(1.0 - (d - half_width) / (half_width * 2.0), 0.0, 1.0);
+    if (falloff <= 0.0) {
+        discard;
+    }
+    return present_vivid(vec4<f32>(input.color.rgb, input.color.a * 0.4 * falloff * falloff));
+}
+
+@fragment
+fn fs_cable_core(input: VertexOutput) -> @location(0) vec4<f32> {
+    let half_width = input.shape.x;
+    let pixel = pixel_size(input.texcoord.y);
+    let d = cable_distance(input.texcoord.x, input.texcoord.y, input.shape);
+    let coverage = cable_core_coverage(d, half_width, pixel);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    // Round in section: lit along the middle, darker towards the edges.
+    let across = clamp(input.texcoord.y / max(half_width, pixel), -1.0, 1.0);
+    let shade = 1.0 - 0.35 * across * across;
+    // A slow brightening that travels from source to destination.
+    let pulse = sin(input.texcoord.x * 0.05 - uniforms.time * 5.0) * 0.5 + 0.5;
+    let lit = input.color.rgb * shade + vec3<f32>(pulse * 0.1 * shade);
+    return present(vec4<f32>(lit, input.color.a * coverage));
+}
+
+// ============================================================================
+// WIDGETS (BatchedRenderer2D::drawQuad)
+// ============================================================================
+// texcoord spans the widget 0..1 and shape.xy is its size in px. The quad is a pixel larger on
+// each side, so edges are covered by the pixels they touch wherever the widget sits. Edge widths
+// come from derivatives, never from a fraction of the widget, so they are a pixel at any zoom.
+
+// Knob face
 @fragment
 fn fs_knob_highlight(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Create radial gradient for 3D effect
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Highlight at top-left
-    let lightDir = normalize(vec2<f32>(-0.5, -0.5));
-    let normal = normalize(input.texcoord - center);
-    let highlight = max(0.0, dot(normal, lightDir));
-
-    var color = input.color;
-    color.r = color.r + highlight * 0.3;
-    color.g = color.g + highlight * 0.3;
-    color.b = color.b + highlight * 0.3;
-
-    // Darken at edges
-    let edgeDark = smoothstep(0.3, 0.5, dist);
-    color.r = color.r * (1.0 - edgeDark * 0.3);
-    color.g = color.g * (1.0 - edgeDark * 0.3);
-    color.b = color.b * (1.0 - edgeDark * 0.3);
-
-    return color;
+    let p = widget_offset(input);
+    let radius = 0.5 * min(input.shape.x, input.shape.y);
+    let coverage = edge_coverage(length(p) - radius, pixel_size(p.x));
+    if (coverage <= 0.0) {
+        discard;
+    }
+    // Lit from the top left, darker towards the rim
+    let highlight = max(0.0, dot(p, vec2<f32>(-0.70710678, -0.70710678)) / max(length(p), 1e-4));
+    let rim = smoothstep(0.6, 1.0, length(p) / max(radius, 1e-4));
+    let rgb = (input.color.rgb + vec3<f32>(highlight * 0.3)) * (1.0 - rim * 0.3);
+    return present(vec4<f32>(rgb, input.color.a * coverage));
 }
 
-// Wire/cable shader with glow
+// Rotary dial tick marks: 11 over the knob's 270 degree travel
 @fragment
-fn fs_wire_glow(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Distance from center of wire (v = 0.5 is center)
-    let dist = abs(input.texcoord.y - 0.5) * 2.0;
-
-    // Core wire
-    let coreWidth = 0.3;
-    let core = smoothstep(coreWidth, 0.0, dist);
-
-    // Glow
-    let glowWidth = 1.0;
-    let glow = smoothstep(glowWidth, 0.0, dist) * 0.5;
-
-    var color = input.color;
-    color.a = color.a * (core + glow);
-
-    return color;
+fn fs_dial_ticks(input: VertexOutput) -> @location(0) vec4<f32> {
+    let p = widget_offset(input);
+    let size = min(input.shape.x, input.shape.y);
+    let pixel = pixel_size(p.x);
+    // Turned so the travel runs from -3/4 pi to 3/4 pi around straight up, clear of atan2's seam.
+    let angle = atan2(p.x, -p.y);
+    let step_angle = 1.5 * PI / 10.0;
+    let nearest = clamp(round(angle / step_angle), -5.0, 5.0) * step_angle;
+    let direction = vec2<f32>(sin(nearest), -cos(nearest));
+    let along = dot(p, direction);
+    let across = p.x * direction.y - p.y * direction.x;
+    let half_size = vec2<f32>(size * 0.03, max(size * 0.01, pixel * 0.5));
+    let coverage = rounded_box_coverage(vec2<f32>(along - size * 0.45, across), half_size, 0.0, pixel);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    return present(vec4<f32>(input.color.rgb, input.color.a * coverage));
 }
 
-// VU meter segment shader
+// VU meter segment
 @fragment
 fn fs_vu_meter(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Add subtle gradient
-    let gradient = 1.0 - input.texcoord.y * 0.3;
-
-    var color = input.color;
-    color.r = color.r * gradient;
-    color.g = color.g * gradient;
-    color.b = color.b * gradient;
-
-    // Add subtle glow at edges
-    let edgeDist = min(input.texcoord.x, 1.0 - input.texcoord.x);
-    let edgeGlow = smoothstep(0.0, 0.1, edgeDist);
-    color.a = color.a * edgeGlow;
-
-    return color;
+    let uv = widget_uv(input);
+    let gradient = 1.0 - uv.y * 0.3;
+    return present_vivid(vec4<f32>(input.color.rgb * gradient, input.color.a * widget_box_coverage(input)));
 }
 
-// Animated connection pulse
-@fragment
-fn fs_connection_pulse(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Animate along the wire
-    let pulse = sin(input.texcoord.x * 10.0 - uniforms.time * 5.0) * 0.5 + 0.5;
-
-    var color = input.color;
-    color.r = color.r + pulse * 0.2;
-    color.g = color.g + pulse * 0.2;
-    color.b = color.b + pulse * 0.2;
-
-    return color;
-}
-
-// ============================================================================
-// CONTROL PANEL SHADERS
-// ============================================================================
-
-// Slider track shader with gradient and 3D inset effect
+// Slider track with a 3D inset
 @fragment
 fn fs_slider_track(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Create 3D inset effect
-    let topShadow = smoothstep(0.0, 0.15, input.texcoord.y);
-    let bottomHighlight = smoothstep(1.0, 0.85, input.texcoord.y);
-    let leftShadow = smoothstep(0.0, 0.1, input.texcoord.x);
-    let rightHighlight = smoothstep(1.0, 0.9, input.texcoord.x);
-
-    var color = input.color;
-    // Apply inset shadow at top and left
-    let shadowAmount = (1.0 - topShadow) * 0.3 + (1.0 - leftShadow) * 0.2;
-    color.r = color.r * (1.0 - shadowAmount);
-    color.g = color.g * (1.0 - shadowAmount);
-    color.b = color.b * (1.0 - shadowAmount);
-
-    // Apply highlight at bottom and right
-    let highlightAmount = (1.0 - bottomHighlight) * 0.15 + (1.0 - rightHighlight) * 0.1;
-    color.r = min(1.0, color.r + highlightAmount);
-    color.g = min(1.0, color.g + highlightAmount);
-    color.b = min(1.0, color.b + highlightAmount);
-
-    return color;
+    let uv = widget_uv(input);
+    // The bevel is as deep on the ends as along the sides.
+    let depth = max(0.15 * min(input.shape.x, input.shape.y), 1.0);
+    let from_start = clamp(uv * input.shape.xy / depth, vec2<f32>(0.0), vec2<f32>(1.0));
+    let from_end = clamp((vec2<f32>(1.0) - uv) * input.shape.xy / depth, vec2<f32>(0.0), vec2<f32>(1.0));
+    let shadow = (1.0 - from_start.y) * 0.3 + (1.0 - from_start.x) * 0.2;
+    let highlight = (1.0 - from_end.y) * 0.15 + (1.0 - from_end.x) * 0.1;
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * (1.0 - shadow) + vec3<f32>(highlight));
+    return present(vec4<f32>(rgb, input.color.a * widget_box_coverage(input)));
 }
 
-// Slider fill shader with animated gradient
+// Slider fill with an animated gradient
 @fragment
 fn fs_slider_fill(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Vertical gradient for 3D raised effect
-    let gradient = 1.0 - input.texcoord.y * 0.4 + 0.2;
-
-    // Subtle horizontal shimmer animation
-    let shimmer = sin(input.texcoord.x * 20.0 + uniforms.time * 2.0) * 0.05 + 1.0;
-
-    var color = input.color;
-    color.r = min(1.0, color.r * gradient * shimmer);
-    color.g = min(1.0, color.g * gradient * shimmer);
-    color.b = min(1.0, color.b * gradient * shimmer);
-
-    return color;
+    let uv = widget_uv(input);
+    // Vertical gradient for a raised look, and a faint horizontal shimmer
+    let gradient = 1.2 - uv.y * 0.4;
+    let shimmer = sin(uv.x * 20.0 + uniforms.time * 2.0) * 0.05 + 1.0;
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * gradient * shimmer);
+    return present(vec4<f32>(rgb, input.color.a * widget_box_coverage(input)));
 }
 
-// Slider handle/thumb shader with metallic look
+// Slider handle: a pill with a metallic sheen
 @fragment
 fn fs_slider_handle(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Metallic gradient based on angle
-    let angle = atan2(input.texcoord.y - 0.5, input.texcoord.x - 0.5);
-    let metallic = sin(angle * 2.0 + 1.0) * 0.15 + 0.85;
-
-    // Top-left highlight for 3D effect
-    let lightDir = normalize(vec2<f32>(-0.6, -0.6));
-    let normal = normalize(input.texcoord - center);
-    let highlight = pow(max(0.0, dot(normal, lightDir)), 2.0);
-
-    var color = input.color;
-    color.r = min(1.0, color.r * metallic + highlight * 0.4);
-    color.g = min(1.0, color.g * metallic + highlight * 0.4);
-    color.b = min(1.0, color.b * metallic + highlight * 0.4);
-
-    // Circular mask with soft edge
-    let edge = smoothstep(0.5, 0.45, dist);
-    color.a = color.a * edge;
-
-    return color;
+    let p = widget_offset(input);
+    let half_size = input.shape.xy * 0.5;
+    let coverage = rounded_box_coverage(p, half_size, min(half_size.x, half_size.y), pixel_size(p.x));
+    if (coverage <= 0.0) {
+        discard;
+    }
+    let centred = widget_uv(input) - vec2<f32>(0.5);
+    let metallic = sin(atan2(centred.y, centred.x) * 2.0 + 1.0) * 0.15 + 0.85;
+    let facing = max(0.0, dot(centred, vec2<f32>(-0.70710678, -0.70710678)) / max(length(centred), 1e-4));
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * metallic + vec3<f32>(facing * facing * 0.4));
+    return present(vec4<f32>(rgb, input.color.a * coverage));
 }
 
-// Button shader with pressed state support
-// Use texcoord.x > 0.5 for pressed state indication
+// Button: a bevel lit from above (the painter darkens the color of a pressed one)
 @fragment
 fn fs_button(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Determine if button is in pressed state (signaled by extra param in u coord)
-    let isPressed = input.texcoord.x > 0.9;
-
-    // 3D bevel effect - reverses when pressed
-    var topLight: f32;
-    var bottomDark: f32;
-    if (isPressed) {
-        topLight = smoothstep(0.0, 0.2, input.texcoord.y) * 0.3;
-        bottomDark = smoothstep(1.0, 0.8, input.texcoord.y) * 0.2;
-    } else {
-        topLight = (1.0 - smoothstep(0.0, 0.2, input.texcoord.y)) * 0.25;
-        bottomDark = (1.0 - smoothstep(1.0, 0.8, input.texcoord.y)) * 0.3;
-    }
-
-    var color = input.color;
-    color.r = min(1.0, max(0.0, color.r + topLight - bottomDark));
-    color.g = min(1.0, max(0.0, color.g + topLight - bottomDark));
-    color.b = min(1.0, max(0.0, color.b + topLight - bottomDark));
-
-    // Pressed darkening
-    if (isPressed) {
-        color.r = color.r * 0.85;
-        color.g = color.g * 0.85;
-        color.b = color.b * 0.85;
-    }
-
-    return color;
+    let uv = widget_uv(input);
+    let top_light = (1.0 - smoothstep(0.0, 0.2, uv.y)) * 0.25;
+    let bottom_dark = (1.0 - smoothstep(0.0, 0.2, 1.0 - uv.y)) * 0.3;
+    let rgb = clamp(input.color.rgb + vec3<f32>(top_light - bottom_dark), vec3<f32>(0.0), vec3<f32>(1.0));
+    return present(vec4<f32>(rgb, input.color.a * widget_corner_coverage(input, 0.15)));
 }
 
-// Button hover glow effect
+// Button hover: a pulsing light, stronger at the edges
 @fragment
 fn fs_button_hover(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Pulsing glow effect
     let pulse = sin(uniforms.time * 3.0) * 0.1 + 0.9;
-
-    // Edge glow
-    let edgeX = min(input.texcoord.x, 1.0 - input.texcoord.x);
-    let edgeY = min(input.texcoord.y, 1.0 - input.texcoord.y);
-    let edge = min(edgeX, edgeY);
-    let glow = smoothstep(0.0, 0.15, edge);
-
-    var color = input.color;
-    color.r = min(1.0, color.r * pulse + (1.0 - glow) * 0.2);
-    color.g = min(1.0, color.g * pulse + (1.0 - glow) * 0.2);
-    color.b = min(1.0, color.b * pulse + (1.0 - glow) * 0.3);
-
-    return color;
+    let uv = widget_uv(input);
+    let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    let glow = 1.0 - smoothstep(0.0, 0.15, edge);
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * pulse + vec3<f32>(0.2, 0.2, 0.3) * glow);
+    return present(vec4<f32>(rgb, input.color.a * widget_corner_coverage(input, 0.15)));
 }
 
-// Toggle switch shader
+// Toggle switch track: a pill 0.6 of the widget's height
 @fragment
 fn fs_toggle_switch(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Track background with rounded ends
-    let trackHeight = 0.6;
-    let trackTop = 0.5 - trackHeight * 0.5;
-    let trackBottom = 0.5 + trackHeight * 0.5;
-
-    let inTrackY = step(trackTop, input.texcoord.y) * step(input.texcoord.y, trackBottom);
-
-    // Rounded ends using circles at left and right
-    let leftCenter = vec2<f32>(0.15, 0.5);
-    let rightCenter = vec2<f32>(0.85, 0.5);
-    let radius = trackHeight * 0.5;
-
-    let inLeftCircle = step(distance(input.texcoord, leftCenter), radius);
-    let inRightCircle = step(distance(input.texcoord, rightCenter), radius);
-    let inMiddle = step(0.15, input.texcoord.x) * step(input.texcoord.x, 0.85) * inTrackY;
-
-    let inTrack = max(max(inLeftCircle, inRightCircle), inMiddle);
-
-    var color = input.color;
-    color.a = color.a * inTrack;
-
-    // Subtle 3D inset
-    let shadow = smoothstep(trackTop, trackTop + 0.1, input.texcoord.y) * 0.2;
-    color.r = color.r * (0.8 + shadow);
-    color.g = color.g * (0.8 + shadow);
-    color.b = color.b * (0.8 + shadow);
-
-    return color;
+    let p = widget_offset(input);
+    let half_height = input.shape.y * 0.3;
+    let half_size = vec2<f32>(max(input.shape.x * 0.5 - input.shape.y * 0.2, half_height), half_height);
+    let coverage = rounded_box_coverage(p, half_size, half_height, pixel_size(p.x));
+    if (coverage <= 0.0) {
+        discard;
+    }
+    // Inset: darker under the top edge
+    let shade = 0.8 + smoothstep(-half_height, -half_height * 0.67, p.y) * 0.2;
+    return present(vec4<f32>(input.color.rgb * shade, input.color.a * coverage));
 }
 
-// Toggle switch thumb/handle
+// Toggle switch thumb
 @fragment
 fn fs_toggle_thumb(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Circular thumb with gradient
-    let gradient = 1.2 - input.texcoord.y * 0.4;
-
-    // Highlight
-    let lightDir = normalize(vec2<f32>(-0.5, -0.7));
-    let normal = normalize(input.texcoord - center);
-    let highlight = pow(max(0.0, dot(normal, lightDir)), 1.5) * 0.4;
-
-    var color = input.color;
-    color.r = min(1.0, color.r * gradient + highlight);
-    color.g = min(1.0, color.g * gradient + highlight);
-    color.b = min(1.0, color.b * gradient + highlight);
-
-    // Soft circular edge
-    let edge = smoothstep(0.5, 0.4, dist);
-    color.a = color.a * edge;
-
-    return color;
+    let p = widget_offset(input);
+    let radius = 0.45 * min(input.shape.x, input.shape.y);
+    let coverage = edge_coverage(length(p) - radius, pixel_size(p.x));
+    if (coverage <= 0.0) {
+        discard;
+    }
+    let gradient = 1.2 - widget_uv(input).y * 0.4;
+    let facing = max(0.0, dot(p, vec2<f32>(-0.58123819, -0.81373347)) / max(length(p), 1e-4));
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * gradient + vec3<f32>(pow(facing, 1.5) * 0.4));
+    return present(vec4<f32>(rgb, input.color.a * coverage));
 }
 
-// ADSR Envelope display shader
-@fragment
-fn fs_adsr_envelope(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Envelope visualization - filled area below curve
-    let envValue = input.texcoord.y;
-
-    // Gradient fill from bottom - brighter near the envelope curve
-    let fillGradient = smoothstep(0.0, 1.0, input.texcoord.y);
-
-    var color = input.color;
-    color.r = color.r * (0.5 + fillGradient * 0.5);
-    color.g = color.g * (0.5 + fillGradient * 0.5);
-    color.b = color.b * (0.5 + fillGradient * 0.5);
-
-    // Brighter at the envelope curve edge
-    let curveEdge = 1.0 - envValue;
-    let edgeBrightness = smoothstep(0.04, 0.0, curveEdge);
-    color.r = min(1.0, color.r + edgeBrightness * 0.4);
-    color.g = min(1.0, color.g + edgeBrightness * 0.4);
-    color.b = min(1.0, color.b + edgeBrightness * 0.4);
-
-    return color;
-}
-
-// ADSR grid/background shader
+// ADSR background: quarter grid lines
 @fragment
 fn fs_adsr_grid(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Grid lines
-    let gridSpacing = 0.25;
-    let lineWidth = 0.01;
-
-    let gridX = abs(fract(input.texcoord.x / gridSpacing + 0.5) - 0.5) * gridSpacing;
-    let gridY = abs(fract(input.texcoord.y / gridSpacing + 0.5) - 0.5) * gridSpacing;
-
-    let lineX = smoothstep(lineWidth, 0.0, gridX);
-    let lineY = smoothstep(lineWidth, 0.0, gridY);
-    let grid = max(lineX, lineY);
-
-    var color = input.color;
-    color.r = color.r + grid * 0.15;
-    color.g = color.g + grid * 0.15;
-    color.b = color.b + grid * 0.15;
-
-    return color;
+    let grid = grid_lines(input, 0.25);
+    return present(vec4<f32>(input.color.rgb + vec3<f32>(grid * 0.15), input.color.a * widget_box_coverage(input)));
 }
 
-// Waveform display shader
-@fragment
-fn fs_waveform(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Centered waveform - calculate distance from center line
-    let centerDist = abs(input.texcoord.y - 0.5);
-
-    // Waveform thickness with glow
-    let coreWidth = 0.02;
-    let glowWidth = 0.1;
-
-    let core = smoothstep(coreWidth, 0.0, centerDist);
-    let glow = smoothstep(glowWidth, 0.0, centerDist) * 0.4;
-
-    var color = input.color;
-    let intensity = core + glow;
-    color.a = color.a * intensity;
-
-    // Brighter core
-    color.r = min(1.0, color.r + core * 0.3);
-    color.g = min(1.0, color.g + core * 0.3);
-    color.b = min(1.0, color.b + core * 0.3);
-
-    return color;
-}
-
-// Waveform filled display (for audio visualization)
-@fragment
-fn fs_waveform_filled(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Gradient from center outward
-    let centerDist = abs(input.texcoord.y - 0.5) * 2.0;
-    let gradient = 1.0 - centerDist * 0.5;
-
-    var color = input.color;
-    color.r = color.r * gradient;
-    color.g = color.g * gradient;
-    color.b = color.b * gradient;
-
-    // Soft edge at amplitude boundary
-    let edge = smoothstep(1.0, 0.95, centerDist);
-    color.a = color.a * edge;
-
-    return color;
-}
-
-// Spectrum analyzer bar shader
+// Spectrum analyzer bar
 @fragment
 fn fs_spectrum_bar(input: VertexOutput) -> @location(0) vec4<f32> {
-    return spectrum_bar_color(input.texcoord, input.color);
+    let color = spectrum_bar_color(widget_uv(input), input.color);
+    return present(vec4<f32>(color.rgb, color.a * widget_box_coverage(input)));
 }
 
 // uv spans one bar (0..1 across, 0 at the bar top); shared with fs_live_spectrum.
@@ -511,675 +464,136 @@ fn spectrum_bar_color(uv: vec2<f32>, baseColor: vec4<f32>) -> vec4<f32> {
 
     // 3D raised effect
     let leftHighlight = smoothstep(0.0, 0.2, uv.x) * 0.2;
-    let rightShadow = smoothstep(1.0, 0.8, uv.x) * 0.15;
-    color.r = min(1.0, color.r + leftHighlight - rightShadow);
-    color.g = min(1.0, color.g + leftHighlight - rightShadow);
-    color.b = min(1.0, color.b + leftHighlight - rightShadow);
-
-    // Slight gap between bars
-    let gap = smoothstep(0.0, 0.05, uv.x) * smoothstep(1.0, 0.95, uv.x);
-    color.a = color.a * gap;
-
-    return color;
+    let rightShadow = smoothstep(0.0, 0.2, 1.0 - uv.x) * 0.15;
+    return vec4<f32>(min(vec3<f32>(1.0), color.rgb + vec3<f32>(leftHighlight - rightShadow)), color.a);
 }
 
 // Spectrum analyzer peak hold indicator
 @fragment
 fn fs_spectrum_peak(input: VertexOutput) -> @location(0) vec4<f32> {
-    return spectrum_peak_color(input.texcoord.y, input.color);
+    let color = spectrum_peak_color(widget_uv(input).y, input.color);
+    return present(vec4<f32>(color.rgb, color.a * widget_box_coverage(input)));
 }
 
 fn spectrum_peak_color(v: f32, baseColor: vec4<f32>) -> vec4<f32> {
     // Thin horizontal line with glow
-    let centerY = 0.5;
-    let dist = abs(v - centerY);
-
-    let core = smoothstep(0.15, 0.0, dist);
-    let glow = smoothstep(0.4, 0.0, dist) * 0.3;
-
-    var color = baseColor;
-    color.a = color.a * (core + glow);
-
-    return color;
+    let dist = abs(v - 0.5);
+    let core = 1.0 - smoothstep(0.0, 0.15, dist);
+    let glow = (1.0 - smoothstep(0.0, 0.4, dist)) * 0.3;
+    return vec4<f32>(baseColor.rgb, baseColor.a * min(core + glow, 1.0));
 }
 
-// Panel background with rounded corners shader
+// Panel background with rounded corners
 @fragment
 fn fs_panel_background(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Rounded corner calculation (assuming square panel)
-    let cornerRadius = 0.08;
-    let edgeX = min(input.texcoord.x, 1.0 - input.texcoord.x);
-    let edgeY = min(input.texcoord.y, 1.0 - input.texcoord.y);
-
-    // Check if in corner region
-    var alpha = 1.0;
-    if (edgeX < cornerRadius && edgeY < cornerRadius) {
-        let cornerDist = distance(
-            vec2<f32>(edgeX, edgeY),
-            vec2<f32>(cornerRadius, cornerRadius)
-        );
-        alpha = smoothstep(cornerRadius, cornerRadius - 0.01, cornerDist);
-    }
-
-    // Subtle gradient for depth
-    let gradient = 1.0 - input.texcoord.y * 0.1;
-
-    // Inner shadow at edges
-    let innerShadow = min(edgeX, edgeY);
-    let shadowIntensity = smoothstep(0.0, 0.05, innerShadow);
-
-    var color = input.color;
-    color.r = color.r * gradient * (0.9 + shadowIntensity * 0.1);
-    color.g = color.g * gradient * (0.9 + shadowIntensity * 0.1);
-    color.b = color.b * gradient * (0.9 + shadowIntensity * 0.1);
-    color.a = color.a * alpha;
-
-    return color;
+    let uv = widget_uv(input);
+    let size = min(input.shape.x, input.shape.y);
+    // Subtle gradient for depth, and an inner shadow along the edges
+    let gradient = 1.0 - uv.y * 0.1;
+    let inside = min(min(uv.x, 1.0 - uv.x) * input.shape.x, min(uv.y, 1.0 - uv.y) * input.shape.y);
+    let shade = 0.9 + smoothstep(0.0, max(size * 0.05, 1.0), inside) * 0.1;
+    return present(vec4<f32>(input.color.rgb * gradient * shade, input.color.a * widget_corner_coverage(input, 0.08)));
 }
 
-// Panel with border/outline shader
+// Panel with a brighter border
 @fragment
 fn fs_panel_bordered(input: VertexOutput) -> @location(0) vec4<f32> {
-    let borderWidth = 0.02;
-    let cornerRadius = 0.06;
-
-    let edgeX = min(input.texcoord.x, 1.0 - input.texcoord.x);
-    let edgeY = min(input.texcoord.y, 1.0 - input.texcoord.y);
-    let edge = min(edgeX, edgeY);
-
-    // Border detection
-    let isBorder = step(edge, borderWidth);
-
-    // Corner rounding
-    var alpha = 1.0;
-    if (edgeX < cornerRadius && edgeY < cornerRadius) {
-        let cornerDist = distance(
-            vec2<f32>(edgeX, edgeY),
-            vec2<f32>(cornerRadius, cornerRadius)
-        );
-        alpha = smoothstep(cornerRadius, cornerRadius - 0.01, cornerDist);
-    }
-
-    var color = input.color;
-    // Border is brighter
-    if (isBorder > 0.5) {
-        color.r = min(1.0, color.r + 0.3);
-        color.g = min(1.0, color.g + 0.3);
-        color.b = min(1.0, color.b + 0.3);
-    }
-    color.a = color.a * alpha;
-
-    return color;
+    let p = widget_offset(input);
+    let pixel = pixel_size(p.x);
+    let size = min(input.shape.x, input.shape.y);
+    let radius = size * 0.06;
+    let border = max(size * 0.015, pixel);
+    let half_size = input.shape.xy * 0.5;
+    let outer = rounded_box_coverage(p, half_size, radius, pixel);
+    let inner = rounded_box_coverage(p, half_size - vec2<f32>(border), max(radius - border, 0.0), pixel);
+    let rgb = min(vec3<f32>(1.0), input.color.rgb + vec3<f32>(0.3 * (1.0 - inner)));
+    return present(vec4<f32>(rgb, input.color.a * outer));
 }
 
-// Text glow effect shader
-@fragment
-fn fs_text_glow(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Assumes text is rendered with alpha channel
-    // Adds outer glow based on alpha
-
-    var color = input.color;
-
-    // Pulsing glow for emphasis
-    let pulse = sin(uniforms.time * 2.0) * 0.15 + 0.85;
-
-    // Distance-based glow (simulated - actual text needs distance field)
-    let glowIntensity = color.a * pulse;
-
-    color.r = min(1.0, color.r + glowIntensity * 0.2);
-    color.g = min(1.0, color.g + glowIntensity * 0.2);
-    color.b = min(1.0, color.b + glowIntensity * 0.3);
-
-    return color;
-}
-
-// Text shadow shader
-@fragment
-fn fs_text_shadow(input: VertexOutput) -> @location(0) vec4<f32> {
-    var color = vec4<f32>(0.0, 0.0, 0.0, input.color.a * 0.5);
-
-    // Soft shadow falloff
-    let shadowFalloff = smoothstep(1.0, 0.0, input.texcoord.y);
-    color.a = color.a * shadowFalloff;
-
-    return color;
-}
-
-// Progress bar shader
+// Progress bar with animated stripes
 @fragment
 fn fs_progress_bar(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Animated stripes for progress indication
-    let stripeWidth = 0.1;
-    let stripeAngle = 0.5; // 45 degrees approximately
-
-    let stripePos = input.texcoord.x + input.texcoord.y * stripeAngle - uniforms.time * 0.5;
-    let stripe = fract(stripePos / stripeWidth);
-    let stripePattern = smoothstep(0.4, 0.5, stripe) * smoothstep(0.6, 0.5, stripe);
-
-    var color = input.color;
-    color.r = min(1.0, color.r + stripePattern * 0.15);
-    color.g = min(1.0, color.g + stripePattern * 0.15);
-    color.b = min(1.0, color.b + stripePattern * 0.15);
-
-    // Vertical gradient for 3D effect
-    let gradient = 1.0 - input.texcoord.y * 0.3;
-    color.r = color.r * gradient;
-    color.g = color.g * gradient;
-    color.b = color.b * gradient;
-
-    return color;
+    let uv = widget_uv(input);
+    let stripe = fract((uv.x + uv.y * 0.5 - uniforms.time * 0.5) / 0.1);
+    let stripes = 1.0 - smoothstep(0.0, 0.1, abs(stripe - 0.5));
+    let gradient = 1.0 - uv.y * 0.3;
+    let rgb = min(vec3<f32>(1.0), input.color.rgb + vec3<f32>(stripes * 0.15)) * gradient;
+    return present(vec4<f32>(rgb, input.color.a * widget_box_coverage(input)));
 }
 
-// Oscilloscope/scope display shader
-@fragment
-fn fs_scope_display(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Phosphor glow effect like old CRT oscilloscope
-    let centerDist = abs(input.texcoord.y - 0.5);
-
-    // Beam core (bright)
-    let beamWidth = 0.015;
-    let beam = smoothstep(beamWidth, 0.0, centerDist);
-
-    // Phosphor glow (wider, dimmer)
-    let glowWidth = 0.08;
-    let glow = smoothstep(glowWidth, 0.0, centerDist) * 0.3;
-
-    // Afterglow trail (very wide, very dim)
-    let trailWidth = 0.15;
-    let trail = smoothstep(trailWidth, 0.0, centerDist) * 0.1;
-
-    let intensity = beam + glow + trail;
-
-    var color = input.color;
-    // Phosphor green tint
-    color.r = color.r * intensity * 0.3;
-    color.g = color.g * intensity;
-    color.b = color.b * intensity * 0.4;
-    color.a = color.a * intensity;
-
-    return color;
-}
-
-// Scope grid overlay shader
+// Scope grid overlay: major, minor and centre lines
 @fragment
 fn fs_scope_grid(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Major grid lines
-    let majorSpacing = 0.25;
-    let majorLineWidth = 0.003;
-
-    let majorGridX = abs(fract(input.texcoord.x / majorSpacing + 0.5) - 0.5) * majorSpacing;
-    let majorGridY = abs(fract(input.texcoord.y / majorSpacing + 0.5) - 0.5) * majorSpacing;
-
-    let majorLineX = smoothstep(majorLineWidth, 0.0, majorGridX);
-    let majorLineY = smoothstep(majorLineWidth, 0.0, majorGridY);
-    let majorGrid = max(majorLineX, majorLineY);
-
-    // Minor grid lines
-    let minorSpacing = 0.05;
-    let minorLineWidth = 0.001;
-
-    let minorGridX = abs(fract(input.texcoord.x / minorSpacing + 0.5) - 0.5) * minorSpacing;
-    let minorGridY = abs(fract(input.texcoord.y / minorSpacing + 0.5) - 0.5) * minorSpacing;
-
-    let minorLineX = smoothstep(minorLineWidth, 0.0, minorGridX);
-    let minorLineY = smoothstep(minorLineWidth, 0.0, minorGridY);
-    let minorGrid = max(minorLineX, minorLineY) * 0.3;
-
-    // Center crosshair (brighter)
-    let centerX = smoothstep(0.005, 0.0, abs(input.texcoord.x - 0.5));
-    let centerY = smoothstep(0.005, 0.0, abs(input.texcoord.y - 0.5));
-    let centerCross = max(centerX, centerY) * 0.5;
-
-    let gridIntensity = max(max(majorGrid * 0.4, minorGrid), centerCross);
-
-    var color = input.color;
-    color.a = color.a * gridIntensity;
-
-    return color;
+    let p = widget_offset(input);
+    let pixel = pixel_size(p.x);
+    let centre = max(line_coverage(p.x, pixel), line_coverage(p.y, pixel));
+    let grid = max(max(grid_lines(input, 0.25) * 0.4, grid_lines(input, 0.05) * 0.15), centre * 0.5);
+    return present(vec4<f32>(input.color.rgb, input.color.a * grid * widget_box_coverage(input)));
 }
 
-// LED indicator shader
+// LED: body and highlight, lit or dark
+fn led_coverage(input: VertexOutput) -> f32 {
+    let p = widget_offset(input);
+    return edge_coverage(length(p) - 0.45 * min(input.shape.x, input.shape.y), pixel_size(p.x));
+}
+
+fn led_highlight(uv: vec2<f32>) -> f32 {
+    return 1.0 - smoothstep(0.0, 0.15, distance(uv, vec2<f32>(0.35, 0.35)));
+}
+
 @fragment
 fn fs_led_indicator(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // LED body
-    let body = smoothstep(0.5, 0.4, dist);
-
-    // Inner glow (lit state)
-    let innerGlow = smoothstep(0.3, 0.0, dist);
-
-    // Highlight reflection
-    let highlightPos = vec2<f32>(0.35, 0.35);
-    let highlightDist = distance(input.texcoord, highlightPos);
-    let highlight = smoothstep(0.15, 0.0, highlightDist) * 0.6;
-
-    var color = input.color;
-    color.r = min(1.0, color.r * (0.6 + innerGlow * 0.4) + highlight);
-    color.g = min(1.0, color.g * (0.6 + innerGlow * 0.4) + highlight);
-    color.b = min(1.0, color.b * (0.6 + innerGlow * 0.4) + highlight);
-    color.a = color.a * body;
-
-    return color;
+    let coverage = led_coverage(input);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    let uv = widget_uv(input);
+    let lit = 1.0 - smoothstep(0.0, 0.5, distance(uv, vec2<f32>(0.5, 0.5)));
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * (0.8 + lit * 0.2) + vec3<f32>(led_highlight(uv) * 0.4));
+    return present_vivid(vec4<f32>(rgb, input.color.a * coverage));
 }
 
-// LED indicator off state shader
 @fragment
 fn fs_led_off(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // LED body (darker when off)
-    let body = smoothstep(0.5, 0.4, dist);
-
-    // Subtle highlight even when off
-    let highlightPos = vec2<f32>(0.35, 0.35);
-    let highlightDist = distance(input.texcoord, highlightPos);
-    let highlight = smoothstep(0.15, 0.0, highlightDist) * 0.3;
-
-    var color = input.color;
-    color.r = color.r * 0.3 + highlight;
-    color.g = color.g * 0.3 + highlight;
-    color.b = color.b * 0.3 + highlight;
-    color.a = color.a * body;
-
-    return color;
+    let coverage = led_coverage(input);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    let rgb = input.color.rgb * 0.3 + vec3<f32>(led_highlight(widget_uv(input)) * 0.3);
+    return present(vec4<f32>(rgb, input.color.a * coverage));
 }
 
-// Rotary encoder/dial tick marks shader
-@fragment
-fn fs_dial_ticks(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let toCenter = input.texcoord - center;
-    let dist = length(toCenter);
-    let angle = atan2(toCenter.y, toCenter.x);
-
-    // Draw tick marks around the dial
-    let numTicks = 11.0;
-    let tickAngle = TWO_PI / numTicks;
-
-    // Only draw in valid angle range (270 degrees, from 135 to 405 degrees)
-    let startAngle = 0.75 * PI;
-    let validRange = step(startAngle, angle + PI) * step(angle + PI, 2.25 * PI);
-
-    // Tick positions
-    let tickPos = fract((angle + PI) / tickAngle);
-    let tickWidth = 0.05;
-    let tick = smoothstep(tickWidth, 0.0, abs(tickPos - 0.5) * 2.0 - (1.0 - tickWidth));
-
-    // Tick visible in outer ring
-    let innerRadius = 0.42;
-    let outerRadius = 0.48;
-    let inRing = step(innerRadius, dist) * step(dist, outerRadius);
-
-    var color = input.color;
-    color.a = color.a * tick * inRing;
-
-    return color;
-}
-
-// Fader groove/slot shader
+// Fader groove: a slot 0.3 of the widget's width, dark at the top
 @fragment
 fn fs_fader_groove(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Narrow vertical groove with 3D inset effect
-    let grooveWidth = 0.15;
-    let centerX = 0.5;
-
-    let distFromCenter = abs(input.texcoord.x - centerX);
-    let inGroove = smoothstep(grooveWidth, grooveWidth - 0.02, distFromCenter);
-
-    // 3D inset - dark at top of groove, light at bottom
-    let inset = input.texcoord.y * 0.3;
-
-    var color = input.color;
-    color.r = color.r * (0.7 + inset) * inGroove;
-    color.g = color.g * (0.7 + inset) * inGroove;
-    color.b = color.b * (0.7 + inset) * inGroove;
-    color.a = color.a * inGroove;
-
-    return color;
+    let p = widget_offset(input);
+    let half_size = vec2<f32>(input.shape.x * 0.15, input.shape.y * 0.5);
+    let coverage = rounded_box_coverage(p, half_size, min(half_size.x, half_size.y), pixel_size(p.x));
+    if (coverage <= 0.0) {
+        discard;
+    }
+    return present(vec4<f32>(input.color.rgb * (0.7 + widget_uv(input).y * 0.3), input.color.a * coverage));
 }
 
-// Fader cap/handle shader
+// Fader cap: rounded, metallic, with grip ridges
 @fragment
 fn fs_fader_cap(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Rectangular cap with rounded edges and metallic look
-    let cornerRadius = 0.1;
-    let edgeX = min(input.texcoord.x, 1.0 - input.texcoord.x);
-    let edgeY = min(input.texcoord.y, 1.0 - input.texcoord.y);
-
-    // Rounded corners
-    var alpha = 1.0;
-    if (edgeX < cornerRadius && edgeY < cornerRadius) {
-        let cornerDist = distance(
-            vec2<f32>(edgeX, edgeY),
-            vec2<f32>(cornerRadius, cornerRadius)
-        );
-        alpha = smoothstep(cornerRadius, cornerRadius - 0.02, cornerDist);
-    }
-
-    // Metallic horizontal gradient
-    let metallic = sin(input.texcoord.x * PI) * 0.15 + 0.85;
-
-    // Vertical highlight at top
-    let highlight = (1.0 - smoothstep(0.0, 0.3, input.texcoord.y)) * 0.25;
-
-    // Grip lines (horizontal ridges)
-    let gripSpacing = 0.12;
-    let gripLine = sin(input.texcoord.y / gripSpacing * TWO_PI) * 0.05;
-
-    var color = input.color;
-    color.r = min(1.0, color.r * metallic + highlight + gripLine);
-    color.g = min(1.0, color.g * metallic + highlight + gripLine);
-    color.b = min(1.0, color.b * metallic + highlight + gripLine);
-    color.a = color.a * alpha;
-
-    return color;
+    let uv = widget_uv(input);
+    let metallic = sin(uv.x * PI) * 0.15 + 0.85;
+    let highlight = (1.0 - smoothstep(0.0, 0.3, uv.y)) * 0.25;
+    let grip = sin(uv.y / 0.12 * TWO_PI) * 0.05;
+    let rgb = min(vec3<f32>(1.0), input.color.rgb * metallic + vec3<f32>(highlight + grip));
+    return present(vec4<f32>(rgb, input.color.a * widget_corner_coverage(input, 0.12)));
 }
 
-// Modulation wheel shader
+// Modulation wheel: a ridged cylinder
 @fragment
 fn fs_mod_wheel(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Wheel texture with horizontal ridges
-    let ridgeSpacing = 0.04;
-    let ridge = sin(input.texcoord.y / ridgeSpacing * PI) * 0.5 + 0.5;
-
-    // Curve effect for 3D cylinder appearance
-    let curveX = sin(input.texcoord.x * PI);
-    let lighting = 0.6 + curveX * 0.4;
-
-    var color = input.color;
-    color.r = color.r * lighting * (0.85 + ridge * 0.15);
-    color.g = color.g * lighting * (0.85 + ridge * 0.15);
-    color.b = color.b * lighting * (0.85 + ridge * 0.15);
-
-    return color;
-}
-
-// ============================================================================
-// NEW SHADERS - Enhanced Visual Effects
-// ============================================================================
-
-// Neon glow wire shader with animated gradient
-@fragment
-fn fs_neon_wire(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Distance from center of wire
-    let dist = abs(input.texcoord.y - 0.5) * 2.0;
-
-    // Animated rainbow gradient along the wire
-    let hue = fract(input.texcoord.x * 2.0 + uniforms.time * 0.5);
-    let rainbow = vec3<f32>(
-        sin(hue * TWO_PI) * 0.5 + 0.5,
-        sin((hue + 0.33) * TWO_PI) * 0.5 + 0.5,
-        sin((hue + 0.66) * TWO_PI) * 0.5 + 0.5
-    );
-
-    // Core wire
-    let coreWidth = 0.2;
-    let core = smoothstep(coreWidth, 0.0, dist);
-
-    // Neon glow
-    let glowWidth = 0.8;
-    let glow = smoothstep(glowWidth, 0.0, dist) * 0.7;
-
-    var color = input.color;
-    let intensity = core + glow;
-    color.r = min(1.0, rainbow.r * intensity * 2.0);
-    color.g = min(1.0, rainbow.g * intensity * 2.0);
-    color.b = min(1.0, rainbow.b * intensity * 2.0);
-    color.a = color.a * min(1.0, intensity * 1.5);
-
-    return color;
-}
-
-// Animated beat pulse shader
-@fragment
-fn fs_beat_pulse(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Pulsing ring effect
-    let pulseSpeed = 4.0;
-    let pulsePhase = fract(uniforms.time * pulseSpeed);
-    let pulseDist = abs(dist - pulsePhase * 0.5);
-    let pulse = smoothstep(0.1, 0.0, pulseDist);
-
-    // Center glow
-    let centerGlow = smoothstep(0.3, 0.0, dist);
-
-    var color = input.color;
-    let intensity = pulse * 0.8 + centerGlow * 0.4;
-    color.r = min(1.0, color.r + intensity);
-    color.g = min(1.0, color.g + intensity);
-    color.b = min(1.0, color.b + intensity);
-    color.a = color.a * (intensity + 0.3);
-
-    return color;
-}
-
-// Gradient background shader with animated noise
-@fragment
-fn fs_gradient_bg(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Vertical gradient
-    let gradient = 1.0 - input.texcoord.y * 0.8;
-
-    // Simple noise for texture
-    let noiseScale = 20.0;
-    let noise = fract(sin(dot(input.texcoord * noiseScale, vec2<f32>(12.9898, 78.233))) * 43758.5453);
-
-    // Animated subtle movement
-    let animNoise = fract(noise + uniforms.time * 0.1);
-
-    var color = input.color;
-    color.r = color.r * gradient * (0.95 + animNoise * 0.1);
-    color.g = color.g * gradient * (0.95 + animNoise * 0.1);
-    color.b = color.b * gradient * (0.95 + animNoise * 0.1);
-
-    return color;
-}
-
-// Metallic knob shader with brushed metal effect
-@fragment
-fn fs_metallic_knob(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let toCenter = input.texcoord - center;
-    let dist = length(toCenter);
-    let angle = atan2(toCenter.y, toCenter.x);
-
-    // Brushed metal effect using radial lines
-    let radialFreq = 60.0;
-    let radialLines = sin(angle * radialFreq) * 0.5 + 0.5;
-
-    // Circular grooves
-    let grooveFreq = 15.0;
-    let grooves = sin(dist * grooveFreq * TWO_PI) * 0.5 + 0.5;
-
-    // Metallic reflection based on angle
-    let reflection = sin(angle * 3.0 + uniforms.time * 0.5) * 0.3 + 0.7;
-
-    // Top highlight
-    let lightDir = normalize(vec2<f32>(-0.3, -0.7));
-    let normal = normalize(toCenter);
-    let highlight = pow(max(0.0, dot(normal, lightDir)), 3.0);
-
-    var color = input.color;
-    let metal = (radialLines * 0.1 + grooves * 0.05 + reflection * 0.85);
-    color.r = min(1.0, color.r * metal + highlight * 0.5);
-    color.g = min(1.0, color.g * metal + highlight * 0.5);
-    color.b = min(1.0, color.b * metal + highlight * 0.5);
-
-    // Circular mask
-    let edge = smoothstep(0.5, 0.48, dist);
-    color.a = color.a * edge;
-
-    return color;
-}
-
-// Drop shadow shader
-@fragment
-fn fs_drop_shadow(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Soft radial gradient for shadow
-    let shadowSoftness = 0.3;
-    let alpha = smoothstep(0.5, 0.5 - shadowSoftness, dist) * (1.0 - dist * 2.0);
-
-    var color = input.color;
-    color.a = color.a * alpha * 0.5;
-
-    return color;
-}
-
-// Frequency spectrum circular shader
-@fragment
-fn fs_spectrum_circular(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.5);
-    let toCenter = input.texcoord - center;
-    let dist = length(toCenter);
-    let angle = atan2(toCenter.y, toCenter.x);
-
-    // Normalize angle to 0-1 range
-    let normAngle = (angle + PI) / TWO_PI;
-
-    // Create frequency bars in circular arrangement
-    let freq = sin(normAngle * 20.0 + uniforms.time) * 0.5 + 0.5;
-    let barWidth = 0.02;
-    let inBar = step(abs(fract(normAngle * 16.0) - 0.5), barWidth * 8.0);
-
-    // Radial gradient based on frequency value
-    let barHeight = freq * 0.4;
-    let inHeight = step(dist, 0.2 + barHeight) * step(0.2, dist);
-
-    var color = input.color;
-    let hue = normAngle;
-    color.r = sin(hue * TWO_PI) * 0.5 + 0.5;
-    color.g = sin((hue + 0.33) * TWO_PI) * 0.5 + 0.5;
-    color.b = sin((hue + 0.66) * TWO_PI) * 0.5 + 0.5;
-    color.a = color.a * inBar * inHeight;
-
-    return color;
-}
-
-// Active control glow shader
-@fragment
-fn fs_active_glow(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Animated pulsing glow from center
-    let center = vec2<f32>(0.5, 0.5);
-    let dist = distance(input.texcoord, center);
-
-    // Pulsing animation
-    let pulse = sin(uniforms.time * 4.0) * 0.2 + 0.8;
-
-    // Radial glow falloff
-    let glow = smoothstep(0.5 * pulse, 0.0, dist);
-
-    // Ring effect
-    let ringDist = abs(dist - 0.3 * pulse);
-    let ring = smoothstep(0.05, 0.0, ringDist);
-
-    var color = input.color;
-    let intensity = glow * 0.5 + ring * 0.8;
-    color.r = min(1.0, color.r + intensity);
-    color.g = min(1.0, color.g + intensity);
-    color.b = min(1.0, color.b + intensity);
-    color.a = color.a * (glow * 0.6 + ring * 0.4);
-
-    return color;
-}
-
-// LCD display screen shader
-@fragment
-fn fs_lcd_screen(input: VertexOutput) -> @location(0) vec4<f32> {
-    // LCD pixel grid effect
-    let pixelSize = 0.005;
-    let pixelX = fract(input.texcoord.x / pixelSize);
-    let pixelY = fract(input.texcoord.y / pixelSize);
-
-    // Grid lines between pixels
-    let gridX = smoothstep(0.0, 0.3, pixelX) * smoothstep(1.0, 0.7, pixelX);
-    let gridY = smoothstep(0.0, 0.3, pixelY) * smoothstep(1.0, 0.7, pixelY);
-    let inPixel = gridX * gridY;
-
-    // Backlight gradient
-    let backlight = 0.1 + input.texcoord.y * 0.05;
-
-    var color = input.color;
-    color.r = color.r * inPixel * 0.8 + backlight;
-    color.g = color.g * inPixel * 0.9 + backlight;
-    color.b = color.b * inPixel * 0.8 + backlight;
-
-    return color;
-}
-
-// Vintage VU meter with needle
-@fragment
-fn fs_vintage_vu(input: VertexOutput) -> @location(0) vec4<f32> {
-    let center = vec2<f32>(0.5, 0.2);
-    let toPoint = input.texcoord - center;
-
-    // Arc shape (semi-circle)
-    let angle = atan2(toPoint.y, toPoint.x);
-    let inArc = step(-PI * 0.8, angle) * step(angle, -PI * 0.2);
-    let dist = length(toPoint);
-    let inRadius = step(0.15, dist) * step(dist, 0.45);
-
-    // Tick marks
-    let tickFreq = 10.0;
-    let tickPos = fract((angle + PI * 0.8) / (PI * 0.6) * tickFreq);
-    let inTick = step(0.85, tickPos) * step(0.4, dist) * step(dist, 0.45);
-
-    // Color zones (green to yellow to red)
-    let t = (angle + PI * 0.8) / (PI * 0.6);
-    var zoneColor: vec3<f32>;
-    if (t < 0.6) {
-        zoneColor = vec3<f32>(0.2, 0.8, 0.2); // Green
-    } else if (t < 0.85) {
-        zoneColor = vec3<f32>(0.9, 0.9, 0.2); // Yellow
-    } else {
-        zoneColor = vec3<f32>(0.9, 0.2, 0.2); // Red
-    }
-
-    var color = input.color;
-    color.r = zoneColor.r * inRadius * inArc * (1.0 - inTick * 0.7);
-    color.g = zoneColor.g * inRadius * inArc * (1.0 - inTick * 0.7);
-    color.b = zoneColor.b * inRadius * inArc * (1.0 - inTick * 0.7);
-    color.a = color.a * inArc * inRadius;
-
-    return color;
-}
-
-// XY pad / joystick control shader
-@fragment
-fn fs_xy_pad(input: VertexOutput) -> @location(0) vec4<f32> {
-    // Grid lines
-    let gridSpacing = 0.2;
-    let gridWidth = 0.01;
-
-    let gridX = abs(fract(input.texcoord.x / gridSpacing) - 0.5) * 2.0;
-    let gridY = abs(fract(input.texcoord.y / gridSpacing) - 0.5) * 2.0;
-
-    let inGridX = smoothstep(gridWidth, 0.0, abs(gridX - 0.5) * gridSpacing);
-    let inGridY = smoothstep(gridWidth, 0.0, abs(gridY - 0.5) * gridSpacing);
-    let grid = max(inGridX, inGridY);
-
-    // Crosshair at center
-    let centerDistX = abs(input.texcoord.x - 0.5);
-    let centerDistY = abs(input.texcoord.y - 0.5);
-    let crosshair = smoothstep(0.005, 0.0, centerDistX) + smoothstep(0.005, 0.0, centerDistY);
-
-    // 3D inset effect
-    let topShadow = smoothstep(0.0, 0.1, input.texcoord.y);
-    let leftShadow = smoothstep(0.0, 0.1, input.texcoord.x);
-    let shadow = (1.0 - topShadow) * 0.3 + (1.0 - leftShadow) * 0.2;
-
-    var color = input.color;
-    color.r = color.r * (1.0 - shadow) + grid * 0.15 + crosshair * 0.3;
-    color.g = color.g * (1.0 - shadow) + grid * 0.15 + crosshair * 0.3;
-    color.b = color.b * (1.0 - shadow) + grid * 0.15 + crosshair * 0.3;
-
-    return color;
+    let uv = widget_uv(input);
+    let ridge = sin(uv.y / 0.04 * PI) * 0.5 + 0.5;
+    let lighting = 0.6 + sin(uv.x * PI) * 0.4;
+    let rgb = input.color.rgb * lighting * (0.85 + ridge * 0.15);
+    return present(vec4<f32>(rgb, input.color.a * widget_box_coverage(input)));
 }
 
 // ============================================================================
@@ -1198,7 +612,7 @@ fn fs_sdf_text(input: VertexOutput) -> @location(0) vec4<f32> {
     let texelsPerPixel = fwidth(input.texcoord) * uniforms.atlasSize;
     let screenPxRange = max(uniforms.sdfPxRange / max(0.5 * (texelsPerPixel.x + texelsPerPixel.y), 1e-4), 1.0);
     let alpha = clamp(screenPxRange * (d - 0.5) + 0.5, 0.0, 1.0);
-    return vec4<f32>(input.color.rgb, input.color.a * alpha);
+    return present(vec4<f32>(input.color.rgb, input.color.a * alpha));
 }
 
 // ============================================================================
@@ -1254,7 +668,7 @@ fn fs_live_waveform(input: VertexOutput) -> @location(0) vec4<f32> {
     let coverage = clamp(1.0 - distPx, 0.0, 1.0);
 
     let background = vec4<f32>(0.1, 0.1, 0.1, 1.0);
-    return mix(background, vec4<f32>(input.color.rgb, 1.0), coverage * input.color.a);
+    return present(mix(background, vec4<f32>(input.color.rgb, 1.0), coverage * input.color.a));
 }
 
 // Quad-filling spectrum: one bar per bin with a 1px gap and a 2px peak cap,
@@ -1279,12 +693,12 @@ fn fs_live_spectrum(input: VertexOutput) -> @location(0) vec4<f32> {
     let barTop = 1.0 - value;
     if (y >= barTop && value > 0.0) {
         let localY = (y - barTop) / value;
-        return spectrum_bar_color(vec2<f32>(localX, localY), input.color);
+        return present(spectrum_bar_color(vec2<f32>(localX, localY), input.color));
     }
 
     let peakHeight = 2.0 * uvPerPixel.y;
     if (y >= barTop - peakHeight) {
-        return spectrum_peak_color((y - (barTop - peakHeight)) / peakHeight, input.color);
+        return present(spectrum_peak_color((y - (barTop - peakHeight)) / peakHeight, input.color));
     }
     return vec4<f32>(0.0);
 }
@@ -1413,6 +827,6 @@ fn fs_live_spectrum(input: VertexOutput) -> @location(0) vec4<f32> {
             return vec4<f32>(0.0, 0.0, 0.0, 0.0);
         }
 
-        return input.color;
+        return present(input.color);
     }
 // @pixel-font-glyph-data-end

@@ -38,29 +38,47 @@ namespace
    {
       RecordingRenderer recorder;
       WidgetPainter painter(recorder);
-      painter.drawWire(10.0f, 10.0f, 10.0f, 10.0f, Color(1, 0, 0, 1));
-      TEST("A zero-length wire draws nothing", recorder.calls.empty());
+      painter.drawCables(nullptr, 0);
+      TEST("No cables draw nothing", recorder.calls.empty());
 
-      painter.drawWire(0.0f, 0.0f, 30.0f, 40.0f, Color(1, 0, 0, 1), 2.0f);
-      const auto* glow = recorder.firstQuad(ShaderKind::WireGlow);
-      TEST("A wire is one glow and one pulse quad along its length, inside save/restore",
-           glow && std::fabs(glow->w - 50.0f) < 1e-4f && glow->y == -4.0f && glow->h == 8.0f &&
-           recorder.countQuads(ShaderKind::ConnectionPulse) == 1 && recorder.count("save") == 1 &&
-           recorder.count("restore") == 1);
-
-      recorder.calls.clear();
-      painter.drawCableWithSag(0.0f, 0.0f, 100.0f, 0.0f, Color(0, 1, 0, 1), 3.0f, 0.3f);
-      float lowest = 0.0f;
+      const Cable cables[] = {
+         { CableCurve(0.0f, 0.0f, 100.0f, 0.0f, 0.3f), Color(0, 1, 0, 1), 3.0f, false },
+         { CableCurve(0.0f, 50.0f, 100.0f, 90.0f, 0.3f), Color(1, 0, 0, 1), 3.0f, true },
+         { CableCurve(0.0f, 90.0f, 100.0f, 10.0f, 0.3f), Color(0, 0, 1, 1), 3.0f, false },
+      };
+      painter.drawCables(cables, 3);
+      std::string order;
       for (const auto& call : recorder.calls)
-         if (call.op == "translate")
-            lowest = std::max(lowest, call.y);
-      TEST("A sagging cable is 20 wire segments", recorder.countQuads(ShaderKind::WireGlow) == 20);
-      TEST("The cable sags below its endpoints", lowest > 10.0f && lowest < 30.0f);
+         order += call.op == "cableGlow" ? 'g' : call.op == "cableCore" ? 'c'
+                                                                        : '?';
+      TEST("All glows are drawn, then all cores", order == "gggccc");
+      TEST("The cable sags below its endpoints", recorder.calls[0].y > 10.0f && recorder.calls[0].y < 30.0f);
+      TEST("Only a feedback cable is dashed", recorder.calls[3].h == 0.0f && recorder.calls[4].h > 0.0f &&
+                                              recorder.calls[5].h == 0.0f);
 
       RecordingRenderer debug;
       debug.setDebugMode(WebGLDebugMode::ConnectionDebug);
-      WidgetPainter(debug).drawCableWithSag(0.0f, 0.0f, 100.0f, 0.0f, Color(0, 1, 0, 1));
+      WidgetPainter(debug).drawCables(cables, 1);
       TEST("ConnectionDebug marks both cable endpoints", debug.count("circle") == 2);
+
+      // Segment count follows the size on screen, and stays bounded.
+      const CableCurve tiny(0.0f, 0.0f, 12.0f, 4.0f, 0.2f);
+      const CableCurve usual(0.0f, 0.0f, 300.0f, 40.0f, 0.2f);
+      const CableCurve huge(0.0f, 0.0f, 30000.0f, 9000.0f, 0.2f);
+      TEST("A longer cable gets more segments", tiny.segments() < usual.segments() && usual.segments() < huge.segments());
+      TEST("Segments are bounded", tiny.segments() >= 1 && huge.segments() <= CableCurve::kMaxSegments);
+      // The chord never strays visibly from the curve: compare its midpoint with the curve's.
+      float worst = 0.0f;
+      const int segments = usual.segments();
+      for (int i = 0; i < segments; ++i)
+      {
+         float x0, y0, x1, y1, mx, my;
+         usual.point(static_cast<float>(i) / segments, x0, y0);
+         usual.point(static_cast<float>(i + 1) / segments, x1, y1);
+         usual.point((static_cast<float>(i) + 0.5f) / segments, mx, my);
+         worst = std::max(worst, std::hypot(mx - (x0 + x1) * 0.5f, my - (y0 + y1) * 0.5f));
+      }
+      TEST("Segments follow the curve to a fraction of a pixel", worst < 0.15f);
    }
 
    void testSlidersAndFaders()

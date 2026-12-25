@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Renderer specs: the subset the non-default browsers and backends run.
-const GPU_SPECS = ['basic.spec.ts', 'gpu-context.spec.ts', 'render-baselines.spec.ts'];
+const GPU_SPECS = ['basic.spec.ts', 'gpu-context.spec.ts', 'render-baselines.spec.ts', 'pixel-exact.spec.ts'];
 // Firefox and WebKit run the WebGL2 path only; the audio specs depend on Chromium's
 // AudioWorklet/SharedArrayBuffer behaviour and its fake media devices.
 const WEBGL_BROWSER_SPECS = [...GPU_SPECS, 'text-rendering.spec.ts'];

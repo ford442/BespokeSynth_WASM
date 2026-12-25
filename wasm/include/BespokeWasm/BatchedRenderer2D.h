@@ -38,8 +38,8 @@ namespace bespoke
          DotGrid,
          KnobHighlight,
          DialTicks,
-         WireGlow,
-         ConnectionPulse,
+         CableGlow,
+         CableCore,
          SliderTrack,
          SliderFill,
          SliderHandle,
@@ -147,6 +147,7 @@ namespace bespoke
          Color currentFillColor() const override { return mCurrentState.fillColor; }
          void drawDotGrid(float x, float y, float w, float h, float spacing, float originX, float originY,
                           float dotRadius) override;
+         void drawCableStrip(CablePass pass, const CableStrip& strip) override;
 
          void setDebugMode(WebGLDebugMode mode) override { mDebugMode = mode; }
          WebGLDebugMode getDebugMode() const override { return mDebugMode; }
@@ -198,6 +199,13 @@ namespace bespoke
             float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f, r = 0.0f;
          };
 
+         /** A point of the cable being built and its distance from the cable's start. */
+         struct CableJoint
+         {
+            float x, y;
+            float along;
+         };
+
          void flushBatch();
          void pushVertex(float x, float y, float u, float v, const Color& color, const float* shape = nullptr);
          void transformPoint(float& x, float& y) const;
@@ -224,6 +232,7 @@ namespace bespoke
          float mPathY = 0.0f;
          bool mPathHasStart = false;
          PendingShape mPendingShape;
+         std::vector<CableJoint> mCableJoints; // scratch, kept for its capacity
 
          float mFontSize = 14.0f;
          WebGLDebugMode mDebugMode = WebGLDebugMode::Normal;

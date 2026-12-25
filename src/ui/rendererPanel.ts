@@ -8,6 +8,7 @@ import {
   type AudioBackendChoice,
   type AudioBackendId,
 } from '../audio/audioMode';
+import type { RenderScale } from '../renderScale';
 import { setupMidiPanel } from './midiPanel';
 import type { TouchKeyboardHandle } from './touchKeyboard';
 import type { LiveInstrument } from '../app/liveInstrument';
@@ -19,6 +20,9 @@ export interface RendererPanelOptions {
   rendererBackend: RendererBackend;
   audioBackendChoice: AudioBackendChoice;
   getModule: () => BespokeSynthModule | null;
+  renderScale: RenderScale;
+  /** Applies at once, no reload. */
+  onRenderScale: (scale: RenderScale) => void;
   onScreenshot: () => void;
   onSavePatch: () => void;
   onLoadPatch: () => void;
@@ -53,6 +57,23 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
     }
     switchRendererPreference(rendererSelect.value as RendererBackend);
   });
+
+  const scaleSelect = document.createElement('select');
+  scaleSelect.id = 'renderScaleSelect';
+  scaleSelect.className = 'render-scale-select';
+  scaleSelect.innerHTML = `
+    <option value="auto">Scale: Auto</option>
+    <option value="1">Scale: 1x</option>
+    <option value="1.5">Scale: 1.5x</option>
+    <option value="2">Scale: 2x</option>
+    <option value="native">Scale: Native</option>
+  `;
+  scaleSelect.value = options.renderScale;
+  scaleSelect.title = 'Render scale: canvas pixels per CSS pixel. Auto is the display\'s own, at most 2x on phones.';
+  scaleSelect.setAttribute('aria-label', 'Render scale');
+  scaleSelect.addEventListener('change', () => options.onRenderScale(scaleSelect.value as RenderScale));
+  // In the footer: another header control wraps the header and takes a row from the canvas.
+  document.getElementById('footer')?.append(scaleSelect);
 
   const audioSelect = document.createElement('select');
   audioSelect.id = 'audioSelect';

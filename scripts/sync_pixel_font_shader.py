@@ -49,7 +49,7 @@ def format_wgsl_block(values: list[int], indent: str = "    ") -> str:
     lines.append(f"{indent}        return vec4<f32>(0.0, 0.0, 0.0, 0.0);")
     lines.append(f"{indent}    }}")
     lines.append("")
-    lines.append(f"{indent}    return input.color;")
+    lines.append(f"{indent}    return present(input.color);")
     lines.append(f"{indent}}}")
     return "\n".join(lines)
 

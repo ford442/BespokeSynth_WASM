@@ -257,7 +257,7 @@ static bool createWebGL2RendererOnCanvas(std::string& error)
       state.webGL2Context.reset();
       return false;
    }
-   state.webGL2Context->resize(state.width, state.height);
+   state.webGL2Context->resize(state.surface.pixelWidth, state.surface.pixelHeight);
 
    auto glRenderer = createWebGL2Renderer(*state.webGL2Context);
    glRenderer->setDebugMode(state.webGLDebugMode);
@@ -302,6 +302,85 @@ static bool initializeWebGL2Renderer(int sampleRate, int bufferSize)
    return initializeAudioAndControls(sampleRate, bufferSize);
 }
 
+namespace
+{
+   /** The two halves of "the renderer works": its resources (error scopes) and its basic pipelines. */
+   struct RendererCheck
+   {
+      int remaining = 2;
+      bool ok = true;
+      std::string error;
+   };
+
+   void onWebGPURenderer(bool ok, const std::string& error, int sampleRate, int bufferSize)
+   {
+      auto& state = runtimeState();
+      if (!ok)
+      {
+         printf("BespokeSynth WASM: WebGPU pipeline creation failed: %s\n", error.c_str());
+         state.renderer.reset();
+         state.initPhase = InitPhase::Failed;
+         state.initErrorMessage = "Shader pipeline creation failed";
+         if (!error.empty())
+            state.initErrorMessage += ": " + error;
+         reportInitProgress("renderer_failed", state.initErrorMessage.c_str());
+         reportInitComplete(-2);
+         return;
+      }
+
+      reportInitProgress("renderer_ready", "Basic shader pipelines compiled");
+      state.initPhase = InitPhase::RendererReady;
+      reportInitComplete(initializeAudioAndControls(sampleRate, bufferSize) ? 0 : -3);
+   }
+
+   void onWebGPUContext(bool success, int sampleRate, int bufferSize, uint64_t generation)
+   {
+      auto& state = runtimeState();
+      if (!state.gpuInitGeneration.isCurrent(generation))
+         return; // shut down (or retried) meanwhile
+      if (!success)
+      {
+         printf("BespokeSynth WASM: Failed to initialize WebGPU\n");
+         reportInitProgress("webgpu_failed", "WebGPU initialization failed - browser may not support WebGPU");
+         state.initPhase = InitPhase::Failed;
+         state.initErrorMessage = "WebGPU initialization failed";
+         reportInitComplete(-1);
+         return;
+      }
+
+      printf("WasmBridge: WebGPU context ready, proceeding with remaining initialization\n");
+      state.initPhase = InitPhase::ContextReady;
+      reportInitProgress("webgpu_ready", "GPU adapter and device acquired successfully");
+
+      printf("WasmBridge: Initializing renderer...\n");
+      reportInitProgress("renderer_init", "Creating shader pipelines...");
+      // WGSL and resource errors arrive through error scopes, pipeline errors through each
+      // pipeline's own callback; without both a bad shader leaves a black canvas.
+      const auto check = std::make_shared<RendererCheck>();
+      const auto finish = [check, sampleRate, bufferSize, generation](bool ok, const std::string& error)
+      {
+         if (!runtimeState().gpuInitGeneration.isCurrent(generation))
+            return;
+         check->ok = check->ok && ok;
+         if (check->error.empty())
+            check->error = error;
+         if (--check->remaining == 0)
+            onWebGPURenderer(check->ok, check->error, sampleRate, bufferSize);
+      };
+      state.context->pushErrorScopes();
+      state.renderer = createWebGPURenderer(*state.context);
+      const bool created = state.renderer->initialize();
+      state.context->popErrorScopes([finish, created](bool ok, const std::string& error)
+                                    {
+                                       finish(created && ok, error);
+                                    });
+      state.renderer->whenReady(finish, []
+                                {
+                                   requestRedraw();
+                                });
+   }
+} // namespace
+
 extern "C" {
 
 EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int bufferSize)
@@ -317,8 +396,10 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
       return state.initPhase == InitPhase::FullyInitialized ? 0 : 1;
    }
 
-   state.width = width;
-   state.height = height;
+   // The host measures the canvas and calls bespoke_resize first; without that, one backing pixel
+   // per layout pixel.
+   if (state.surface.width != width || state.surface.height != height)
+      state.surface = canvasMetrics(width, height, width, height, 1.0f);
 
    if (state.rendererBackend == RendererBackendType::WebGL2)
    {
@@ -346,63 +427,12 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
 
    const uint64_t generation = state.gpuInitGeneration.begin();
-   state.context->resize(width, height);
-   bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, generation](bool success)
-                                                 {
-                                                    auto& rt = runtimeState();
-                                                    if (!rt.gpuInitGeneration.isCurrent(generation))
-                                                       return; // shut down (or retried) meanwhile
-                                                    if (!success)
-                                                    {
-                                                       printf("BespokeSynth WASM: Failed to initialize WebGPU\n");
-                                                       reportInitProgress("webgpu_failed", "WebGPU initialization failed - browser may not support WebGPU");
-                                                       rt.initPhase = InitPhase::Failed;
-                                                       rt.initErrorMessage = "WebGPU initialization failed";
-                                                       reportInitComplete(-1);
-                                                       return;
-                                                    }
-
-                                                    printf("WasmBridge: WebGPU context ready, proceeding with remaining initialization\n");
-                                                    rt.initPhase = InitPhase::ContextReady;
-                                                    reportInitProgress("webgpu_ready", "GPU adapter and device acquired successfully");
-                                                    rt.context->resize(rt.width, rt.height);
-
-                                                    printf("WasmBridge: Initializing renderer...\n");
-                                                    reportInitProgress("renderer_init", "Creating shader pipelines...");
-                                                    // WGSL and pipeline errors are reported asynchronously, through
-                                                    // error scopes; without them a bad shader leaves a black canvas.
-                                                    rt.context->pushErrorScopes();
-                                                    auto gpuRenderer = createWebGPURenderer(*rt.context);
-                                                    const bool created = gpuRenderer->initialize();
-                                                    rt.renderer = std::move(gpuRenderer);
-                                                    rt.context->popErrorScopes([sampleRate, bufferSize, created, generation](bool ok, const std::string& error)
-                                                                               {
-                                                                                  auto& st = runtimeState();
-                                                                                  if (!st.gpuInitGeneration.isCurrent(generation))
-                                                                                     return;
-                                                                                  if (!created || !ok)
-                                                                                  {
-                                                                                     printf("BespokeSynth WASM: WebGPU pipeline creation failed: %s\n", error.c_str());
-                                                                                     st.renderer.reset();
-                                                                                     st.initPhase = InitPhase::Failed;
-                                                                                     st.initErrorMessage = "Shader pipeline creation failed";
-                                                                                     if (!error.empty())
-                                                                                        st.initErrorMessage += ": " + error;
-                                                                                     reportInitProgress("renderer_failed", st.initErrorMessage.c_str());
-                                                                                     reportInitComplete(-2);
-                                                                                     return;
-                                                                                  }
-
-                                                                                  reportInitProgress("renderer_ready", "All shader pipelines compiled successfully");
-                                                                                  st.initPhase = InitPhase::RendererReady;
-                                                                                  if (!initializeAudioAndControls(sampleRate, bufferSize))
-                                                                                  {
-                                                                                     reportInitComplete(-3);
-                                                                                     return;
-                                                                                  }
-                                                                                  reportInitComplete(0);
-                                                                               });
-                                                 });
+   state.context->setColorMode(state.colorMode);
+   state.context->resize(state.surface.pixelWidth, state.surface.pixelHeight);
+   const bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, generation](bool success)
+                                                       {
+                                                          onWebGPUContext(success, sampleRate, bufferSize, generation);
+                                                       });
 
    if (!started)
    {
@@ -517,6 +547,32 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference)
 EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void)
 {
    return runtimeState().gpuPowerPreference;
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_set_color_mode(int mode)
+{
+   // Read when the WebGPU surface and pipelines are created.
+   runtimeState().colorMode = mode == 1   ? CanvasColorMode::DisplayP3
+                              : mode == 2 ? CanvasColorMode::ExtendedP3
+                                          : CanvasColorMode::Srgb;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_color_mode(void)
+{
+   const auto& state = runtimeState();
+   return state.rendererBackend == RendererBackendType::WebGPU ? static_cast<int>(state.colorMode) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_pending_pipeline_count(void)
+{
+   const auto& state = runtimeState();
+   return state.renderer ? state.renderer->pendingPipelines() : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_uses_compatibility_adapter(void)
+{
+   const auto& state = runtimeState();
+   return state.context && state.context->usesCompatibilityAdapter() ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_profiling(int enabled)

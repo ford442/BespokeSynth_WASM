@@ -6,8 +6,10 @@
  */
 
 #include "BespokeWasm/WebGL2Renderer.h"
+#include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/SdfFont.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -42,12 +44,16 @@ namespace bespoke
             glDeleteShader(mSharedVertexShader);
       }
 
-      GLuint WebGL2Renderer::compileShader(GLenum type, const char* source, const char* entryPoint)
+      GLuint WebGL2Renderer::compileShader(GLenum type, const char* source)
       {
          GLuint shader = glCreateShader(type);
          glShaderSource(shader, 1, &source, nullptr);
          glCompileShader(shader);
+         return shader;
+      }
 
+      bool WebGL2Renderer::checkShader(GLuint shader, const char* entryPoint)
+      {
          GLint ok = 0;
          glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
          if (!ok)
@@ -55,30 +61,8 @@ namespace bespoke
             char log[1024];
             glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
             printf("WebGL2Renderer: %s compile error: %s\n", entryPoint, log);
-            glDeleteShader(shader);
-            return 0;
          }
-         return shader;
-      }
-
-      GLuint WebGL2Renderer::linkProgram(GLuint vertexShader, GLuint fragmentShader, const char* entryPoint)
-      {
-         GLuint program = glCreateProgram();
-         glAttachShader(program, vertexShader);
-         glAttachShader(program, fragmentShader);
-         glLinkProgram(program);
-
-         GLint ok = 0;
-         glGetProgramiv(program, GL_LINK_STATUS, &ok);
-         if (!ok)
-         {
-            char log[1024];
-            glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-            printf("WebGL2Renderer: %s link error: %s\n", entryPoint, log);
-            glDeleteProgram(program);
-            return 0;
-         }
-         return program;
+         return ok != 0;
       }
 
       void WebGL2Renderer::bindProgramResources(GLuint program, const char* entryPoint)
@@ -114,22 +98,22 @@ namespace bespoke
          glUseProgram(0);
       }
 
-      bool WebGL2Renderer::buildProgram(BatchPipeline kind)
+      bool WebGL2Renderer::finishProgram(BatchPipeline kind, GLuint program, GLuint fragmentShader)
       {
          const char* entryPoint = batchPipelineEntryPoint(kind);
-         const char* fragmentSrc = render2dGlslSource(entryPoint, false);
-         if (!fragmentSrc)
-            return false; // WebGPU-only entry point (reads var<storage>); the caller falls back.
-
-         GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragmentSrc, entryPoint);
-         if (!fs)
+         GLint ok = 0;
+         glGetProgramiv(program, GL_LINK_STATUS, &ok);
+         if (!ok)
+         {
+            if (checkShader(mSharedVertexShader, kRender2DVertexEntryPoint) && checkShader(fragmentShader, entryPoint))
+            {
+               char log[1024];
+               glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+               printf("WebGL2Renderer: %s link error: %s\n", entryPoint, log);
+            }
+            glDeleteProgram(program);
             return false;
-
-         GLuint program = linkProgram(mSharedVertexShader, fs, entryPoint);
-         glDeleteShader(fs);
-         if (!program)
-            return false;
-
+         }
          bindProgramResources(program, entryPoint);
          mPrograms[static_cast<size_t>(kind)].program = program;
          return true;
@@ -138,12 +122,36 @@ namespace bespoke
       void WebGL2Renderer::createPrograms()
       {
          const char* vertexSrc = render2dGlslSource(kRender2DVertexEntryPoint, true);
-         mSharedVertexShader = vertexSrc ? compileShader(GL_VERTEX_SHADER, vertexSrc, kRender2DVertexEntryPoint) : 0;
-         if (!mSharedVertexShader)
+         if (!vertexSrc)
             return;
+         mSharedVertexShader = compileShader(GL_VERTEX_SHADER, vertexSrc);
 
-         for (size_t i = 0; i < static_cast<size_t>(BatchPipeline::Count); ++i)
-            buildProgram(static_cast<BatchPipeline>(i));
+         // Everything is handed to the driver before the first status query: a query waits for its
+         // program, so asking after each one would make the driver compile them one at a time.
+         struct Pending
+         {
+            GLuint program = 0;
+            GLuint fragmentShader = 0;
+         };
+         std::array<Pending, static_cast<size_t>(BatchPipeline::Count)> pending{};
+         for (size_t i = 0; i < pending.size(); ++i)
+         {
+            const char* source = render2dGlslSource(batchPipelineEntryPoint(static_cast<BatchPipeline>(i)), false);
+            if (!source)
+               continue; // WebGPU-only entry point (reads var<storage>); the caller falls back.
+            pending[i].fragmentShader = compileShader(GL_FRAGMENT_SHADER, source);
+            pending[i].program = glCreateProgram();
+            glAttachShader(pending[i].program, mSharedVertexShader);
+            glAttachShader(pending[i].program, pending[i].fragmentShader);
+            glLinkProgram(pending[i].program);
+         }
+         for (size_t i = 0; i < pending.size(); ++i)
+         {
+            if (!pending[i].program)
+               continue;
+            finishProgram(static_cast<BatchPipeline>(i), pending[i].program, pending[i].fragmentShader);
+            glDeleteShader(pending[i].fragmentShader);
+         }
       }
 
       void WebGL2Renderer::createTextAtlas()
@@ -252,8 +260,8 @@ namespace bespoke
 
          // One uniform block for every program (struct Uniforms in render2d.wgsl), and the SDF atlas
          // on its unit, both at the slots kRender2DBindings gives them.
-         mUniforms.viewSize[0] = static_cast<float>(mWidth);
-         mUniforms.viewSize[1] = static_cast<float>(mHeight);
+         mUniforms.viewSize[0] = static_cast<float>(mContext.width()) / mPixelRatio;
+         mUniforms.viewSize[1] = static_cast<float>(mContext.height()) / mPixelRatio;
          mUniforms.time = mTime;
          const ShaderBindingSlot* uniformSlot = findRender2DBinding(0, 0);
          glBindBuffer(GL_UNIFORM_BUFFER, mUniformBuffer);
@@ -266,12 +274,6 @@ namespace bespoke
             glBindTexture(GL_TEXTURE_2D, mAtlasTexture);
          }
 
-         // dc.scissor is authored in the same logical (CSS) pixel space as mWidth/mHeight,
-         // but glScissor operates on the actual (physical) framebuffer set up by
-         // WebGL2Context::resize(); scale by the device pixel ratio so clipping stays
-         // aligned with the higher-resolution backing store on HiDPI displays.
-         const float dpr = mPixelRatio > 0.0f ? mPixelRatio : 1.0f;
-
          glDisable(GL_SCISSOR_TEST); // default for the frame
          for (const BatchDrawCall& dc : frameDrawCalls())
          {
@@ -280,12 +282,12 @@ namespace bespoke
 
             if (dc.hasScissor)
             {
+               const PixelRect clip = scissorToPixels(dc.scissor, mPixelRatio, mContext.width(), mContext.height());
+               if (clip.empty())
+                  continue;
+               // glScissor counts rows from the bottom.
                glEnable(GL_SCISSOR_TEST);
-               GLint sx = static_cast<GLint>(dc.scissor[0] * dpr);
-               GLint sy = static_cast<GLint>((static_cast<float>(mHeight) - (dc.scissor[1] + dc.scissor[3])) * dpr);
-               GLint sw = static_cast<GLint>(dc.scissor[2] * dpr);
-               GLint sh = static_cast<GLint>(dc.scissor[3] * dpr);
-               glScissor(sx, sy, std::max<GLint>(sw, 0), std::max<GLint>(sh, 0));
+               glScissor(clip.x, mContext.height() - clip.y - clip.height, clip.width, clip.height);
             }
             else
             {

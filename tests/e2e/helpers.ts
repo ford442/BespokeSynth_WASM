@@ -36,7 +36,9 @@ export async function waitForBespokeReady(page: Page, timeout = 60000): Promise<
     () => {
       const hasApi = window.__bespoke?.getRendererBackend !== undefined;
       const statusHidden = document.querySelector('#status')?.classList.contains('hidden');
-      return hasApi && statusHidden === true;
+      // Init completes with the basic shader pipelines; the other widgets' arrive a little later.
+      const drawable = hasApi && window.__bespoke?.getRenderStats().pendingPipelines === 0;
+      return drawable && statusHidden === true;
     },
     { timeout },
   );

@@ -28,8 +28,6 @@ namespace bespoke
             BatchPipeline::Solid,
             BatchPipeline::KnobHighlight,
             BatchPipeline::DialTicks,
-            BatchPipeline::WireGlow,
-            BatchPipeline::ConnectionPulse,
             BatchPipeline::SliderTrack,
             BatchPipeline::SliderFill,
             BatchPipeline::SliderHandle,
@@ -76,7 +74,7 @@ namespace bespoke
       {
          mWidth = width;
          mHeight = height;
-         mPixelRatio = pixelRatio;
+         mPixelRatio = pixelRatio > 0.0f ? pixelRatio : 1.0f;
          mTime = time;
 
          mVertices.clear();
@@ -732,10 +730,113 @@ namespace bespoke
 
       void BatchedRenderer2D::drawQuad(ShaderKind kind, float x, float y, float w, float h)
       {
-         BatchPipeline pipeline = batchPipelineFor(kind);
-         if (!hasPipeline(pipeline))
-            pipeline = BatchPipeline::Solid;
-         pushQuad(pipeline, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, mCurrentState.fillColor);
+         const BatchPipeline pipeline = batchPipelineFor(kind);
+         const float* t = mCurrentState.transform;
+         const float scaleX = std::hypot(t[0], t[1]);
+         const float scaleY = std::hypot(t[2], t[3]);
+         if (pipeline == BatchPipeline::Solid || !hasPipeline(pipeline) || mDebugMode == WebGLDebugMode::Wireframe)
+         {
+            drawSolidQuad(x, y, w, h, mCurrentState.fillColor);
+            return;
+         }
+         if (!(w * scaleX > 0.0f) || !(h * scaleY > 0.0f))
+            return;
+         // A pixel of room on each side: the shader covers the pixels the widget's edges touch.
+         const float marginX = 1.0f / scaleX;
+         const float marginY = 1.0f / scaleY;
+         const float shape[4] = { w * scaleX, h * scaleY, 0.0f, 0.0f };
+         pushQuad(pipeline, x - marginX, y - marginY, x + w + marginX, y + h + marginY, -marginX / w, -marginY / h,
+                  1.0f + marginX / w, 1.0f + marginY / h, mCurrentState.fillColor, shape);
+      }
+
+      void BatchedRenderer2D::drawCableStrip(CablePass pass, const CableStrip& strip)
+      {
+         const BatchPipeline pipeline = pass == CablePass::Glow ? BatchPipeline::CableGlow : BatchPipeline::CableCore;
+         if (!hasPipeline(pipeline) || mDebugMode == WebGLDebugMode::Wireframe)
+         {
+            Renderer2D::drawCableStrip(pass, strip);
+            return;
+         }
+
+         // Zero-length pieces have no direction; what is left has one per joint.
+         mCableJoints.clear();
+         float length = 0.0f;
+         for (int i = 0; i < strip.count; ++i)
+         {
+            float x = strip.points[i * 2];
+            float y = strip.points[i * 2 + 1];
+            transformPoint(x, y);
+            if (!mCableJoints.empty())
+            {
+               const float step = std::hypot(x - mCableJoints.back().x, y - mCableJoints.back().y);
+               if (!(step > 1e-3f))
+                  continue;
+               length += step;
+            }
+            mCableJoints.push_back({ x, y, length });
+         }
+         const int count = static_cast<int>(mCableJoints.size());
+         if (count < 2)
+            return;
+
+         const float* t = mCurrentState.transform;
+         const float halfWidth = strip.halfWidth * std::sqrt(std::fabs(t[0] * t[3] - t[1] * t[2]));
+         // fs_cable_glow fades out over 3 core widths; both passes leave room for the edge ramp.
+         const float extent = halfWidth * (pass == CablePass::Glow ? 3.0f : 1.0f) + 1.5f;
+         // Whole dashes only, so both ends of the cable are drawn.
+         const float period = strip.dashPeriod > 0.0f ? length / std::max(1.0f, std::round(length / strip.dashPeriod)) : 0.0f;
+         const float shape[4] = { halfWidth, length, period, 0.0f };
+         setPipeline(pipeline);
+
+         // The offset from the centre line to the strip's edge at a joint, for the piece on one side.
+         const auto normal = [&](int piece, float& nx, float& ny)
+         {
+            const CableJoint& a = mCableJoints[static_cast<size_t>(piece)];
+            const CableJoint& b = mCableJoints[static_cast<size_t>(piece) + 1];
+            const float inv = 1.0f / (b.along - a.along);
+            nx = -(b.y - a.y) * inv;
+            ny = (b.x - a.x) * inv;
+         };
+         const auto mitre = [&](int joint, int piece, float& nx, float& ny)
+         {
+            normal(piece, nx, ny);
+            const int other = joint == piece ? piece - 1 : piece + 1;
+            if (other < 0 || other >= count - 1)
+               return;
+            float ox = 0.0f, oy = 0.0f;
+            normal(other, ox, oy);
+            const float cosine = nx * ox + ny * oy;
+            if (cosine < -0.1f)
+               return; // a cusp: butt the pieces together rather than shoot out a spike
+            // The mitre points along n1 + n2; scaled so it is one half width away from both pieces.
+            const float scale = 1.0f / (1.0f + cosine);
+            nx = (nx + ox) * scale;
+            ny = (ny + oy) * scale;
+         };
+
+         for (int piece = 0; piece + 1 < count; ++piece)
+         {
+            CableJoint a = mCableJoints[static_cast<size_t>(piece)];
+            CableJoint b = mCableJoints[static_cast<size_t>(piece) + 1];
+            float anx = 0.0f, any = 0.0f, bnx = 0.0f, bny = 0.0f;
+            mitre(piece, piece, anx, any);
+            mitre(piece + 1, piece, bnx, bny);
+            // Room for the round caps, which the shaders draw past both ends.
+            const float dx = (b.x - a.x) / (b.along - a.along);
+            const float dy = (b.y - a.y) / (b.along - a.along);
+            if (piece == 0)
+               a = { a.x - dx * extent, a.y - dy * extent, a.along - extent };
+            if (piece == count - 2)
+               b = { b.x + dx * extent, b.y + dy * extent, b.along + extent };
+
+            const Color& c = strip.color;
+            pushVertex(a.x - anx * extent, a.y - any * extent, a.along, -extent, c, shape);
+            pushVertex(a.x + anx * extent, a.y + any * extent, a.along, extent, c, shape);
+            pushVertex(b.x + bnx * extent, b.y + bny * extent, b.along, extent, c, shape);
+            pushVertex(a.x - anx * extent, a.y - any * extent, a.along, -extent, c, shape);
+            pushVertex(b.x + bnx * extent, b.y + bny * extent, b.along, extent, c, shape);
+            pushVertex(b.x - bnx * extent, b.y - bny * extent, b.along, -extent, c, shape);
+         }
       }
 
       void BatchedRenderer2D::drawSolidQuad(float x, float y, float w, float h, const Color& color)

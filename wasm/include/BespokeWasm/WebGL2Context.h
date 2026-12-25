@@ -36,7 +36,12 @@ public:
    bool isInitialized() const { return mContext != 0; }
 
    void makeCurrent();
-   void resize(int width, int height);
+   /** The size of the backing store, in physical pixels, as the host set it on the canvas. */
+   void resize(int pixelWidth, int pixelHeight);
+   int width() const { return mWidth; }
+   int height() const { return mHeight; }
+   /** Largest canvas side this context can draw to (0 before initialize()). */
+   int maxCanvasSize() const;
    void beginFrame();
    void endFrame();
 

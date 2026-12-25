@@ -12,6 +12,7 @@
 #pragma once
 
 #include "BespokeWasm/Renderer2D.h"
+#include <cstddef>
 
 namespace bespoke
 {
@@ -24,7 +25,7 @@ namespace bespoke
        */
       struct CableCurve
       {
-         static constexpr int kSegments = 20;
+         static constexpr int kMaxSegments = 128;
 
          float x1, y1, x2, y2, sag;
 
@@ -40,10 +41,21 @@ namespace bespoke
          /** The control point: below the midpoint by `sag` of the cable's length. */
          void control(float& cx, float& cy) const;
          void point(float t, float& x, float& y) const;
-         /** Distance from (px, py) to the tessellated curve (the same kSegments segments that are drawn). */
+         /** Pieces that keep the polyline within a tenth of a pixel of the curve: more for a longer cable. */
+         int segments() const;
+         /** Distance from (px, py) to the tessellated curve (the same segments() pieces that are drawn). */
          float distanceTo(float px, float py) const;
          /** Bounding box of the curve (its control polygon's hull). */
          void bounds(float& minX, float& minY, float& maxX, float& maxY) const;
+      };
+
+      struct Cable
+      {
+         CableCurve curve;
+         Color color;
+         float thickness;
+         /** A feedback cable (the engine delays it one quantum). */
+         bool dashed = false;
       };
 
       class WidgetPainter
@@ -55,10 +67,8 @@ namespace bespoke
          }
 
          void drawKnob(float cx, float cy, float radius, float value, const Color& bgColor, const Color& fgColor);
-         void drawWire(float x1, float y1, float x2, float y2, const Color& color, float thickness = 2.0f);
-         /** `dashed`: every other segment, for a feedback cable (the engine delays it one quantum). */
-         void drawCableWithSag(float x1, float y1, float x2, float y2, const Color& color, float thickness = 3.0f,
-                               float sag = 0.3f, bool dashed = false);
+         /** Every cable of the scene at once: all glows, then all cores, so two batches in total. */
+         void drawCables(const Cable* cables, size_t count);
          void drawSlider(float x, float y, float w, float h, float value, const Color& bgColor, const Color& fgColor);
          void drawVUMeter(float x, float y, float w, float h, float level, const Color& lowColor, const Color& highColor);
 
