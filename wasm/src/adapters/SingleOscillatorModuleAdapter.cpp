@@ -167,6 +167,8 @@ namespace bespoke
          }
          for (BiquadFilter& filter : voice.filter)
             filter.Clear();
+         if (slot.stolen)
+            voice.filterEnvelope.reset();
          voice.filterEnvelope.start(std::max(0.0f, std::min(1.0f, 1.0f + params.velToEnv * (slot.velocity - 1.0f))));
       }
 

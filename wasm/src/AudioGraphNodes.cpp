@@ -216,6 +216,7 @@ namespace bespoke
          WasmAudioProcessContext context = pieceContext(piece);
          context.hasNoteCable = step.hasNoteCable;
          context.hasPulseCable = step.hasPulseCable;
+         context.noteSourceKey = step.noteSourceKey;
          notesFor(piece, step.hasNoteCable, step.noteSources, piece.noteSourceCount, context.notes, context.noteCount);
          if (step.hasPulseCable)
             mergePulses(piece, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
@@ -325,6 +326,22 @@ namespace bespoke
          return mSummedModulation.data();
       }
 
+      float AudioGraphEngine::downstreamReleaseMs(const Piece& piece, const PlanStep& step) const
+      {
+         float longest = 0.0f;
+         for (int nodeIndex : piece.plan.releaseEnvelopesOf(step))
+         {
+            if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= piece.graph.nodes.size())
+               continue;
+            const auto& node = piece.graph.nodes[static_cast<size_t>(nodeIndex)];
+            const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex);
+            const void* params = liveParamsFor(piece.graph, node);
+            if (adapter && params)
+               longest = std::max(longest, adapter->voiceReleaseMs(params));
+         }
+         return longest;
+      }
+
       void AudioGraphEngine::runAudioStep(const Piece& piece, const PlanStep& step)
       {
          const AudioGraphSnapshot& graph = piece.graph;
@@ -354,6 +371,8 @@ namespace bespoke
          context.hasNoteCable = step.hasNoteCable;
          context.hasPulseCable = step.hasPulseCable;
          context.hasAudioInput = !step.audioInputs.empty();
+         context.noteSourceKey = step.noteSourceKey;
+         context.downstreamReleaseMs = downstreamReleaseMs(piece, step);
          context.audioInputs = audioInputCount > 0 ? mAudioInputScratch.data() : nullptr;
          context.audioInputCount = audioInputCount;
          context.inputChannels = inputChannels;

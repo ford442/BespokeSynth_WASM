@@ -94,6 +94,25 @@ namespace bespoke
                   return std::sin(phase);
             }
          }
+
+         /** Pulse-width limits: the wave never becomes a constant. */
+         constexpr float kMinPulseWidth = 0.05f;
+         constexpr float kMaxPulseWidth = 0.95f;
+
+         /**
+          * blepSample with the square's high part `width` of a cycle long. At 0.5, and for every other
+          * waveform, exactly blepSample.
+          */
+         inline float blepSample(Waveform waveform, float phase, float dt, float width)
+         {
+            if (waveform != Waveform::Square || width == 0.5f)
+               return blepSample(waveform, phase, dt);
+            const float t = phase / kBlepTwoPi;
+            float fall = t + 1.0f - width; // 0 where the wave drops
+            if (fall >= 1.0f)
+               fall -= 1.0f;
+            return (t < width ? 1.0f : -1.0f) + polyBlep(t, dt) - polyBlep(fall, dt);
+         }
       } // namespace dsp
    } // namespace wasm
 } // namespace bespoke

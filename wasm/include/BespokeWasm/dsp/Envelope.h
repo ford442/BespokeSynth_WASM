@@ -2,7 +2,8 @@
  * BespokeSynth WASM - Per-voice ADSR envelope (header-only, allocation-free)
  *
  * Linear attack, exponential decay and release, in milliseconds. Shared by the
- * polyphonic voices (PolyVoiceAdapter) and the envelope modulator. Source/ADSR.cpp
+ * polyphonic voices (PolyVoiceAdapter), the oscillator's and sampler's voices and the envelope
+ * modulator. Source/ADSR.cpp
  * keeps its timeline in absolute gTime and event lists, which the block-based
  * engine has no use for; this keeps the same four controls.
  *
@@ -45,28 +46,42 @@ namespace bespoke
             /** Below this the release counts as finished (about -80 dB). */
             static constexpr float kSilent = 1.0e-4f;
 
-            /** Starts (or retriggers) from the current level, so a stolen voice does not click. */
+            /** Starts (or retriggers) from the current level. */
             void start(float peak = 1.0f)
             {
                mPeak = std::max(0.0f, peak);
                mStage = Stage::Attack;
+               mStopIn = 0;
             }
 
             void stop()
             {
+               mStopIn = 0;
                if (mStage != Stage::Idle)
                   mStage = Stage::Release;
+            }
+
+            /** Releases `frames` from now and plays on until then; replaces an earlier stopAfter. */
+            void stopAfter(int frames)
+            {
+               if (frames <= 0)
+                  stop();
+               else if (!released())
+                  mStopIn = frames;
             }
 
             void reset()
             {
                mStage = Stage::Idle;
                mLevel = 0.0f;
+               mStopIn = 0;
             }
 
             Stage stage() const { return mStage; }
             bool idle() const { return mStage == Stage::Idle; }
             bool released() const { return mStage == Stage::Release || mStage == Stage::Idle; }
+            /** Playing on until the release stopAfter() asked for. */
+            bool stopPending() const { return mStopIn > 0; }
             float level() const { return mLevel; }
 
             /** Per-block coefficients; call before next() whenever the settings or rate change. */
@@ -81,9 +96,22 @@ namespace bespoke
 
             float next()
             {
+               if (mStopIn > 0 && --mStopIn == 0)
+                  stop();
                switch (mStage)
                {
                   case Stage::Attack:
+                     if (mLevel > mPeak)
+                     {
+                        // Retriggered softer: down to the new peak at the attack's pace.
+                        mLevel -= mAttackStep;
+                        if (mLevel <= mPeak)
+                        {
+                           mLevel = mPeak;
+                           mStage = Stage::Decay;
+                        }
+                        break;
+                     }
                      mLevel += mAttackStep * mPeak;
                      if (mLevel >= mPeak)
                      {
@@ -120,6 +148,24 @@ namespace bespoke
                return mLevel;
             }
 
+            /** Multiplies `count` frames of each channel by the envelope. */
+            void apply(float* const* channels, int numChannels, int count)
+            {
+               if (mStage == Stage::Sustain && mSustain * mPeak == 1.0f && (mStopIn == 0 || mStopIn > count))
+               {
+                  // Fully open for the whole run: nothing to multiply.
+                  mLevel = 1.0f;
+                  mStopIn = std::max(0, mStopIn - count);
+                  return;
+               }
+               for (int i = 0; i < count; ++i)
+               {
+                  const float gain = next();
+                  for (int ch = 0; ch < numChannels; ++ch)
+                     channels[ch][i] *= gain;
+               }
+            }
+
          private:
             /** One-pole coefficient that falls to -60 dB in `ms`. */
             static float expCoeff(float ms, float rate)
@@ -129,6 +175,7 @@ namespace bespoke
             }
 
             Stage mStage = Stage::Idle;
+            int mStopIn = 0; // frames until the release stopAfter() asked for, 0 = none
             float mLevel = 0.0f;
             float mPeak = 1.0f;
             float mSustain = 0.7f;

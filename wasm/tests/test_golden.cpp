@@ -329,6 +329,26 @@ void test_golden_demos()
       TEST((label + " renders identically to the recording").c_str(), stringOr(expected->get("hash"), "") == hash);
    }
    recorded += "}\n";
+   {
+      // The chord is lifted 1 s in, and the three seconds of its release are heard to the end.
+      std::string json;
+      std::vector<float> rendered;
+      const bool ok = readText("/resource/demos/unison-pad.json", json) && renderPatch(json, rendered, error, 4);
+      const auto levelAt = [&](double seconds)
+      {
+         const size_t from = static_cast<size_t>(seconds * kGoldenRate) * 2;
+         const size_t count = static_cast<size_t>(0.25 * kGoldenRate) * 2;
+         double sum = 0.0;
+         for (size_t i = from; i < from + count && i < rendered.size(); ++i)
+            sum += static_cast<double>(rendered[i]) * rendered[i];
+         return 10.0 * std::log10(sum / static_cast<double>(count) + 1e-12);
+      };
+      printf("  unison-pad: %.1f dB held, %.1f / %.1f / %.1f dB at 1, 2 and 2.7 s into the release\n", levelAt(0.7), levelAt(2.0),
+             levelAt(3.0), levelAt(3.7));
+      TEST("Demo 'unison-pad' has a long audible release",
+           ok && levelAt(0.7) > -30.0 && levelAt(2.0) > levelAt(0.7) - 8.0 && levelAt(3.0) > levelAt(0.7) - 16.0 &&
+           levelAt(3.7) < levelAt(3.0) - 3.0);
+   }
    if (update)
    {
       writeHostFile("demos.json", std::vector<uint8_t>(recorded.begin(), recorded.end()));

@@ -10,6 +10,8 @@
 #include "BespokeWasm/AdapterStorage.h"
 #include "BespokeWasm/SampleBuffer.h"
 #include "BespokeWasm/SampleStore.h"
+#include "BespokeWasm/dsp/Envelope.h"
+#include "BespokeWasm/dsp/StealTail.h"
 #include "BespokeWasm/dsp/VoiceExpression.h"
 
 namespace bespoke
@@ -40,12 +42,15 @@ namespace bespoke
          int mode = 0;
          int rootPitch = 60;
          dsp::ExpressionRouting expression;
+         float release = 15.0f; // ms from note-off to silence (Loop and Gate)
+         float loopCrossfade = 0.0f; // ms
       };
 
       struct SamplerVoice
       {
-         bool active = false;
-         bool gated = false;
+         bool gated = false; // key held; never set for a one-shot, which plays out whatever the key does
+         bool oneShot = false; // the mode when the note started
+         bool looped = false; // has been past the loop end
          int pitch = 60;
          float velocity = 1.0f;
          double position = 0.0;
@@ -53,12 +58,15 @@ namespace bespoke
          uint32_t age = 0;
          dsp::VoiceExpression expression;
          dsp::VoiceToneFilter tone;
+         dsp::Envelope amp; // idle: the voice is free
       };
 
       struct SamplerAdapterRuntimeState
       {
          SamplerVoice voices[kSamplerVoiceCount]{};
+         dsp::StealTail tail;
          uint32_t ageCounter = 0;
+         uint32_t noteSourceKey = 0;
       };
 
       class SamplerModuleAdapter : public AdapterStorage<SamplerParams, SamplerAdapterRuntimeState>

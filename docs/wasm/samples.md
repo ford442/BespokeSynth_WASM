@@ -27,6 +27,10 @@ Four one-shots (kick, snare, hat, tom; 16-bit mono WAV, ~100 KB together) ship i
 
 Note-triggered, 8-voice, allocation-free callback. Modes: one-shot, loop, gate. A stereo file plays stereo (the module's output is 2 channels); a mono file stays a mono source. Waveform is a min/max peak cache over both channels, computed at load.
 
+- **Note-off.** Loop and Gate voices fade over `release` (15 ms by default) and end; the loop keeps running underneath. A one-shot plays to the end of its region. An ADSR after the sampler lengthens the fade to its own release ([Voices and releases](audio.md#voices-and-releases)).
+- **Loop crossfade.** `loopCrossfade` (ms, 0 by default) blends the end of the loop into its start. When the file has that much sound before the loop, the blend uses it and the loop keeps its length. Otherwise it uses the loop's own first part, at most half the loop, and each pass is shorter by the fade. A crossfade longer than the loop is clamped to it (`dsp::SampleLoop`).
+- **Pitch.** `dsp::SampleReader` interpolates with a 4-point cubic at or below the file's own pitch, and plays the file bit for bit at it. Above it, a Lanczos kernel stretched by the speed (up to 16 times) removes what would fold back below Nyquist. Both read across the loop point.
+
 ## Input module
 
 `input` puts the mic bus on the graph as a regular Audio source (mono; `gain` 0–2, `mute`), so a mic can run through a filter, EQ or reverb to the output, or into a looper, with ordinary cables. It sits on the same `InputAudioBus` as below and shows the level once the header **Mic** button has started capture (`bespoke_set_input_capture_active`). It outputs only where it is cabled: Input → Filter → Output is audible, an Input with no cable is not, and monitoring through speakers (and the feedback that can come with it) is a cable you draw on purpose.

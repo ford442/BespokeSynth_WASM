@@ -198,6 +198,16 @@ namespace bespoke
          bool hasPulseCable = false;
          bool hasAudioInput = false;
          /**
+          * Changes when the module's Note cables do (0 = none). Notes from the old cables get no
+          * note-off any more, so a module that holds notes releases them.
+          */
+         uint32_t noteSourceKey = 0;
+         /**
+          * Longest release of the voice envelopes (voiceReleaseMs) this source plays through, or 0:
+          * a voice sounds that long after the last note-off, and the envelope fades it.
+          */
+         float downstreamReleaseMs = 0.0f;
+         /**
           * Per-sample values of modulated kParamAudioRate controls, by ParamId (null entries, and
           * every entry past paramSignalCount, are unmodulated). Read with paramSignal().
           */
@@ -312,6 +322,16 @@ namespace bespoke
          {
             (void)params;
             return 0;
+         }
+         /**
+          * An audio effect that shapes a note's release, as adsr does: its release time in ms. The
+          * note-driven sources feeding it keep their voices sounding that long after the last
+          * note-off (WasmAudioProcessContext::downstreamReleaseMs). 0: not such a module.
+          */
+         virtual float voiceReleaseMs(const void* params) const
+         {
+            (void)params;
+            return 0.0f;
          }
          /**
           * Channels this module writes this block (1 or 2). Called on the audio

@@ -38,7 +38,7 @@ Pulses follow the same cable rule. Transport exposes a `Clock` Pulse output. `pu
 - **Pulse processors.** A `PulseSource` may take Pulse inputs. The plan orders pulse sources upstream-first (`pulseSourceNodeIndices` + `pulseSourcePlans`) and the engine passes the upstream pulses of the same block to `emitPulsesForBeatRange(..., inputPulses, inputPulseCount)`. A pulse cycle is cut: a source only reads slots evaluated before it.
 - **Scale.** `quantizesNotesToScale()` defaults to true; drumseq returns false because its pitches are trigger ids.
 
-Oscillator is 8-voice (oldest-age steal, pitch-matched note-off). Sampler still has its own allocator.
+The oscillator and the sampler play 8 voices each through `VoiceAllocator.h`; the wave-4 and wave-5 synths use `PolyVoiceAdapter`. See [Voices and releases](#voices-and-releases).
 
 ## Params and the control fast path
 
@@ -98,6 +98,32 @@ An adapter that delays its output reports it with `WasmModuleAdapter::latencySam
 - **Engine** (`AudioGraphLatency.cpp`). `prepareRuntimeStates` sizes one two-channel ring per delayed input from `compensationFrames`; `gatherAudioInputs` passes a delayed input through its ring before the destination reads it, so a dry path beside a vocoder meets the wet path aligned at any block size (`test_latency`). Rings are cleared when the delays change. Latency carried by modulation and event cables is not compensated.
 - **Params.** `latencySamples(params)` gets the node's params block, so latency can follow a control (oversampling). Such a control is flagged `kParamRepublish`: a change republishes and recompiles the plan instead of taking the control fast path, and it takes no modulation cable (`ParamDescriptor::isModulatable`).
 - **Reporting.** `__bespoke.getEngineStats().graphLatencyFrames` is the published plan's `outputLatency`. The codec (wire version 6) carries the delays; `planIsWellFormed` checks they are in range and add up to `compensationFrames`.
+
+## Voices and releases
+
+No note-driven module starts, stops, retriggers or loses a voice in one sample. `test_voice_clicks` plays each of them through on / off / retrigger / steal and fails when a step between two samples is larger than the notes' own waveforms can make.
+
+- **Declick ramps.** Every `oscillator` and `sampler` voice has a `dsp::Envelope`: 2 ms up, and 15 ms down (to -60 dB) at note-off (`kDeclickAttackMs`, `kDeclickReleaseMs` in `VoiceAllocator.h`). The sampler's `release` control replaces the 15 ms in Loop and Gate modes; a one-shot plays to its end whatever the key does. A region that starts or ends inside the file also gets a 1 ms edge fade.
+- **Phase.** A note-on starts the waveform at phase 0, so a note sounds the same every time.
+- **Stolen and retriggered voices.** What the voice was playing is rendered 256 frames further into a `dsp::StealTail` and fades out there while the new note starts. The tail is a fixed ring in the module's runtime state, so stealing allocates nothing and any number of steals share it. A held Karplus string struck again keeps ringing instead, as a real one does.
+- **Which voice.** A free one, then the oldest released one, then the oldest held one.
+- **The ADSR** keeps its held keys in `HeldNotes` (shared with the `envelope` modulator) and releases when the last one is lifted. An attack starts from the current level. With `legato` on, a key pressed while another is down does not retrigger.
+- **Recabling.** `PlanStep::noteSourceKey` names a module's note cables. When it changes, the notes held through the old cables are released, since their note-offs can no longer arrive.
+
+### Who shapes the release
+
+Design decision: **the plan tells a voice source how long the envelopes after it take to release**, and the source keeps sounding for that long. The other option was an attack and release control on the oscillator. It is simpler, but every saved oscillator → ADSR patch would have stayed without a tail until someone set the same time in two places. So the oscillator has no release control; put an ADSR after it.
+
+- **In the plan.** `AudioProcessPlan.cpp` (`planReleaseEnvelopes`) gives each note-driven source the ADSRs downstream of it (`PlanStep::releaseEnvelopes`, codec wire version 8): through any effects, and through modulation cables. An adapter is such an envelope when it returns its release from `voiceReleaseMs(params)`. At note-off the engine passes the longest of their current releases as `context.downstreamReleaseMs`, so turning the knob needs no new plan. Feedback cables do not count.
+- **Only when the envelope closes with the note.** An ADSR counts if it hears the same notes as the source (the same sequencer, possibly through note effects, or both the keyboard). It does not count if the source also reaches the Output around its envelopes, because the dry path would drone on.
+- **Chords.** The last note-off lets its voice ring at full level for the envelope to fade. While another key is down the envelope stays open, so a lifted voice only waits 30 ms before fading. Keys of one chord lifted within that time ring together.
+- **The next note.** Ringing voices fade in 15 ms when a new note starts, because the envelope opens again.
+
+Limits: the length is the ADSR's knob value, without modulation, read at note-off. An `envelope` modulator on a gain is not counted; use an ADSR. `fmsynth`, `singleoscillator`, `karplusstrong`, `seaofgrain` and `drumsynth` end their notes with their own release controls. Two output ports of one drum sequencer count as the same notes.
+
+### Pulse width and unison
+
+`oscillator` has `pulseWidth` (the part of the cycle a square is high, 5 to 95%), `unison` (1 to 7 oscillators a note), `detune` (cents from the centre to the outermost one) and `spread` (their panning). The defaults are one oscillator at 50%, which is the sound of earlier patches; the output is stereo only with `unison` above 1 and some `spread`. Unison is scaled by one over the square root of the count, and its start phases are fixed, so renders repeat. On the panel, `detune`, `spread` and `pulseWidth` appear when they have something to act on (`PanelCells`).
 
 ## Band limiting and oversampling
 

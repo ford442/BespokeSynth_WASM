@@ -11,6 +11,7 @@
 #include "BespokeWasm/SampleStore.h"
 #include "BespokeWasm/TuningTable.h"
 #include "BespokeWasm/modules/ExpressionControls.h"
+#include "BespokeWasm/modules/PanelCells.h"
 
 namespace bespoke
 {
@@ -30,10 +31,14 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       private:
+         /** Shows the cells that do something with the current waveform and unison. */
+         void updateCells();
+
          float mFrequency = 440.0f;
          float mVolume = 0.7f;
          int mWaveform = 0;
          ExpressionControls mExpression;
+         PanelCells mCells{ "oscillator" };
          bool mDraggingFreq = false;
       };
 
@@ -114,6 +119,9 @@ namespace bespoke
          void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
+         bool handleMouseDown(float worldX, float worldY) override;
+         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
+         void handleMouseUp() override;
          std::string controlNameAt(float worldX, float worldY) const override;
 
       private:
@@ -121,6 +129,7 @@ namespace bespoke
          float mDecay = 120.0f;
          float mSustain = 0.7f;
          float mRelease = 200.0f;
+         PanelCells mCells{ "adsr" };
       };
 
       class DelayModule : public Module
@@ -227,6 +236,7 @@ namespace bespoke
          int mMode = 0;
          int mRootPitch = 60;
          ExpressionControls mExpression;
+         PanelCells mCells{ "sampler" };
       };
 
       class LooperModule : public Module

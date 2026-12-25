@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 
 namespace bespoke
 {
@@ -94,7 +95,12 @@ namespace bespoke
       {
          (void)params;
          (void)sampleRate;
-         // A stolen voice keeps its ringing string, as a real re-pluck would; the exciter restarts.
+         // The same key again plucks its ringing string, as on an instrument; a stolen voice gets a still one.
+         if (slot.stolen)
+         {
+            std::fill(std::begin(voice.delay), std::end(voice.delay), 0.0f);
+            voice.filtered = 0.0f;
+         }
          voice.exciterFrames = 0;
          voice.oscPhase = 0.25f; // Start(): pi / 2 keeps the exciter DC-centred
          voice.quietChunks = 0;

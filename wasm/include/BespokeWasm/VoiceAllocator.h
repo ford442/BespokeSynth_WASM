@@ -1,5 +1,9 @@
 /**
- * BespokeSynth WASM - Allocation-free voice steal helper
+ * BespokeSynth WASM - Voice pool of the oscillator and the sampler (allocation-free)
+ *
+ * Which voice plays a note, and how long a voice outlasts its key. A Voice has `gated`, `pitch`,
+ * `age`, `expression` (dsp::VoiceExpression) and `amp` (dsp::Envelope); it is free while `amp` is
+ * idle. PolyVoiceAdapter has its own pool.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -7,51 +11,124 @@
 
 #pragma once
 
+#include "BespokeWasm/dsp/Envelope.h"
+#include <algorithm>
 #include <cstdint>
 
 namespace bespoke
 {
    namespace wasm
    {
-      // A voice plays one (pitch, note id): two fingers on the same pitch are two voices, and a
-      // note without expression (id 0) is found by its pitch alone.
+      /** Ramps that keep a voice from clicking: a 2 ms linear rise, and a fall of 60 dB in 15 ms. */
+      constexpr float kDeclickAttackMs = 2.0f;
+      constexpr float kDeclickReleaseMs = 15.0f;
+
+      /** The amp envelope of a voice with no attack, decay or sustain of its own. */
+      inline dsp::EnvelopeSettings gateEnvelope(float attackMs, float releaseMs)
+      {
+         return { .attackMs = attackMs, .decayMs = 1.0f, .sustain = 1.0f, .releaseMs = releaseMs };
+      }
+
+      /**
+       * The voice for a new note: the one already holding this (pitch, note id), else a free one,
+       * else the oldest released one, else the oldest held one. Two fingers on the same pitch are two
+       * voices; a note without expression (id 0) is found by its pitch alone.
+       */
       template <typename Voice>
-      Voice* findGatedVoice(Voice* voices, int count, int pitch, int noteId)
+      Voice& pickVoice(Voice* voices, int count, int pitch, int noteId)
+      {
+         Voice* freeVoice = nullptr;
+         Voice* oldestReleased = nullptr;
+         Voice* oldestHeld = nullptr;
+         for (int i = 0; i < count; ++i)
+         {
+            Voice& voice = voices[i];
+            if (voice.gated && voice.pitch == pitch && voice.expression.noteId() == noteId)
+               return voice;
+            if (voice.gated)
+            {
+               if (!oldestHeld || voice.age < oldestHeld->age)
+                  oldestHeld = &voice;
+            }
+            else if (voice.amp.idle())
+            {
+               if (!freeVoice)
+                  freeVoice = &voice;
+            }
+            else if (!oldestReleased || voice.age < oldestReleased->age)
+            {
+               oldestReleased = &voice;
+            }
+         }
+         return freeVoice ? *freeVoice : (oldestReleased ? *oldestReleased : *oldestHeld);
+      }
+
+      /**
+       * A new note is about to start: voices ringing on for a downstream envelope fade out now, or
+       * that envelope's next attack would bring them back.
+       */
+      template <typename Voice>
+      void endRingingVoices(Voice* voices, int count)
       {
          for (int i = 0; i < count; ++i)
          {
-            if (voices[i].gated && voices[i].pitch == pitch && voices[i].expression.noteId() == noteId)
-               return &voices[i];
+            if (voices[i].amp.stopPending())
+               voices[i].amp.stop();
          }
-         return nullptr;
       }
 
+      /**
+       * Note-off: lifts the held voices of (pitch, noteId); false when there are none. With an
+       * envelope downstream (WasmAudioProcessContext::downstreamReleaseMs) the last note-off leaves
+       * its voices sounding for that long, since the envelope is what fades them. While another key
+       * is down that envelope stays open, so a lifted voice only waits kChordGraceMs, long enough
+       * that the keys of one chord, lifted a little apart, ring together.
+       */
       template <typename Voice>
-      Voice* allocateVoice(Voice* voices, int count, uint32_t& ageCounter, int pitch, int noteId)
+      bool liftVoices(Voice* voices, int count, int pitch, int noteId, float downstreamReleaseMs, float sampleRate)
       {
-         if (Voice* existing = findGatedVoice(voices, count, pitch, noteId))
+         constexpr float kChordGraceMs = 30.0f;
+         const auto frames = [sampleRate](float ms)
          {
-            existing->age = ++ageCounter;
-            return existing;
+            return static_cast<int>(ms * 0.001f * sampleRate);
+         };
+         const int grace = frames(std::min(downstreamReleaseMs, kChordGraceMs));
+         bool lifted = false;
+         bool anyHeld = false;
+         for (int i = 0; i < count; ++i)
+         {
+            Voice& voice = voices[i];
+            if (voice.gated && voice.pitch == pitch && voice.expression.noteId() == noteId)
+            {
+               voice.gated = false;
+               voice.amp.stopAfter(grace);
+               lifted = true;
+            }
+            anyHeld = anyHeld || voice.gated;
          }
+         if (lifted && !anyHeld)
+         {
+            // The ones still in their grace ring on with the last one.
+            for (int i = 0; i < count; ++i)
+            {
+               if (voices[i].amp.stopPending())
+                  voices[i].amp.stopAfter(frames(downstreamReleaseMs));
+            }
+         }
+         return lifted;
+      }
 
-         Voice* freeSlot = nullptr;
-         Voice* oldest = &voices[0];
+      /** The note cables changed: no note-off will come for what is held. */
+      template <typename Voice>
+      void releaseHeldVoices(Voice* voices, int count)
+      {
          for (int i = 0; i < count; ++i)
          {
             if (!voices[i].gated)
-            {
-               freeSlot = &voices[i];
-               break;
-            }
-            if (voices[i].age < oldest->age)
-               oldest = &voices[i];
+               continue;
+            voices[i].gated = false;
+            voices[i].amp.stop();
          }
-
-         Voice* voice = freeSlot ? freeSlot : oldest;
-         voice->age = ++ageCounter;
-         voice->pitch = pitch;
-         return voice;
       }
    } // namespace wasm
 } // namespace bespoke

@@ -15,6 +15,7 @@ namespace bespoke
       : Module(id, "adsr", "ADSR", ModuleCategory::AudioEffect)
       {
          setSize(150, 110);
+         mCells.add("legato", "Legato", 86.0f, 73.0f, 60.0f); // right of the release line
       }
 
       void AdsrModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
@@ -41,10 +42,14 @@ namespace bespoke
          snprintf(line, sizeof(line), "R %.0f ms", mRelease);
          drawText(renderer, textX, textBaselineForLine(contentTop, 3, lineFont, scale),
                   line, UITheme::kTextSecondary, valueFont);
+         mCells.render(renderer, screenX, screenY, scale);
       }
 
       std::string AdsrModule::controlNameAt(float worldX, float worldY) const
       {
+         const std::string cell = mCells.controlNameAt(worldX - mX, worldY - mY);
+         if (!cell.empty())
+            return cell;
          return textLineControlAt(worldX, worldY, kTitleBarHeight + 14.0f, UITheme::kValueFontSize,
                                   { "attack", "decay", "sustain", "release" });
       }
@@ -59,6 +64,8 @@ namespace bespoke
             mSustain = value;
          else if (name == "release")
             mRelease = value;
+         else
+            mCells.set(name, value);
       }
 
       float AdsrModule::getControlValue(const std::string& name) const
@@ -71,7 +78,26 @@ namespace bespoke
             return mSustain;
          if (name == "release")
             return mRelease;
-         return 0.0f;
+         float value = 0.0f;
+         return mCells.get(name, value) ? value : 0.0f;
+      }
+
+      bool AdsrModule::handleMouseDown(float worldX, float worldY)
+      {
+         return mCells.mouseDown(worldX - mX, worldY - mY);
+      }
+
+      bool AdsrModule::handleMouseDrag(float worldX, float worldY, float dx, float dy)
+      {
+         (void)worldX;
+         (void)worldY;
+         (void)dx;
+         return mCells.mouseDrag(dy);
+      }
+
+      void AdsrModule::handleMouseUp()
+      {
+         mCells.mouseUp();
       }
 
    }

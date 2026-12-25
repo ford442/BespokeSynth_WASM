@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 
 namespace bespoke
 {
@@ -119,7 +120,8 @@ namespace bespoke
       {
          (void)params;
          (void)sampleRate;
-         // Grains already sounding keep going; a retrigger only restarts the spray.
+         if (slot.stolen)
+            std::fill(std::begin(voice.grains), std::end(voice.grains), Grain{});
          voice.spawnCountdown = 0;
          voice.rng = 0x9e3779b9u ^ (static_cast<uint32_t>(slot.pitch) * 0x85ebca6bu) ^ slot.age;
          if (voice.rng == 0)

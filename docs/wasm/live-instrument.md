@@ -123,7 +123,7 @@ Spawn-menu descriptions and control tooltips come from the desktop `resource/too
 
 ## Demo gallery
 
-The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/index.json`. A click loads that demo (`bespoke_read_resource_text` + `bespoke_load_state_json`). **Share** copies a link that opens it, using the same `#p=` fragment as Share patch (`patchShare.ts`). `scripts/gen_demos.py` writes the eight demos deterministically. They reference the bundled kit and tonal pad by content hash, so they need no download. Each demo is a golden test (`test_golden_demos`): 3 s offline render at 44.1 kHz; the FNV-1a hash of the 16-bit render must match, and the RMS loudness must be within 0.5 dB of `wasm/tests/golden/demos.json`. Re-record after an intended change with `BESPOKE_UPDATE_GOLDEN=1 npm run test:unit`, then relink the test so it embeds the new file.
+The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/index.json`. A click loads that demo (`bespoke_read_resource_text` + `bespoke_load_state_json`). **Share** copies a link that opens it, using the same `#p=` fragment as Share patch (`patchShare.ts`). `scripts/gen_demos.py` writes the demos deterministically. They reference the bundled kit and tonal pad by content hash, so they need no download. Each demo is a golden test (`test_golden_demos`): 3 s offline render at 44.1 kHz; the FNV-1a hash of the 16-bit render must match, and the RMS loudness must be within 0.5 dB of `wasm/tests/golden/demos.json`. Re-record after an intended change with `BESPOKE_UPDATE_GOLDEN=1 npm run test:unit`, then relink the test so it embeds the new file.
 
 ## Desktop savestate import
 

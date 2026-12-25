@@ -298,6 +298,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ExpressionControls.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/PanelCells.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
@@ -682,6 +683,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_note_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_worklet.cpp
     ${BESPOKE_WASM_DIR}/tests/test_timed_notes.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_voice_clicks.cpp
     ${BESPOKE_WASM_DIR}/tests/test_runtime_safety.cpp
     ${BESPOKE_WASM_DIR}/tests/test_golden.cpp
     ${BESPOKE_WASM_DIR}/tests/test_engine_foundation.cpp

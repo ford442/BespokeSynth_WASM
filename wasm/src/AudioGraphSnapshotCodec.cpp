@@ -178,6 +178,7 @@ namespace bespoke
                    !rangeOk(step.modulationSources, plan.modulationInputs.size()) ||
                    !rangeOk(step.heldRoutes, plan.heldRouteIndices.size()) ||
                    !rangeOk(step.feedbackWrites, plan.feedbackLineIndices.size()) ||
+                   !rangeOk(step.releaseEnvelopes, plan.releaseEnvelopeNodes.size()) ||
                    (step.kind != PlanStepKind::Audio && step.kind != PlanStepKind::Modulation) ||
                    !rangeOk(step.noteSources, plan.noteScratchSlots.size()) ||
                    !rangeOk(step.pulseSources, plan.pulseScratchSlots.size()) ||
@@ -243,7 +244,8 @@ namespace bespoke
                                 return line >= 0 && line < static_cast<int>(plan.feedbackLines.size());
                              }))
                return false;
-            for (const auto* indices : { &plan.noteSourceNodeIndices, &plan.pulseSourceNodeIndices, &plan.nodeIndexByModuleId })
+            for (const auto* indices : { &plan.noteSourceNodeIndices, &plan.pulseSourceNodeIndices, &plan.nodeIndexByModuleId,
+                                         &plan.releaseEnvelopeNodes })
             {
                if (!std::all_of(indices->begin(), indices->end(), nodeOk))
                   return false;
@@ -344,6 +346,7 @@ namespace bespoke
          w.array(plan.heldRouteIndices);
          w.array(plan.feedbackLines);
          w.array(plan.feedbackLineIndices);
+         w.array(plan.releaseEnvelopeNodes);
       }
 
       bool decodeAudioGraphSnapshot(const uint8_t* bytes,
@@ -446,6 +449,7 @@ namespace bespoke
          r.array(plan.heldRouteIndices);
          r.array(plan.feedbackLines);
          r.array(plan.feedbackLineIndices);
+         r.array(plan.releaseEnvelopeNodes);
          if (!r.ok())
          {
             error = "truncated audio graph snapshot";

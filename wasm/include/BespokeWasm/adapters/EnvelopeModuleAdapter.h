@@ -14,6 +14,7 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
+#include "BespokeWasm/HeldNotes.h"
 #include "BespokeWasm/dsp/Envelope.h"
 
 namespace bespoke
@@ -35,8 +36,7 @@ namespace bespoke
       struct EnvelopeAdapterRuntimeState
       {
          dsp::Envelope envelope;
-         int heldNotes = 0;
-         bool held[128]{};
+         HeldNotes held;
          /** A pulse-started envelope releases on its own once it reaches sustain. */
          bool oneShot = false;
       };

@@ -18,11 +18,13 @@ namespace bespoke
       SamplerModule::SamplerModule(int id)
       : Module(id, "sampler", "Sampler", ModuleCategory::Synth)
       {
-         setSize(200, 126);
+         setSize(200, 140);
          // Under the sample name line.
          const float top = kTitleBarHeight + 8.0f + 48.0f + 21.0f;
          mExpression.place(ExpressionControls::Pressure, 8.0f, top);
          mExpression.place(ExpressionControls::Slide, 104.0f, top);
+         mCells.add("release", "Release", 8.0f, top + ExpressionControls::kCellHeight + 2.0f, 92.0f);
+         mCells.add("loopCrossfade", "Crossfade", 104.0f, top + ExpressionControls::kCellHeight + 2.0f, 92.0f);
       }
 
       void SamplerModule::refreshSample()
@@ -89,6 +91,7 @@ namespace bespoke
             snprintf(line, sizeof(line), "%.16s  %s", mSampleName.c_str(), modeName);
          drawText(renderer, waveX, waveY + waveH + 14 * scale, line, UITheme::kTextPrimary, 10.0f * scale);
          mExpression.render(renderer, screenX, screenY, scale);
+         mCells.render(renderer, screenX, screenY, scale);
       }
 
       std::string SamplerModule::controlNameAt(float worldX, float worldY) const
@@ -96,6 +99,9 @@ namespace bespoke
          const std::string expression = mExpression.controlNameAt(worldX - mX, worldY - mY);
          if (!expression.empty())
             return expression;
+         const std::string cell = mCells.controlNameAt(worldX - mX, worldY - mY);
+         if (!cell.empty())
+            return cell;
          // Mirrors handleMouseDown: the waveform's top half drags start, the bottom half end,
          // and the label under it cycles the mode.
          const float waveX = mX + 8.0f;
@@ -125,7 +131,7 @@ namespace bespoke
             mMode = static_cast<int>(value);
          else if (name == "root")
             mRootPitch = static_cast<int>(value);
-         else
+         else if (!mCells.set(name, value))
             mExpression.set(name, value);
       }
 
@@ -146,7 +152,7 @@ namespace bespoke
          if (name == "root")
             return static_cast<float>(mRootPitch);
          float value = 0.0f;
-         return mExpression.get(name, value) ? value : 0.0f;
+         return mCells.get(name, value) || mExpression.get(name, value) ? value : 0.0f;
       }
 
       void SamplerModule::setStringProperty(const std::string& name, const std::string& value)
@@ -175,17 +181,18 @@ namespace bespoke
          (void)worldX;
          (void)worldY;
          (void)dx;
-         return mExpression.mouseDrag(dy);
+         return mExpression.mouseDrag(dy) || mCells.mouseDrag(dy);
       }
 
       void SamplerModule::handleMouseUp()
       {
          mExpression.mouseUp();
+         mCells.mouseUp();
       }
 
       bool SamplerModule::handleMouseDown(float worldX, float worldY)
       {
-         if (mExpression.mouseDown(worldX - mX, worldY - mY))
+         if (mExpression.mouseDown(worldX - mX, worldY - mY) || mCells.mouseDown(worldX - mX, worldY - mY))
             return true;
          const float waveX = mX + 8.0f;
          const float waveY = mY + kTitleBarHeight + 8.0f;

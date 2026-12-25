@@ -506,15 +506,17 @@ void test_audio_worklet_engine_abi()
            bespoke_audio_apply_snapshot(keyboardWire.data(), static_cast<int>(keyboardWire.size()), 1) == 0);
       // An uncabled oscillator free-runs until its first note: play and end one first (after
       // the first playing block, which folds earlier notes to one event per key).
+      // The oscillator's fade after a note-off is over within this many quanta.
+      constexpr int kFadeQuanta = 10;
       render(1);
       note(1, true, -1);
       note(1, false, -1);
-      render(1);
+      render(kFadeQuanta);
       note(60, true, -1);
       render(1);
       const int base = onset();
       note(60, false, -1);
-      render(1);
+      render(kFadeQuanta);
       TEST("Untimed Note record still plays at the block start", base >= 0 && base < kQuantum && lastBlockSilent());
 
       const int64_t next = static_cast<int64_t>(blockFrame);
@@ -523,13 +525,13 @@ void test_audio_worklet_engine_abi()
       TEST("Timed Note record starts on its AudioContext frame across the 2^32 wrap (±1)",
            std::abs(onset() - (base + kQuantum + 8)) <= 1);
       note(60, false, -1);
-      render(1);
+      render(kFadeQuanta);
 
       note(64, true, static_cast<int64_t>(blockFrame) - 50);
       render(1);
       const int lateOnset = onset();
       note(64, false, -1);
-      render(1);
+      render(kFadeQuanta);
       double timed[kStatusSlotCount]{};
       bespoke_audio_read_status(timed, kStatusSlotCount);
       TEST("A frame already rendered plays at the next block start",
@@ -553,7 +555,7 @@ void test_audio_worklet_engine_abi()
       TEST("Uncabled direct Script note plays like a keyboard and is echoed to MIDI out",
            onset() == base && got == 1 && (midi[0] & 0x7F) == 62 && ((midi[0] >> 20) & 1) == 1);
       bespoke_audio_apply_events(scriptClear, 1);
-      render(2);
+      render(kFadeQuanta);
       got = bespoke_audio_drain_midi_out(midi, 4);
       TEST("ScriptClear releases what the script still holds",
            lastBlockSilent() && got == 1 && (midi[0] & 0x7F) == 62 && ((midi[0] >> 20) & 1) == 0);
@@ -567,7 +569,7 @@ void test_audio_worklet_engine_abi()
       render(2);
       const int cabledOnset = onset();
       bespoke_audio_apply_events(scriptClear, 1);
-      render(2);
+      render(kFadeQuanta);
       bespoke_audio_read_status(timed, kStatusSlotCount);
       TEST("Cabled direct Script note plays through the module on its frame (±1), released on clear",
            std::abs(cabledOnset - (base + 50)) <= 1 && lastBlockSilent() && timed[kStatusDirectScriptNotes] == 2);

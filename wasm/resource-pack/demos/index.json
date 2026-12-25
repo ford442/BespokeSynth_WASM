@@ -151,6 +151,22 @@
     "unstablepitch",
     "waveformviewer"
    ]
+  },
+  {
+   "id": "unison-pad",
+   "file": "unison-pad.json",
+   "title": "Unison pad, long release",
+   "description": "Seven detuned saws a note, spread across the stereo field and faded by one ADSR with a three-second release: lift the chord and it rings out in full.",
+   "modules": [
+    "adsr",
+    "chorder",
+    "chorus",
+    "filter",
+    "notesequencer",
+    "oscillator",
+    "output",
+    "reverb"
+   ]
   }
  ]
 }

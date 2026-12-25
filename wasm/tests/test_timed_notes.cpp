@@ -7,6 +7,8 @@ namespace
 {
    constexpr float kRate = 48000.0f;
    constexpr int kBlock = 128;
+   /** The oscillator fades a note over 15 ms (to -60 dB) after its note-off: silent this many blocks later. */
+   constexpr int kFadeBlocks = 10;
    // The fake host clock starts 1 s in, so a note already rendered still has a positive timestamp.
    constexpr int64_t kStartFrame = 48000;
 
@@ -69,7 +71,7 @@ namespace
          render(1);
          note(1, true, 0.0);
          note(1, false, 0.0);
-         render(1);
+         render(kFadeBlocks);
          left.clear();
          origin = frame;
       }
@@ -111,12 +113,13 @@ namespace
          return -1;
       }
 
-      /** Index of the last non-silent sample, or -1. */
-      int lastSound() const
+      /** Index of the last sample at (nearly) the full level, or -1. */
+      int lastFull() const
       {
+         const float full = peakFrom(0) * 0.999f;
          for (size_t i = left.size(); i > 0; --i)
          {
-            if (std::fabs(left[i - 1]) > 1e-6f)
+            if (std::fabs(left[i - 1]) >= full)
                return static_cast<int>(i - 1);
          }
          return -1;
@@ -252,11 +255,13 @@ void test_timed_notes()
    }
    {
       TimedRig rig(squareGraph());
-      rig.note(60, true, rig.at(10));
-      rig.note(60, false, rig.at(74));
-      rig.render(3);
-      TEST("Timed note-off ends the note on its frame (±1)",
-           within(rig.firstSound(), base + 10, 1) && within(rig.lastSound(), base + 73, 1));
+      // 16 Hz: the whole note lies inside the square's first half cycle, so its level is the envelope's.
+      rig.note(12, true, rig.at(10));
+      rig.note(12, false, rig.at(210));
+      rig.render(3 + kFadeBlocks);
+      TEST("Timed note-off starts the note's fade on its frame (±1)",
+           within(rig.firstSound(), base + 10, 1) && within(rig.lastFull(), 209, 1));
+      TEST("The fade is over within 20 ms", rig.peakFrom(210 + 960) < 1e-6f);
    }
 
    // Late, too far ahead, and no host clock: all play at the next block start.
@@ -333,8 +338,9 @@ void test_timed_notes()
       rig.render(1);
       rig.graph.transportPlaying = true;
       const int resumed = static_cast<int>(rig.left.size());
-      rig.render(10);
-      TEST("A pending note-off survives a transport stop (no stuck note on Play)", rig.peakFrom(resumed) == 0.0f);
+      rig.render(2 * kFadeBlocks);
+      TEST("A pending note-off survives a transport stop (no stuck note on Play)",
+           rig.peakFrom(resumed + kFadeBlocks * kBlock) == 0.0f);
    }
    {
       TimedRig rig(squareGraph());
@@ -372,7 +378,7 @@ void test_timed_notes()
       rig.render(3);
       TEST("A timed note for a Script module's cables plays through it on its frame (±1)",
            scriptBase >= 0 && within(rig.firstSound(), scriptBase + 37, 1) &&
-           within(rig.lastSound(), scriptBase + 199, 1));
+           within(rig.lastFull(), 199, 1));
       resetScriptNoteQueues();
    }
 

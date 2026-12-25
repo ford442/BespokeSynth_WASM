@@ -57,6 +57,8 @@ namespace bespoke
       : public PolyVoiceAdapter<KarplusStrongModuleAdapter, KarplusStrongParams, KarplusStrongVoice>
       {
       public:
+         static constexpr bool kRestrikes = true;
+
          const char* typeId() const override { return "karplusstrong"; }
          const char* displayName() const override { return "Karplus-Strong"; }
 

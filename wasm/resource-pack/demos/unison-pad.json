@@ -1,0 +1,262 @@
+{
+ "filetype": "bespokesynth",
+ "format": "bespokesynth-wasm-state",
+ "version": 5,
+ "wasm": {
+  "view_mode": 0,
+  "canvas": {
+   "offset_x": 0.0,
+   "offset_y": 0.0,
+   "scale": 0.8
+  }
+ },
+ "transport": {
+  "bpm": 60.0,
+  "playing": false
+ },
+ "modules": [
+  {
+   "id": 1,
+   "type": "transport",
+   "position": {
+    "x": 30.0,
+    "y": 20.0
+   },
+   "controls": {
+    "bpm": 60.0,
+    "swing": 0.0
+   }
+  },
+  {
+   "id": 2,
+   "type": "notesequencer",
+   "position": {
+    "x": 30.0,
+    "y": 180.0
+   },
+   "controls": {
+    "interval": 0.0,
+    "len0": 1.0,
+    "len1": 1.0,
+    "len10": 1.0,
+    "len11": 1.0,
+    "len12": 1.0,
+    "len13": 1.0,
+    "len14": 1.0,
+    "len15": 1.0,
+    "len2": 1.0,
+    "len3": 1.0,
+    "len4": 1.0,
+    "len5": 1.0,
+    "len6": 1.0,
+    "len7": 1.0,
+    "len8": 1.0,
+    "len9": 1.0,
+    "octave": 3.0,
+    "steps": 16.0,
+    "tone0": 0.0,
+    "tone1": 0.0,
+    "tone10": 0.0,
+    "tone11": 0.0,
+    "tone12": 4.0,
+    "tone13": 0.0,
+    "tone14": 0.0,
+    "tone15": 0.0,
+    "tone2": 0.0,
+    "tone3": 0.0,
+    "tone4": 5.0,
+    "tone5": 0.0,
+    "tone6": 0.0,
+    "tone7": 0.0,
+    "tone8": 3.0,
+    "tone9": 0.0,
+    "vel0": 0.8,
+    "vel1": 0.0,
+    "vel10": 0.0,
+    "vel11": 0.0,
+    "vel12": 0.8,
+    "vel13": 0.0,
+    "vel14": 0.0,
+    "vel15": 0.0,
+    "vel2": 0.0,
+    "vel3": 0.0,
+    "vel4": 0.8,
+    "vel5": 0.0,
+    "vel6": 0.0,
+    "vel7": 0.0,
+    "vel8": 0.8,
+    "vel9": 0.0
+   }
+  },
+  {
+   "id": 3,
+   "type": "chorder",
+   "position": {
+    "x": 300.0,
+    "y": 180.0
+   },
+   "controls": {
+    "chord": 7.0
+   }
+  },
+  {
+   "id": 4,
+   "type": "oscillator",
+   "position": {
+    "x": 520.0,
+    "y": 180.0
+   },
+   "controls": {
+    "detune": 14.0,
+    "spread": 0.9,
+    "unison": 7.0,
+    "volume": 0.22,
+    "waveform": 1.0
+   }
+  },
+  {
+   "id": 5,
+   "type": "adsr",
+   "position": {
+    "x": 740.0,
+    "y": 180.0
+   },
+   "controls": {
+    "attack": 350.0,
+    "decay": 600.0,
+    "release": 3000.0,
+    "sustain": 0.75
+   }
+  },
+  {
+   "id": 6,
+   "type": "filter",
+   "position": {
+    "x": 940.0,
+    "y": 180.0
+   },
+   "controls": {
+    "cutoff": 1800.0,
+    "resonance": 0.2,
+    "type": 0.0
+   }
+  },
+  {
+   "id": 7,
+   "type": "chorus",
+   "position": {
+    "x": 1180.0,
+    "y": 180.0
+   },
+   "controls": {
+    "depth": 0.4,
+    "mix": 0.35,
+    "rate": 0.3
+   }
+  },
+  {
+   "id": 8,
+   "type": "reverb",
+   "position": {
+    "x": 1440.0,
+    "y": 180.0
+   },
+   "controls": {
+    "damping": 0.5,
+    "mix": 0.3,
+    "room": 0.8
+   }
+  },
+  {
+   "id": 9,
+   "type": "output",
+   "position": {
+    "x": 1680.0,
+    "y": 180.0
+   },
+   "controls": {}
+  }
+ ],
+ "connections": [
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 3,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 4,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 1
+   }
+  },
+  {
+   "source": {
+    "module": 4,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 5,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 0
+   },
+   "destination": {
+    "module": 7,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 8,
+    "port": 0
+   },
+   "destination": {
+    "module": 9,
+    "port": 0
+   }
+  }
+ ]
+}

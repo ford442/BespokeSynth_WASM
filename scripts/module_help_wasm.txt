@@ -13,7 +13,8 @@ adsr~shapes the audio passing through with an attack/decay/sustain/release envel
 ~attack~time to rise to full level after a note-on, in milliseconds
 ~decay~time to fall from full level to the sustain level, in milliseconds
 ~sustain~level held while the note is down
-~release~time to fade out after the note-off, in milliseconds
+~release~time to fade out after the last key is lifted, in milliseconds. the oscillators and samplers feeding it keep sounding for as long
+~legato~on: keys played while another is still down do not start the envelope again
 
 arpeggiator~arpeggiates held notes in step with the transport
 ~rate~step length of the arpeggio
@@ -176,6 +177,10 @@ oscillator~enveloped oscillator, played by notes (it drones on its own frequency
 ~frequency~pitch when no notes are playing it, in Hz
 ~volume~output volume
 ~waveform~waveform: sine, saw, square or triangle
+~pulseWidth~how much of its cycle the square wave stays high: 50% is a square, less a thinner, more nasal pulse
+~unison~number of oscillators playing each note
+~detune~how far apart the unison oscillators are tuned, in cents
+~spread~how wide the unison oscillators are panned
 ~pressureTarget~what the pressure of each note controls: volume or filter cutoff (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
 ~pressureAmount~how far full pressure moves its target
 ~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume or filter cutoff (off: nothing)
@@ -227,6 +232,8 @@ sampler~polyphonic sample player. drop an audio file on the canvas to load it
 ~loopEnd~loop end point, in loop mode
 ~mode~one-shot, loop, or gate (plays while the note is held)
 ~root~the note that plays the sample at its original pitch
+~release~time to fade out after the note-off in loop and gate modes, in milliseconds. an adsr after the sampler can hold it longer
+~loopCrossfade~how much of the loop's end is blended into its start, in milliseconds, to hide a jump at the loop point
 ~pressureTarget~what the pressure of each note controls: volume or filter cutoff (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
 ~pressureAmount~how far full pressure moves its target
 ~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume or filter cutoff (off: nothing)
