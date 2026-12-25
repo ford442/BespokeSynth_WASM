@@ -22,6 +22,7 @@ namespace bespoke
             { .id = 1, .name = "decay", .minValue = 1.0f, .maxValue = 2000.0f, .defaultValue = 120.0f, .offset = offsetof(AdsrParams, decay) },
             { .id = 2, .name = "sustain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(AdsrParams, sustain) },
             { .id = 3, .name = "release", .minValue = 1.0f, .maxValue = 4000.0f, .defaultValue = 200.0f, .offset = offsetof(AdsrParams, release) },
+            { .id = 4, .name = "legato", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(AdsrParams, legato) },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -44,6 +45,11 @@ namespace bespoke
          return kOutputs;
       }
 
+      float AdsrModuleAdapter::effectiveReleaseMs(const AdsrParams& params)
+      {
+         return clampFloat(params.release, 1.0f, 5000.0f);
+      }
+
       void AdsrModuleAdapter::processAudio(void* runtimeState,
                                            const void* paramsPtr,
                                            float* const* channels,
@@ -57,26 +63,39 @@ namespace bespoke
          const float attackSec = clampFloat(params.attack, 1.0f, 5000.0f) * 0.001f;
          const float decaySec = clampFloat(params.decay, 1.0f, 5000.0f) * 0.001f;
          const float sustain = clampFloat(params.sustain, 0.0f, 1.0f);
-         const float releaseSec = clampFloat(params.release, 1.0f, 5000.0f) * 0.001f;
+         const float releaseSec = effectiveReleaseMs(params) * 0.001f;
          const float sampleDt = 1.0f / std::max(1.0f, context.sampleRate);
 
+         auto release = [&state]
+         {
+            state.stage = AdsrAdapterRuntimeState::Stage::Release;
+            state.stageTimeSeconds = 0.0f;
+            state.releaseStartLevel = state.level;
+         };
+         if (state.held.sourceChanged(context.noteSourceKey))
+            release();
          for (int n = 0; n < context.noteCount; ++n)
          {
             const WasmNoteEvent& note = context.notes[n];
             if (!isNoteEvent(note))
                continue;
-            if (note.isNoteOn)
+            state.hasReceivedNote = true;
+            const bool wereDown = state.held.count() > 0;
+            switch (state.held.apply(note))
             {
-               state.stage = AdsrAdapterRuntimeState::Stage::Attack;
-               state.stageTimeSeconds = 0.0f;
-               state.hasReceivedNote = true;
-            }
-            else
-            {
-               state.stage = AdsrAdapterRuntimeState::Stage::Release;
-               state.stageTimeSeconds = 0.0f;
-               state.releaseStartLevel = state.level;
-               state.hasReceivedNote = true;
+               case HeldNotes::Change::Pressed:
+                  if (params.legato && wereDown)
+                     break;
+                  state.stage = AdsrAdapterRuntimeState::Stage::Attack;
+                  state.stageTimeSeconds = 0.0f;
+                  state.attackStartLevel = state.level;
+                  break;
+               case HeldNotes::Change::LastLifted:
+                  release();
+                  break;
+               case HeldNotes::Change::Lifted:
+               case HeldNotes::Change::None:
+                  break;
             }
          }
 
@@ -94,7 +113,7 @@ namespace bespoke
                case AdsrAdapterRuntimeState::Stage::Attack:
                {
                   const float t = attackSec <= 0.0f ? 1.0f : state.stageTimeSeconds / attackSec;
-                  state.level = clampFloat(t, 0.0f, 1.0f);
+                  state.level = state.attackStartLevel + (1.0f - state.attackStartLevel) * clampFloat(t, 0.0f, 1.0f);
                   if (t >= 1.0f)
                   {
                      state.stage = AdsrAdapterRuntimeState::Stage::Decay;

@@ -1,12 +1,13 @@
 {
   "fm-arpeggio": { "hash": "d0492d714fbb9728", "rmsDb": -25.21 },
-  "fm-chord-pad": { "hash": "a9b37af8590da39f", "rmsDb": -20.19 },
+  "fm-chord-pad": { "hash": "600777d6ba26c00e", "rmsDb": -20.21 },
   "plucked-strings": { "hash": "cdacd37f2a81fd8b", "rmsDb": -25.44 },
   "granular-pad": { "hash": "4be1c89a9a814299", "rmsDb": -15.82 },
-  "drum-bus": { "hash": "b08424d115bc9ff4", "rmsDb": -19.06 },
-  "robot-vocoder": { "hash": "ff3085abd9f28617", "rmsDb": -18.83 },
+  "drum-bus": { "hash": "33af99818b5d5d30", "rmsDb": -19.06 },
+  "robot-vocoder": { "hash": "bceb42927ac73d1b", "rmsDb": -18.83 },
   "send-bus": { "hash": "a37b1b92100653cd", "rmsDb": -30.41 },
-  "modulated-bass": { "hash": "013d8f5bea577e7f", "rmsDb": -15.76 },
-  "feedback-loop": { "hash": "2772cabb6ff85697", "rmsDb": -15.81 },
-  "generative": { "hash": "d172b48843635974", "rmsDb": -27.12 }
+  "modulated-bass": { "hash": "8b11a57341554f47", "rmsDb": -15.77 },
+  "feedback-loop": { "hash": "da60394d5620464f", "rmsDb": -15.78 },
+  "generative": { "hash": "d172b48843635974", "rmsDb": -27.12 },
+  "unison-pad": { "hash": "d0ba79df862bdea2", "rmsDb": -19.08 }
 }

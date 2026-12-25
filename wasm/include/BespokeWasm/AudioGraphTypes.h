@@ -155,6 +155,10 @@ namespace bespoke
          PlanRange heldRoutes;
          /** feedbackLineIndices: feedback cables from this step, written to their rings once it has run. */
          PlanRange feedbackWrites;
+         /** releaseEnvelopeNodes: the voice envelopes this note-driven source plays through. */
+         PlanRange releaseEnvelopes;
+         /** Identifies the note cables into this step (0 = none): WasmAudioProcessContext::noteSourceKey. */
+         uint32_t noteSourceKey = 0;
          /** Frames the step's audio output lags the graph's sources (its slowest input plus its own latency). */
          int32_t latency = 0;
          bool hasNoteCable = false;
@@ -223,6 +227,11 @@ namespace bespoke
          /** Cables that close a loop, in connection order (each has a kFeedbackDelayFrames ring). */
          std::vector<PlanFeedbackLine> feedbackLines;
          std::vector<int> feedbackLineIndices; // PlanStep::feedbackWrites
+         /**
+          * PlanStep::releaseEnvelopes: node indices of the modules downstream that shape a note's
+          * release (WasmModuleAdapter::voiceReleaseMs). A voice keeps sounding for the longest one.
+          */
+         std::vector<int> releaseEnvelopeNodes;
          /** Largest param table of a modulated node, and most kParamAudioRate controls modulated on one. */
          int maxModulatedParams = 0;
          int maxAudioRateParams = 0;
@@ -255,6 +264,7 @@ namespace bespoke
                                                                                                         : PlanRange{};
          }
          std::span<const int> heldRoutesOf(const PlanStep& step) const { return slice(heldRouteIndices, step.heldRoutes); }
+         std::span<const int> releaseEnvelopesOf(const PlanStep& step) const { return slice(releaseEnvelopeNodes, step.releaseEnvelopes); }
          std::span<const int> noteScratchSlotsOf(PlanRange range) const { return slice(noteScratchSlots, range); }
          std::span<const int> notePortFiltersOf(PlanRange range) const { return slice(notePortFilters, range); }
          std::span<const int> pulseScratchSlotsOf(PlanRange range) const { return slice(pulseScratchSlots, range); }

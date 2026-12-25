@@ -14,6 +14,7 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
+#include "BespokeWasm/dsp/StealTail.h"
 #include "BiquadFilter.h"
 
 namespace bespoke
@@ -66,6 +67,7 @@ namespace bespoke
          };
 
          Voice voices[kDrumSynthPads];
+         dsp::StealTail tail; // hits cut short by the pad's next one
       };
 
       class DrumSynthModuleAdapter : public AdapterStorage<DrumSynthParams, DrumSynthState>

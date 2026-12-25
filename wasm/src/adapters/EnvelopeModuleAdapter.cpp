@@ -37,7 +37,7 @@ namespace bespoke
                if (state.oneShot && state.envelope.stage() == dsp::Envelope::Stage::Sustain)
                {
                   state.oneShot = false;
-                  if (state.heldNotes == 0)
+                  if (state.held.count() == 0)
                      state.envelope.stop();
                }
                out[i] = params.low + span * level;
@@ -73,28 +73,20 @@ namespace bespoke
          state.envelope.prepare({ params.attack, params.decay, params.sustain, params.release }, context.sampleRate);
 
          // Notes have no in-block time and apply at frame 0; pulses split the block on their frame.
+         if (state.held.sourceChanged(context.noteSourceKey))
+            state.envelope.stop();
          for (int n = 0; n < context.noteCount; ++n)
          {
             const WasmNoteEvent& note = context.notes[n];
-            if (!isNoteEvent(note) || note.pitch < 0 || note.pitch > 127)
-               continue;
-            bool& held = state.held[note.pitch];
-            if (note.isNoteOn && note.velocity > 0.0f)
+            const HeldNotes::Change change = state.held.apply(note);
+            if (change == HeldNotes::Change::Pressed)
             {
-               if (!held)
-                  ++state.heldNotes;
-               held = true;
                state.oneShot = false;
                state.envelope.start(params.useVelocity ? std::min(1.0f, note.velocity) : 1.0f);
             }
-            else if (held)
+            else if (change == HeldNotes::Change::LastLifted)
             {
-               held = false;
-               if (--state.heldNotes <= 0)
-               {
-                  state.heldNotes = 0;
-                  state.envelope.stop();
-               }
+               state.envelope.stop();
             }
          }
 

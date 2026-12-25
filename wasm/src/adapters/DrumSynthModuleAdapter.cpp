@@ -121,6 +121,62 @@ namespace bespoke
          constexpr float kAttackSeconds = 0.001f;
          constexpr float kFilterOff = 10000.0f;
          constexpr int kControlSamples = 32; // envelopes are followed in steps of this
+
+         /** Adds the next `numSamples` of a pad's hit to `out`. */
+         void renderPad(DrumSynthState::Voice& voice, const DrumSynthParams& params, int pad, float* out, int numSamples, float sampleRate)
+         {
+            const DrumSynthPadParams& drum = params.pad[pad];
+            // Volumes are squared, for a usable taper.
+            const float gain = drum.vol * drum.vol * params.vol * params.vol;
+            const float noiseLevel = drum.noise * drum.noise;
+            const bool filtered = drum.cutoffmax < kFilterOff;
+            const float longest = std::max(drum.tonedecay, drum.noisedecay) * 0.001f + kAttackSeconds;
+            for (int start = 0; voice.active && start < numSamples; start += kControlSamples)
+            {
+               const int count = std::min(kControlSamples, numSamples - start);
+               const float t0 = static_cast<float>(voice.age) / sampleRate;
+               const float t1 = static_cast<float>(voice.age + count) / sampleRate;
+               float tone = voice.velocity * DrumSynthModuleAdapter::envelope(t0, drum.tonedecay);
+               float noise = voice.velocity * DrumSynthModuleAdapter::envelope(t0, drum.noisedecay);
+               const float toneStep = (voice.velocity * DrumSynthModuleAdapter::envelope(t1, drum.tonedecay) - tone) / static_cast<float>(count);
+               const float noiseStep = (voice.velocity * DrumSynthModuleAdapter::envelope(t1, drum.noisedecay) - noise) / static_cast<float>(count);
+               // The sweeps start at their top and fall with their own decays.
+               const float sweep = DrumSynthModuleAdapter::envelope(std::max(t0, kAttackSeconds), drum.freqdecay);
+               const float frequency = drum.freqmin + (drum.freqmax - drum.freqmin) * sweep;
+               const float increment = std::max(0.0f, std::min(0.5f, frequency / sampleRate));
+               if (filtered)
+               {
+                  const float cutoff = drum.cutoffmin + (drum.cutoffmax - drum.cutoffmin) *
+                                                        DrumSynthModuleAdapter::envelope(std::max(t0, kAttackSeconds), drum.filterdecay);
+                  voice.filter.SetSampleRate(sampleRate);
+                  voice.filter.mF = std::max(10.0f, std::min(cutoff, sampleRate * 0.45f));
+                  voice.filter.mQ = drum.q;
+                  voice.filter.UpdateFilterCoeff();
+               }
+               for (int i = 0; i < count; ++i)
+               {
+                  float sample = 0.0f;
+                  if (increment > 0.0f)
+                  {
+                     sample = dsp::blepSample(dsp::waveformOf(drum.type), voice.phase * dsp::kBlepTwoPi, increment) * tone;
+                     voice.phase += increment;
+                     voice.phase -= std::floor(voice.phase);
+                  }
+                  voice.noise ^= voice.noise << 13;
+                  voice.noise ^= voice.noise >> 17;
+                  voice.noise ^= voice.noise << 5;
+                  const float random = (static_cast<float>(voice.noise >> 8) / 8388608.0f - 1.0f) * noise;
+                  sample += random * std::fabs(random) * noiseLevel;
+                  if (filtered)
+                     sample = voice.filter.Filter(sample);
+                  out[start + i] += sample * gain;
+                  tone += toneStep;
+                  noise += noiseStep;
+               }
+               voice.age += count;
+               voice.active = t1 < longest;
+            }
+         }
       }
 
       float DrumSynthModuleAdapter::envelope(float seconds, float decayMs)
@@ -174,6 +230,15 @@ namespace bespoke
                 note.pitch >= kDrumSynthPads)
                continue;
             auto& voice = state.voices[note.pitch];
+            if (voice.active)
+            {
+               state.tail.add(false, [&](float* const* tail, int count)
+                              {
+                                 std::fill(tail[0], tail[0] + count, 0.0f);
+                                 renderPad(voice, params, note.pitch, tail[0], count, sampleRate);
+                                 return count;
+                              });
+            }
             voice.active = true;
             voice.velocity = std::max(0.0f, std::min(1.0f, note.velocity));
             voice.age = 0;
@@ -182,60 +247,8 @@ namespace bespoke
          }
 
          for (int pad = 0; pad < kDrumSynthPads; ++pad)
-         {
-            auto& voice = state.voices[pad];
-            const DrumSynthPadParams& drum = params.pad[pad];
-            // Volumes are squared, for a usable taper.
-            const float gain = drum.vol * drum.vol * params.vol * params.vol;
-            const float noiseLevel = drum.noise * drum.noise;
-            const bool filtered = drum.cutoffmax < kFilterOff;
-            const float longest = std::max(drum.tonedecay, drum.noisedecay) * 0.001f + kAttackSeconds;
-            for (int start = 0; voice.active && start < context.numSamples; start += kControlSamples)
-            {
-               const int count = std::min(kControlSamples, context.numSamples - start);
-               const float t0 = static_cast<float>(voice.age) / sampleRate;
-               const float t1 = static_cast<float>(voice.age + count) / sampleRate;
-               float tone = voice.velocity * envelope(t0, drum.tonedecay);
-               float noise = voice.velocity * envelope(t0, drum.noisedecay);
-               const float toneStep = (voice.velocity * envelope(t1, drum.tonedecay) - tone) / static_cast<float>(count);
-               const float noiseStep = (voice.velocity * envelope(t1, drum.noisedecay) - noise) / static_cast<float>(count);
-               // The sweeps start at their top and fall with their own decays.
-               const float sweep = envelope(std::max(t0, kAttackSeconds), drum.freqdecay);
-               const float frequency = drum.freqmin + (drum.freqmax - drum.freqmin) * sweep;
-               const float increment = std::max(0.0f, std::min(0.5f, frequency / sampleRate));
-               if (filtered)
-               {
-                  const float cutoff = drum.cutoffmin + (drum.cutoffmax - drum.cutoffmin) *
-                                                        envelope(std::max(t0, kAttackSeconds), drum.filterdecay);
-                  voice.filter.SetSampleRate(sampleRate);
-                  voice.filter.mF = std::max(10.0f, std::min(cutoff, sampleRate * 0.45f));
-                  voice.filter.mQ = drum.q;
-                  voice.filter.UpdateFilterCoeff();
-               }
-               for (int i = 0; i < count; ++i)
-               {
-                  float sample = 0.0f;
-                  if (increment > 0.0f)
-                  {
-                     sample = dsp::blepSample(dsp::waveformOf(drum.type), voice.phase * dsp::kBlepTwoPi, increment) * tone;
-                     voice.phase += increment;
-                     voice.phase -= std::floor(voice.phase);
-                  }
-                  voice.noise ^= voice.noise << 13;
-                  voice.noise ^= voice.noise >> 17;
-                  voice.noise ^= voice.noise << 5;
-                  const float random = (static_cast<float>(voice.noise >> 8) / 8388608.0f - 1.0f) * noise;
-                  sample += random * std::fabs(random) * noiseLevel;
-                  if (filtered)
-                     sample = voice.filter.Filter(sample);
-                  out[start + i] += sample * gain;
-                  tone += toneStep;
-                  noise += noiseStep;
-               }
-               voice.age += count;
-               voice.active = t1 < longest;
-            }
-         }
+            renderPad(state.voices[pad], params, pad, out, context.numSamples, sampleRate);
+         state.tail.mixInto(channels, 1, context.numSamples);
       }
 
       BESPOKE_REGISTER_MODULE(DrumSynthModuleAdapter);

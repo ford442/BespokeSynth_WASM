@@ -9,7 +9,7 @@
   "notehumanizer": { "hash": "d6ca6721264c8acb", "rmsDb": -27.14 },
   "notedelayer": { "hash": "f921448b08eff5f3", "rmsDb": -28.14 },
   "notelatch": { "hash": "bf3c439c4c17defb", "rmsDb": -27.19 },
-  "notestrummer": { "hash": "d09eb38599c8923f", "rmsDb": -16.93 },
+  "notestrummer": { "hash": "527a29474d60e28f", "rmsDb": -17.32 },
   "velocityscaler": { "hash": "2ebcadaee2777ff3", "rmsDb": -33.61 },
   "unstablepitch": { "hash": "74627c04824e65f7", "rmsDb": -27.48 },
   "multitapdelay": { "hash": "a718ed5b5fa551d3", "rmsDb": -26.10 },
@@ -21,5 +21,5 @@
   "spectraldisplay": { "hash": "4047eaf3b8c7a04b", "rmsDb": -27.59 },
   "lissajous": { "hash": "4047eaf3b8c7a04b", "rmsDb": -27.59 },
   "keyboarddisplay": { "hash": "4047eaf3b8c7a04b", "rmsDb": -27.59 },
-  "chorddisplayer": { "hash": "b4ed602f444f050b", "rmsDb": -21.78 }
+  "chorddisplayer": { "hash": "415d589155cfedd3", "rmsDb": -23.78 }
 }

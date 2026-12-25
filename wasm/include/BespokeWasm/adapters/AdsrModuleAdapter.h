@@ -11,6 +11,7 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
+#include "BespokeWasm/HeldNotes.h"
 
 namespace bespoke
 {
@@ -23,6 +24,7 @@ namespace bespoke
          float decay = 120.0f;
          float sustain = 0.7f;
          float release = 200.0f;
+         bool legato = false; // a note played while another is down does not retrigger
       };
 
       struct AdsrAdapterRuntimeState
@@ -39,7 +41,9 @@ namespace bespoke
          Stage stage = Stage::Idle;
          float level = 0.0f;
          float stageTimeSeconds = 0.0f;
-         float releaseStartLevel = 0.0f; // level latched at note-off
+         float attackStartLevel = 0.0f; // level latched at note-on: a retrigger rises from it
+         float releaseStartLevel = 0.0f; // level latched at the last note-off
+         HeldNotes held;
          bool hasReceivedNote = false;
       };
 
@@ -51,6 +55,8 @@ namespace bespoke
          ModuleCategory category() const override { return ModuleCategory::AudioEffect; }
          WasmAudioRole audioRole() const override { return WasmAudioRole::AudioProcessor; }
 
+         float voiceReleaseMs(const void* params) const override { return effectiveReleaseMs(paramsOf(params)); }
+
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
@@ -59,6 +65,9 @@ namespace bespoke
                            const void* params,
                            float* const* channels,
                            const WasmAudioProcessContext& context) const override;
+
+      private:
+         static float effectiveReleaseMs(const AdsrParams& params);
       };
 
    } // namespace wasm

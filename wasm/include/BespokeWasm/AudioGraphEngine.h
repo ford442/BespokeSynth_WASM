@@ -359,6 +359,8 @@ namespace bespoke
          int eventSplitFrames(const Piece& piece, int* frames, int max) const;
          void runModulationStep(const Piece& piece, const PlanStep& step);
          void runAudioStep(const Piece& piece, const PlanStep& step);
+         /** Longest live release of the step's releaseEnvelopes, in ms (0 without one). */
+         float downstreamReleaseMs(const Piece& piece, const PlanStep& step) const;
          void writeHostOutput(const Piece& piece, float* const* output, int hostChannels);
 
          WasmAudioProcessContext pieceContext(const Piece& piece) const;

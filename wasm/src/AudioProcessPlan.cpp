@@ -177,6 +177,155 @@ namespace bespoke
             }
             return ordered;
          }
+
+         using ModuleEdges = std::unordered_map<int, std::vector<int>>;
+         using PortEdges = std::unordered_map<int, std::vector<std::pair<int, int>>>;
+
+         /** Names the note cables into `moduleId`, whatever their order; 0 without one. */
+         uint32_t noteSourceKeyOf(const PortEdges& noteInputsByDest, int moduleId)
+         {
+            const auto inputs = noteInputsByDest.find(moduleId);
+            if (inputs == noteInputsByDest.end())
+               return 0;
+            uint32_t key = 0;
+            for (const auto& [sourceId, sourcePort] : inputs->second)
+            {
+               uint32_t hash = (static_cast<uint32_t>(sourceId) * 31u + static_cast<uint32_t>(sourcePort) + 1u) * 2654435761u;
+               hash ^= hash >> 15;
+               key += hash * 2246822519u;
+            }
+            return key != 0 ? key : 1u;
+         }
+
+         /**
+          * The note emitters `moduleId` hears, through any note effects; -1 is the performance.
+          * `noteEffectIds` are the modules that play what they hear (a chorder, an arpeggiator).
+          */
+         std::unordered_set<int> noteOriginsOf(const PortEdges& noteInputsByDest,
+                                               const std::unordered_set<int>& noteEffectIds,
+                                               int moduleId)
+         {
+            std::unordered_set<int> origins;
+            std::vector<int> pending{ moduleId };
+            while (!pending.empty())
+            {
+               const int id = pending.back();
+               pending.pop_back();
+               // A sequencer plays its own notes, whatever it records from its input.
+               if (id != moduleId && noteEffectIds.count(id) == 0)
+                  continue;
+               const auto inputs = noteInputsByDest.find(id);
+               if (inputs == noteInputsByDest.end())
+               {
+                  origins.insert(-1);
+                  continue;
+               }
+               for (const auto& [sourceId, sourcePort] : inputs->second)
+               {
+                  (void)sourcePort;
+                  if (origins.insert(sourceId).second)
+                     pending.push_back(sourceId);
+               }
+            }
+            return origins;
+         }
+
+         /**
+          * PlanStep::releaseEnvelopes. A note-driven source has to outlast its key while an adsr
+          * further down fades it. The walk from the source stops at each such envelope that plays the
+          * same notes. A source that also reaches the Output around them gets none: there its voices
+          * would ring at full level instead of fading.
+          */
+         void planReleaseEnvelopes(const AudioGraphSnapshot& snapshot,
+                                   AudioProcessPlan& plan,
+                                   const ModuleEdges& audioChildren,
+                                   const ModuleEdges& allChildren,
+                                   const PortEdges& noteInputsByDest)
+         {
+            auto& registry = WasmModuleAdapterRegistry::instance();
+            std::unordered_map<int, const PlanStep*> stepById;
+            std::vector<int> envelopeSteps; // module ids
+            for (const PlanStep& step : plan.steps)
+            {
+               stepById[step.moduleId] = &step;
+               const WasmModuleAdapter* adapter = registry.adapterAt(step.typeIndex);
+               const void* params = snapshot.paramsFor(snapshot.nodes[static_cast<size_t>(step.nodeIndex)]);
+               if (adapter && params && step.kind == PlanStepKind::Audio && adapter->voiceReleaseMs(params) > 0.0f)
+                  envelopeSteps.push_back(step.moduleId);
+            }
+            if (envelopeSteps.empty())
+               return;
+            std::unordered_set<int> noteEffectIds;
+            for (int nodeIndex : plan.noteSourceNodeIndices)
+            {
+               const auto& node = snapshot.nodes[static_cast<size_t>(nodeIndex)];
+               const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
+               if (adapter && adapter->audioRole() == WasmAudioRole::NoteProcessor && adapter->category() != ModuleCategory::Pulse)
+                  noteEffectIds.insert(node.id);
+            }
+            std::unordered_map<int, std::unordered_set<int>> envelopeOrigins; // envelope module id -> notes it hears
+            for (int moduleId : envelopeSteps)
+               envelopeOrigins[moduleId] = noteOriginsOf(noteInputsByDest, noteEffectIds, moduleId);
+
+            for (PlanStep& step : plan.steps)
+            {
+               const WasmModuleAdapter* adapter = registry.adapterAt(step.typeIndex);
+               if (!adapter || step.audioRole != WasmAudioRole::AudioSource)
+                  continue;
+               const auto inputs = adapter->inputPorts();
+               if (std::none_of(inputs.begin(), inputs.end(), [](const PortDescriptor& port)
+                                {
+                                   return port.type == PortType::Note;
+                                }))
+                  continue;
+
+               const std::unordered_set<int> origins = noteOriginsOf(noteInputsByDest, noteEffectIds, step.moduleId);
+               std::vector<int> envelopes;
+               // True when the walk reaches the Output without passing one of the source's envelopes.
+               auto walk = [&](const ModuleEdges& children)
+               {
+                  std::unordered_set<int> seen{ step.moduleId };
+                  std::vector<int> pending{ step.moduleId };
+                  bool bare = false;
+                  while (!pending.empty())
+                  {
+                     const auto edges = children.find(pending.back());
+                     pending.pop_back();
+                     if (edges == children.end())
+                        continue;
+                     for (int child : edges->second)
+                     {
+                        const auto placed = stepById.find(child);
+                        if (placed == stepById.end() || !seen.insert(child).second)
+                           continue;
+                        const auto envelope = envelopeOrigins.find(child);
+                        if (envelope != envelopeOrigins.end() &&
+                            std::any_of(origins.begin(), origins.end(), [&envelope](int origin)
+                                        {
+                                           return envelope->second.count(origin) != 0;
+                                        }))
+                        {
+                           const int nodeIndex = placed->second->nodeIndex;
+                           if (std::find(envelopes.begin(), envelopes.end(), nodeIndex) == envelopes.end())
+                              envelopes.push_back(nodeIndex);
+                           continue;
+                        }
+                        bare = bare || placed->second->audioRole == WasmAudioRole::Sink;
+                        pending.push_back(child);
+                     }
+                  }
+                  return bare;
+               };
+               if (walk(audioChildren))
+                  continue;
+               // Cables onto controls too: an oscillator bending another one rings as long as that one.
+               walk(allChildren);
+               std::sort(envelopes.begin(), envelopes.end());
+               const size_t begin = plan.releaseEnvelopeNodes.size();
+               plan.releaseEnvelopeNodes.insert(plan.releaseEnvelopeNodes.end(), envelopes.begin(), envelopes.end());
+               step.releaseEnvelopes = rangeSince(plan.releaseEnvelopeNodes, begin);
+            }
+         }
       }
 
       uint64_t audioPlanCompileCount()
@@ -792,6 +941,7 @@ namespace bespoke
             }
 
             fillNoteScratchSlots(step.noteSources, step.hasNoteCable, moduleId);
+            step.noteSourceKey = noteSourceKeyOf(noteInputsByDest, moduleId);
             fillPulseScratchSlots(step.pulseSources, step.hasPulseCable, moduleId, -1);
 
             if (step.kind == PlanStepKind::Modulation)
@@ -869,6 +1019,17 @@ namespace bespoke
                   releaseSlot(plan.paramRoutes[r].source.slot);
             }
          }
+
+         ModuleEdges audioChildrenBySource;
+         for (const auto& [destId, edges] : audioInputsByDest)
+         {
+            for (const SignalEdge& edge : edges)
+            {
+               if (edge.feedbackLine < 0)
+                  audioChildrenBySource[edge.sourceId].push_back(destId);
+            }
+         }
+         planReleaseEnvelopes(snapshot, plan, audioChildrenBySource, stepChildrenBySource, noteInputsByDest);
 
          plan.bufferSlotCount = nextSlot;
          plan.valid = plan.outputBufferSlot >= 0;

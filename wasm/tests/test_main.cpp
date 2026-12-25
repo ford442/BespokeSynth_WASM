@@ -98,6 +98,7 @@ int main()
    test_desktop_import_32bit_end_to_end();
    test_desktop_import_hostile_layouts();
    test_timed_notes();
+   test_voice_clicks();
    test_modulation();
    test_feedback();
    test_stems();

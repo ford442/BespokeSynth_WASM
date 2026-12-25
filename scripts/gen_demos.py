@@ -202,6 +202,32 @@ def demo_send_bus():
     }
 
 
+def demo_unison_pad():
+    # Each bar is one beat of chord and three beats (three seconds) of rest, for the release to be heard in.
+    chords = [0, 5, 3, 4]
+    tones = [tone for chord in chords for tone in (chord, 0, 0, 0)]
+    return {
+        'title': 'Unison pad, long release',
+        'description': 'Seven detuned saws a note, spread across the stereo field and faded by one ADSR with a '
+                       'three-second release: lift the chord and it rings out in full.',
+        'bpm': 60,
+        'modules': [
+            ('seq', 'notesequencer', 30, 120,
+             dict(seq_steps(tones, vels=[0.8, 0, 0, 0] * 4, lens=[1.0] * 16), interval=0, octave=3), {}),
+            ('chord', 'chorder', 300, 120, {'chord': 7}, {}),  # Min7
+            ('osc', 'oscillator', 520, 120, {'waveform': 1, 'volume': 0.22, 'unison': 7, 'detune': 14, 'spread': 0.9}, {}),
+            ('adsr', 'adsr', 740, 120, {'attack': 350, 'decay': 600, 'sustain': 0.75, 'release': 3000}, {}),
+            ('filt', 'filter', 940, 120, {'cutoff': 1800, 'resonance': 0.2, 'type': 0}, {}),
+            ('chorus', 'chorus', 1180, 120, {'rate': 0.3, 'depth': 0.4, 'mix': 0.35}, {}),
+            ('verb', 'reverb', 1440, 120, {'room': 0.8, 'damping': 0.5, 'mix': 0.3}, {}),
+            ('out', 'output', 1680, 120, {}, {}),
+        ],
+        # The chord plays the oscillator and opens the envelope, so the plan rings the voices for its release.
+        'cables': [('seq', 0, 'chord', 0), ('chord', 0, 'osc', 0), ('chord', 0, 'adsr', 1), ('osc', 0, 'adsr', 0),
+                   ('adsr', 0, 'filt', 0), ('filt', 0, 'chorus', 0), ('chorus', 0, 'verb', 0), ('verb', 0, 'out', 0)],
+    }
+
+
 def demo_mod_sweep():
     return {
         'title': 'Modulated bass',
@@ -307,6 +333,7 @@ DEMOS = [
     ('modulated-bass', demo_mod_sweep),
     ('feedback-loop', demo_feedback_loop),
     ('generative', demo_generative),
+    ('unison-pad', demo_unison_pad),
 ]
 
 # Param ids (ParamDescriptor::id, stable) of the controls the demos modulate. A modulation cable's

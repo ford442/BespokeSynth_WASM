@@ -93,7 +93,6 @@ namespace bespoke
                                             const FmSynthParams& params,
                                             float sampleRate) const
       {
-         (void)slot;
          (void)params;
          (void)sampleRate;
          // Phases restart so a chord's attack is the same every time (and golden renders are stable).
@@ -101,6 +100,8 @@ namespace bespoke
          voice.modPhase = 0.0f;
          voice.modPhase2 = 0.0f;
          voice.oversampler.reset();
+         if (slot.stolen)
+            voice.modEnvelope.reset();
          voice.modEnvelope.start(1.0f);
       }
 
