@@ -13,12 +13,12 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(MultibandCompressorParams, mix), .flags = kParamClamp, .label = "Dry / wet", },
-            { .id = 1, .name = "bands", .minValue = 1.0f, .maxValue = 10.0f, .defaultValue = 4.0f, .kind = ParamKind::IntRound, .offset = offsetof(MultibandCompressorParams, bands), .flags = kParamClamp, .label = "Bands", },
-            { .id = 2, .name = "fmin", .minValue = 70.0f, .maxValue = 400.0f, .defaultValue = 150.0f, .offset = offsetof(MultibandCompressorParams, fmin), .flags = kParamClamp, .label = "Low split", .display = ParamDisplay::Hertz, .logarithmic = true, },
-            { .id = 3, .name = "fmax", .minValue = 300.0f, .maxValue = 20000.0f, .defaultValue = 7500.0f, .offset = offsetof(MultibandCompressorParams, fmax), .flags = kParamClamp, .label = "High split", .display = ParamDisplay::Hertz, .logarithmic = true, },
-            { .id = 4, .name = "ring", .minValue = 0.0001f, .maxValue = 0.1f, .defaultValue = 0.01f, .offset = offsetof(MultibandCompressorParams, ringSeconds), .flags = kParamClamp, .label = "Ring time", .display = ParamDisplay::Decimal, .logarithmic = true, },
-            { .id = 5, .name = "maxband", .minValue = 0.001f, .maxValue = 1.0f, .defaultValue = 0.3f, .offset = offsetof(MultibandCompressorParams, maxBand), .flags = kParamClamp, .label = "Peak limit", .display = ParamDisplay::Decimal, },
+            { .id = 0, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(MultibandCompressorParams, mix), .flags = kParamClamp, .label = "Dry / wet" },
+            { .id = 1, .name = "bands", .minValue = 1.0f, .maxValue = 10.0f, .defaultValue = 4.0f, .kind = ParamKind::IntRound, .offset = offsetof(MultibandCompressorParams, bands), .flags = kParamClamp, .label = "Bands" },
+            { .id = 2, .name = "fmin", .minValue = 70.0f, .maxValue = 400.0f, .defaultValue = 150.0f, .offset = offsetof(MultibandCompressorParams, fmin), .flags = kParamClamp, .label = "Low split", .display = ParamDisplay::Hertz, .logarithmic = true },
+            { .id = 3, .name = "fmax", .minValue = 300.0f, .maxValue = 20000.0f, .defaultValue = 7500.0f, .offset = offsetof(MultibandCompressorParams, fmax), .flags = kParamClamp, .label = "High split", .display = ParamDisplay::Hertz, .logarithmic = true },
+            { .id = 4, .name = "ring", .minValue = 0.0001f, .maxValue = 0.1f, .defaultValue = 0.01f, .offset = offsetof(MultibandCompressorParams, ringSeconds), .flags = kParamClamp, .label = "Ring time", .display = ParamDisplay::Decimal, .logarithmic = true },
+            { .id = 5, .name = "maxband", .minValue = 0.001f, .maxValue = 1.0f, .defaultValue = 0.3f, .offset = offsetof(MultibandCompressorParams, maxBand), .flags = kParamClamp, .label = "Peak limit", .display = ParamDisplay::Decimal },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 

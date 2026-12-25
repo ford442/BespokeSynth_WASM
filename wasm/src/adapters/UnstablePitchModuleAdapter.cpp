@@ -19,8 +19,8 @@ namespace bespoke
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
-      constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
-      constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
+         constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
+         constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
 
          constexpr float kBendStep = 0.002f; // semitones: smaller changes are not sent
       }

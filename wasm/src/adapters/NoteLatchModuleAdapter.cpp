@@ -10,8 +10,8 @@ namespace bespoke
    {
       namespace
       {
-      constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
-      constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
+         constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };
+         constexpr PortDescriptor kOutputs[] = { { PortType::Note, "Out" } };
 
       }
 

@@ -11,8 +11,8 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "scale", .minValue = 0.5f, .maxValue = 4.0f, .defaultValue = 1.0f, .offset = offsetof(LissajousParams, scale), .flags = kParamClamp, .label = "Scale", .display = ParamDisplay::Decimal, },
-            { .id = 1, .name = "autocorrelation", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .kind = ParamKind::Bool, .offset = offsetof(LissajousParams, autocorrelation), .flags = kParamClamp, .label = "Mono shape", .display = ParamDisplay::Integer, },
+            { .id = 0, .name = "scale", .minValue = 0.5f, .maxValue = 4.0f, .defaultValue = 1.0f, .offset = offsetof(LissajousParams, scale), .flags = kParamClamp, .label = "Scale", .display = ParamDisplay::Decimal },
+            { .id = 1, .name = "autocorrelation", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .kind = ParamKind::Bool, .offset = offsetof(LissajousParams, autocorrelation), .flags = kParamClamp, .label = "Mono shape", .display = ParamDisplay::Integer },
          };
          static_assert(paramTableIdsAreIndices(kParams));
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" } };

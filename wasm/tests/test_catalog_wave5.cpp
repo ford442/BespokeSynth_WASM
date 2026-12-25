@@ -260,8 +260,7 @@ namespace
       TEST("Polyrhythm events are in time order", poly.ordered);
 
       Rig slider("slidersequencer",
-                 { { "vel0", 0.5f }, { "time0", 0.0f }, { "vel2", 0.8f }, { "time2", 0.6f }, { "vel4", 0.0f }, { "vel6", 0.0f },
-                   { "division", 2 } });
+                 { { "vel0", 0.5f }, { "time0", 0.0f }, { "vel2", 0.8f }, { "time2", 0.6f }, { "vel4", 0.0f }, { "vel6", 0.0f }, { "division", 2 } });
       const auto slid = slider.run(4.0);
       TEST("Slider lines fire at their positions in the divided measure", beatsAre(ons(slid), { 0.0, 1.2, 2.0, 3.2 }));
       TEST("Slider velocities are per line", ons(slid).size() == 4 && std::fabs(ons(slid)[1].velocity - 0.8f) < 1.0e-5f);
@@ -271,9 +270,7 @@ namespace
    {
       // repeat x2, hold x2, once x2, rest x1; the last stage is skipped (no pulses).
       Rig rig("m185sequencer",
-              { { "pulses0", 2 }, { "gate0", 0 }, { "pitch0", 40 }, { "pulses1", 2 }, { "gate1", 2 }, { "pitch1", 41 },
-                { "pulses2", 2 }, { "gate2", 1 }, { "pitch2", 42 }, { "pulses3", 1 }, { "gate3", 3 }, { "pulses4", 0 },
-                { "pulses5", 0 }, { "pulses6", 0 }, { "pulses7", 0 } });
+              { { "pulses0", 2 }, { "gate0", 0 }, { "pitch0", 40 }, { "pulses1", 2 }, { "gate1", 2 }, { "pitch1", 41 }, { "pulses2", 2 }, { "gate2", 1 }, { "pitch2", 42 }, { "pulses3", 1 }, { "gate3", 3 }, { "pulses4", 0 }, { "pulses5", 0 }, { "pulses6", 0 }, { "pulses7", 0 } });
       // Seven eighth-note ticks, then the first two of the next round.
       const auto out = rig.run(4.4);
       const auto starts = ons(out);
@@ -604,16 +601,14 @@ namespace
    void testMultitapDelay()
    {
       AudioRig delay("multitapdelay",
-                     { { "delay1", 10.0f }, { "gain1", 0.5f }, { "feedback1", 0.0f }, { "delay2", 20.0f }, { "gain2", 0.25f },
-                       { "gain3", 0.0f } });
+                     { { "delay1", 10.0f }, { "gain1", 0.5f }, { "feedback1", 0.0f }, { "delay2", 20.0f }, { "gain2", 0.25f }, { "gain3", 0.0f } });
       delay.run(2048, { 1.0f });
       TEST("Multitap: dry signal passes", std::fabs(delay.left[0] - 1.0f) < 1.0e-5f);
       TEST("Multitap: each tap echoes at its time and level",
            std::fabs(delay.left[480] - 0.5f) < 1.0e-3f && std::fabs(delay.left[960] - 0.25f) < 1.0e-3f &&
            delay.rms(481, 959) < 1.0e-4f);
       AudioRig feedback("multitapdelay",
-                        { { "delay1", 10.0f }, { "gain1", 1.0f }, { "feedback1", 1.0f }, { "pan1", 0.0f }, { "gain2", 0.0f },
-                          { "gain3", 0.0f } });
+                        { { "delay1", 10.0f }, { "gain1", 1.0f }, { "feedback1", 1.0f }, { "pan1", 0.0f }, { "gain2", 0.0f }, { "gain3", 0.0f } });
       feedback.run(48000, { 1.0f });
       TEST("Multitap: feedback repeats and stays bounded", std::fabs(feedback.left[960]) > 0.9f && feedback.finite());
    }
@@ -677,8 +672,7 @@ namespace
       for (int wave = 0; wave < 6; ++wave)
       {
          AudioRig voice("singleoscillator",
-                        { { "osc", static_cast<float>(wave) }, { "syncmode", 1.0f }, { "syncratio", 2.5f }, { "shuffle", 0.4f },
-                          { "soften", 0.2f }, { "pw", 0.2f }, { "fmax", 2000.0f }, { "q", 10.0f } });
+                        { { "osc", static_cast<float>(wave) }, { "syncmode", 1.0f }, { "syncratio", 2.5f }, { "shuffle", 0.4f }, { "soften", 0.2f }, { "pw", 0.2f }, { "fmax", 2000.0f }, { "q", 10.0f } });
          voice.run(9600, {}, { key(0.0, 48) });
          finite = finite && voice.finite() && voice.rms(0, 9600) > 0.001f;
       }
@@ -834,15 +828,7 @@ namespace
    {
       // Desktop type name, then the WASM type it must load as.
       const std::vector<std::pair<const char*, const char*>> types = {
-         { "euclideansequencer", "euclideansequencer" }, { "circlesequencer", "circlesequencer" },
-         { "polyrhythms", "polyrhythms" }, { "notelooper", "notelooper" }, { "m185sequencer", "m185sequencer" },
-         { "slidersequencer", "slidersequencer" }, { "playsequencer", "playsequencer" },
-         { "notehumanizer", "notehumanizer" }, { "notedelayer", "notedelayer" }, { "notelatch", "notelatch" },
-         { "notestrummer", "notestrummer" }, { "velocityscaler", "velocityscaler" }, { "unstablepitch", "unstablepitch" },
-         { "multitapdelay", "multitapdelay" }, { "multiband", "multibandcompressor" }, { "drumsynth", "drumsynth" },
-         { "oscillator", "singleoscillator" }, { "audiometer", "audiometer" }, { "waveformviewer", "waveformviewer" },
-         { "spectrum", "spectraldisplay" }, { "lissajous", "lissajous" }, { "keyboarddisplay", "keyboarddisplay" },
-         { "chorddisplayer", "chorddisplayer" }
+         { "euclideansequencer", "euclideansequencer" }, { "circlesequencer", "circlesequencer" }, { "polyrhythms", "polyrhythms" }, { "notelooper", "notelooper" }, { "m185sequencer", "m185sequencer" }, { "slidersequencer", "slidersequencer" }, { "playsequencer", "playsequencer" }, { "notehumanizer", "notehumanizer" }, { "notedelayer", "notedelayer" }, { "notelatch", "notelatch" }, { "notestrummer", "notestrummer" }, { "velocityscaler", "velocityscaler" }, { "unstablepitch", "unstablepitch" }, { "multitapdelay", "multitapdelay" }, { "multiband", "multibandcompressor" }, { "drumsynth", "drumsynth" }, { "oscillator", "singleoscillator" }, { "audiometer", "audiometer" }, { "waveformviewer", "waveformviewer" }, { "spectrum", "spectraldisplay" }, { "lissajous", "lissajous" }, { "keyboarddisplay", "keyboarddisplay" }, { "chorddisplayer", "chorddisplayer" }
       };
       std::string layout = R"({ "modules": [)";
       for (size_t i = 0; i < types.size(); ++i)

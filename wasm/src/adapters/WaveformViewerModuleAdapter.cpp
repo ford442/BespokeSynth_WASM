@@ -14,9 +14,9 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "freq", .minValue = 1.0f, .maxValue = 10000.0f, .defaultValue = 220.0f, .offset = offsetof(WaveformViewerParams, freq), .flags = kParamClamp, .label = "Trigger freq", .display = ParamDisplay::Hertz, .logarithmic = true, },
-            { .id = 1, .name = "length", .minValue = 128.0f, .maxValue = 2048.0f, .defaultValue = 2048.0f, .kind = ParamKind::IntRound, .offset = offsetof(WaveformViewerParams, length), .flags = kParamClamp, .label = "Length", },
-            { .id = 2, .name = "drawgain", .minValue = 0.1f, .maxValue = 5.0f, .defaultValue = 2.0f, .offset = offsetof(WaveformViewerParams, drawGain), .flags = kParamClamp, .label = "Draw gain", .display = ParamDisplay::Decimal, },
+            { .id = 0, .name = "freq", .minValue = 1.0f, .maxValue = 10000.0f, .defaultValue = 220.0f, .offset = offsetof(WaveformViewerParams, freq), .flags = kParamClamp, .label = "Trigger freq", .display = ParamDisplay::Hertz, .logarithmic = true },
+            { .id = 1, .name = "length", .minValue = 128.0f, .maxValue = 2048.0f, .defaultValue = 2048.0f, .kind = ParamKind::IntRound, .offset = offsetof(WaveformViewerParams, length), .flags = kParamClamp, .label = "Length" },
+            { .id = 2, .name = "drawgain", .minValue = 0.1f, .maxValue = 5.0f, .defaultValue = 2.0f, .offset = offsetof(WaveformViewerParams, drawGain), .flags = kParamClamp, .label = "Draw gain", .display = ParamDisplay::Decimal },
          };
          static_assert(paramTableIdsAreIndices(kParams));
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" }, { PortType::Note, "Notes" } };

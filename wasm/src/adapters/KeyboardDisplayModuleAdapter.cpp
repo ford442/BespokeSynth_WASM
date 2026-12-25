@@ -12,8 +12,8 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "root", .minValue = 0.0f, .maxValue = 8.0f, .defaultValue = 3.0f, .kind = ParamKind::IntRound, .offset = offsetof(KeyboardDisplayParams, rootOctave), .flags = kParamClamp, .label = "Root octave", },
-            { .id = 1, .name = "octaves", .minValue = 1.0f, .maxValue = 6.0f, .defaultValue = 3.0f, .kind = ParamKind::IntRound, .offset = offsetof(KeyboardDisplayParams, octaves), .flags = kParamClamp, .label = "Octaves", },
+            { .id = 0, .name = "root", .minValue = 0.0f, .maxValue = 8.0f, .defaultValue = 3.0f, .kind = ParamKind::IntRound, .offset = offsetof(KeyboardDisplayParams, rootOctave), .flags = kParamClamp, .label = "Root octave" },
+            { .id = 1, .name = "octaves", .minValue = 1.0f, .maxValue = 6.0f, .defaultValue = 3.0f, .kind = ParamKind::IntRound, .offset = offsetof(KeyboardDisplayParams, octaves), .flags = kParamClamp, .label = "Octaves" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
          constexpr PortDescriptor kInputs[] = { { PortType::Note, "Notes" } };

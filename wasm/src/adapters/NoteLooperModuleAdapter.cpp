@@ -14,10 +14,10 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "bars", .minValue = 1.0f, .maxValue = 8.0f, .defaultValue = 1.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, bars), .flags = kParamClamp, .label = "Bars", },
-            { .id = 1, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, write), .flags = kParamClamp, .label = "Write", },
-            { .id = 2, .name = "mute", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, mute), .flags = kParamClamp, .label = "Del / mute", },
-            { .id = 3, .name = "clear", .minValue = 0.0f, .maxValue = 1000000.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, clear), .flags = kParamClamp, .label = "Clear", .display = ParamDisplay::Hidden, },
+            { .id = 0, .name = "bars", .minValue = 1.0f, .maxValue = 8.0f, .defaultValue = 1.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, bars), .flags = kParamClamp, .label = "Bars" },
+            { .id = 1, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, write), .flags = kParamClamp, .label = "Write" },
+            { .id = 2, .name = "mute", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, mute), .flags = kParamClamp, .label = "Del / mute" },
+            { .id = 3, .name = "clear", .minValue = 0.0f, .maxValue = 1000000.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, clear), .flags = kParamClamp, .label = "Clear", .display = ParamDisplay::Hidden },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -129,7 +129,10 @@ namespace bespoke
                             });
          }
 
-         const auto heldByInput = [&](int pitch) { return state.held[pitch]; };
+         const auto heldByInput = [&](int pitch)
+         {
+            return state.held[pitch];
+         };
          for (int n = 0; n < block.noteCount; ++n)
          {
             const WasmNoteEvent& in = block.notes[n];
@@ -168,7 +171,9 @@ namespace bespoke
          const auto& params = paramsOf(paramsPtr);
          const double length = loopBeats(params);
          const auto fraction = [length](double beats)
-         { return static_cast<uint8_t>(std::max(0.0, std::min(255.0, beats / length * 255.0))); };
+         {
+            return static_cast<uint8_t>(std::max(0.0, std::min(255.0, beats / length * 255.0)));
+         };
 
          const int shown = std::min(state.count, kNoteLooperShownEvents);
          data[0] = static_cast<uint8_t>(shown);

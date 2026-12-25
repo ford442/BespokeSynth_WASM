@@ -11,7 +11,7 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "maxlevel", .minValue = 0.1f, .maxValue = 4.0f, .defaultValue = 1.0f, .offset = offsetof(AudioMeterParams, maxLevel), .flags = kParamClamp, .label = "Full scale", .display = ParamDisplay::Decimal, },
+            { .id = 0, .name = "maxlevel", .minValue = 0.1f, .maxValue = 4.0f, .defaultValue = 1.0f, .offset = offsetof(AudioMeterParams, maxLevel), .flags = kParamClamp, .label = "Full scale", .display = ParamDisplay::Decimal },
          };
          static_assert(paramTableIdsAreIndices(kParams));
          constexpr PortDescriptor kInputs[] = { { PortType::Audio, "In" } };

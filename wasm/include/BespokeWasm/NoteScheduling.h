@@ -171,7 +171,10 @@ namespace bespoke
          template <int Offs>
          void play(NoteWriter& writer, NoteOffQueue<Offs>& offs)
          {
-            playThrough(writer, offs, 1.0e300, [](int) { return false; });
+            playThrough(writer, offs, 1.0e300, [](int)
+                        {
+                           return false;
+                        });
          }
 
          /**
