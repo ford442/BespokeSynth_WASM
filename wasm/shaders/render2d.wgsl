@@ -84,6 +84,21 @@ fn fs_sdf_shape(input: VertexOutput) -> @location(0) vec4<f32> {
     return vec4<f32>(input.color.rgb, input.color.a * coverage);
 }
 
+// Path strokes (BatchedRenderer2D::stroke): each segment is a quad widened by a 1px fringe,
+// texcoord.y is the offset from the centre line in px and shape.x the stroke's half width.
+// Coverage comes from the distance to the edge over the true pixel size (the gradient's
+// length, so diagonals are as sharp as axis-aligned strokes).
+@fragment
+fn fs_aa_stroke(input: VertexOutput) -> @location(0) vec4<f32> {
+    let offset = input.texcoord.y;
+    let pixel = max(length(vec2<f32>(dpdx(offset), dpdy(offset))), 1e-4);
+    let coverage = clamp(0.5 - (abs(offset) - input.shape.x) / pixel, 0.0, 1.0);
+    if (coverage <= 0.0) {
+        discard;
+    }
+    return vec4<f32>(input.color.rgb, input.color.a * coverage);
+}
+
 // Canvas dot grid as one quad: texcoord counts cells from a dot, shape is
 // (cell width px, cell height px, dot radius px, 0).
 @fragment

@@ -21,6 +21,16 @@ namespace bespoke
       void AudioGraphEngine::queueNote(const NoteMessage& note)
       {
          const uint32_t write = mNoteWriteIndex.load(std::memory_order_relaxed);
+         if (note.isExpression)
+         {
+            const uint32_t read = mNoteReadIndex.load(std::memory_order_acquire);
+            const uint32_t queued = (write + kMaxNoteRingCapacity - read) % kMaxNoteRingCapacity;
+            if (sanitizeNoteId(note.noteId) == 0 || queued >= kMaxNoteRingCapacity / 2)
+            {
+               mExpressionsDropped.fetch_add(1, std::memory_order_relaxed);
+               return;
+            }
+         }
          const uint32_t nextWrite = (write + 1) % kMaxNoteRingCapacity;
          if (nextWrite == mNoteReadIndex.load(std::memory_order_acquire))
          {
@@ -41,8 +51,61 @@ namespace bespoke
          return true;
       }
 
+      void AudioGraphEngine::dropStoppedGestures(int first, int count)
+      {
+         auto& gestures = mScratch->stoppedGestures;
+         std::copy(gestures.begin() + first + count, gestures.begin() + mStoppedGestureCount, gestures.begin() + first);
+         mStoppedGestureCount -= count;
+      }
+
+      void AudioGraphEngine::foldGestureWhileStopped(const NoteMessage& note)
+      {
+         if (note.noteId == 0)
+            return;
+         auto& gestures = mScratch->stoppedGestures;
+         int index = 0;
+         while (index < mStoppedGestureCount && gestures[static_cast<size_t>(index)].noteId != note.noteId)
+            ++index;
+         if (index < mStoppedGestureCount)
+         {
+            NoteMessage& kept = gestures[static_cast<size_t>(index)];
+            if (note.isExpression)
+            {
+               kept.expression = note.expression;
+               return;
+            }
+            if (!note.isNoteOn && kept.isNoteOn)
+            {
+               dropStoppedGestures(index, 1); // began and ended while stopped: no voice has it
+               return;
+            }
+         }
+         else
+         {
+            if (mStoppedGestureCount == kMaxStoppedGestures)
+            {
+               // Forget the oldest, but never a note-off: some voice waits for it.
+               int oldest = 0;
+               while (oldest < mStoppedGestureCount && !gestures[static_cast<size_t>(oldest)].isNoteOn &&
+                      !gestures[static_cast<size_t>(oldest)].isExpression)
+                  ++oldest;
+               if (oldest == mStoppedGestureCount)
+                  return;
+               dropStoppedGestures(oldest, 1);
+            }
+            index = mStoppedGestureCount++;
+         }
+         gestures[static_cast<size_t>(index)] = note;
+         gestures[static_cast<size_t>(index)].timestamp = 0.0;
+      }
+
       void AudioGraphEngine::foldNoteWhileStopped(const NoteMessage& note)
       {
+         if (note.isExpression)
+         {
+            foldGestureWhileStopped(note);
+            return;
+         }
          if (note.pitch < 0 || note.pitch >= 128)
             return;
          if (note.scriptModuleId >= 0)
@@ -50,6 +113,11 @@ namespace bespoke
             // A stopped Script module emits nothing; its note-offs still go out on Play so held voices let go.
             if (!note.isNoteOn)
                (void)pushScriptNote(note.scriptModuleId, { note.pitch, 0.0f, false, note.channel });
+            return;
+         }
+         if (note.noteId != 0)
+         {
+            foldGestureWhileStopped(note);
             return;
          }
          auto& scratch = *mScratch;
@@ -76,6 +144,9 @@ namespace bespoke
          for (int i = 0; i < mPendingCount; ++i)
             foldNoteWhileStopped(mScratch->pending[static_cast<size_t>(i)]);
          mPendingCount = 0;
+         for (int i = 0; i < mPendingExpressionCount; ++i)
+            foldNoteWhileStopped(mScratch->pendingExpressions[static_cast<size_t>(i)]);
+         mPendingExpressionCount = 0;
          NoteMessage note;
          while (popRingNote(note))
             foldNoteWhileStopped(note);
@@ -109,7 +180,19 @@ namespace bespoke
             }
          }
          scratch.stoppedHeld.fill(0);
-         return true;
+         int done = 0;
+         for (; done < mStoppedGestureCount; ++done)
+         {
+            const NoteMessage& gesture = scratch.stoppedGestures[static_cast<size_t>(done)];
+            if (gesture.isExpression)
+               holdExpression(gesture);
+            else if (mBlockNoteCount < kMaxNoteEventsPerBlock)
+               scratch.blockNotes[static_cast<size_t>(mBlockNoteCount++)] = { 0, gesture };
+            else
+               break;
+         }
+         dropStoppedGestures(0, done);
+         return mStoppedGestureCount == 0;
       }
 
       int AudioGraphEngine::takeQueuedNotes(NoteMessage* dst, int maxNotes)
@@ -136,6 +219,13 @@ namespace bespoke
                --mStoppedTouchedCount;
             }
          }
+         if (dst && mStoppedTouchedCount == 0 && mStoppedGestureCount > 0)
+         {
+            const int taken = std::min(mStoppedGestureCount, std::max(0, maxNotes - count));
+            std::copy(scratch.stoppedGestures.begin(), scratch.stoppedGestures.begin() + taken, dst + count);
+            dropStoppedGestures(0, taken);
+            count += taken;
+         }
          if (dst && mPendingCount > 0)
          {
             const int taken = std::min(mPendingCount, std::max(0, maxNotes - count));
@@ -145,10 +235,127 @@ namespace bespoke
             mPendingCount -= taken;
             count += taken;
          }
+         if (dst && mPendingCount == 0 && mPendingExpressionCount > 0)
+         {
+            const int taken = std::min(mPendingExpressionCount, std::max(0, maxNotes - count));
+            auto& pending = scratch.pendingExpressions;
+            std::copy(pending.begin(), pending.begin() + taken, dst + count);
+            std::copy(pending.begin() + taken, pending.begin() + mPendingExpressionCount, pending.begin());
+            mPendingExpressionCount -= taken;
+            count += taken;
+         }
          NoteMessage note;
          while (dst && count < maxNotes && popRingNote(note))
             dst[count++] = note;
          return count;
+      }
+
+      void AudioGraphEngine::holdExpression(const NoteMessage& message)
+      {
+         auto& pending = mScratch->pendingExpressions;
+         const bool full = mPendingExpressionCount == kMaxPendingExpressions;
+         // The newest entry of the gesture: an untimed value replaces an untimed one, and when the
+         // list is full any value replaces the one before it.
+         for (int i = mPendingExpressionCount - 1; i >= 0; --i)
+         {
+            NoteMessage& held = pending[static_cast<size_t>(i)];
+            if (held.noteId != message.noteId)
+               continue;
+            if (full || (held.timestamp <= 0.0 && message.timestamp <= 0.0))
+            {
+               held = message;
+               return;
+            }
+            break;
+         }
+         if (full)
+         {
+            mExpressionsDropped.fetch_add(1, std::memory_order_relaxed);
+            return;
+         }
+         pending[static_cast<size_t>(mPendingExpressionCount++)] = message;
+      }
+
+      void AudioGraphEngine::collectBlockExpressions(double hostTimeSeconds, int numSamples, float sampleRate)
+      {
+         mBlockExpressionCount = 0;
+         if (mPendingExpressionCount == 0)
+            return;
+         auto& scratch = *mScratch;
+         const bool clocked = hostTimeSeconds >= 0.0 && sampleRate > 0.0f;
+         const double horizonFrames = kMaxScheduleAheadSeconds * static_cast<double>(sampleRate);
+         int kept = 0;
+         for (int i = 0; i < mPendingExpressionCount; ++i)
+         {
+            const NoteMessage message = scratch.pendingExpressions[static_cast<size_t>(i)];
+            int frame = 0;
+            bool wait = false;
+            if (clocked && message.timestamp > 0.0)
+            {
+               const double due = std::round((message.timestamp - hostTimeSeconds) * static_cast<double>(sampleRate));
+               if (due >= static_cast<double>(numSamples) && due < horizonFrames)
+                  wait = true;
+               else if (due > 0.0 && due < static_cast<double>(numSamples))
+                  frame = static_cast<int>(due);
+            }
+            // The gesture's own note-on goes first, whether it waits for a later block...
+            for (int n = 0; n < mPendingCount && !wait; ++n)
+               wait = scratch.pending[static_cast<size_t>(n)].noteId == message.noteId &&
+                      scratch.pending[static_cast<size_t>(n)].isNoteOn;
+            for (int k = 0; k < kept && !wait; ++k)
+               wait = scratch.pendingExpressions[static_cast<size_t>(k)].noteId == message.noteId;
+            // ...or starts inside this one.
+            for (int n = 0; n < mBlockNoteCount; ++n)
+            {
+               const BlockNote& note = scratch.blockNotes[static_cast<size_t>(n)];
+               if (note.note.noteId == message.noteId && note.note.isNoteOn)
+                  frame = std::max(frame, note.offset);
+            }
+            const int sinceGrid = (frame + mControlPhase) % kControlPeriodFrames;
+            const int offset = sinceGrid == 0 ? frame : frame + (kControlPeriodFrames - sinceGrid);
+            if (offset >= numSamples)
+               wait = true;
+            bool replaced = false;
+            for (int b = 0; b < mBlockExpressionCount && !wait && !replaced; ++b)
+            {
+               BlockNote& due = scratch.blockExpressions[static_cast<size_t>(b)];
+               if (due.offset == offset && due.note.noteId == message.noteId)
+               {
+                  due.note = message;
+                  replaced = true;
+               }
+            }
+            if (replaced)
+               continue;
+            if (!wait && mBlockExpressionCount < kMaxBlockExpressions)
+               scratch.blockExpressions[static_cast<size_t>(mBlockExpressionCount++)] = { offset, message };
+            else
+               scratch.pendingExpressions[static_cast<size_t>(kept++)] = message;
+         }
+         mPendingExpressionCount = kept;
+      }
+
+      void AudioGraphEngine::deliverExpressions(const AudioGraphSnapshot& graph, int offset)
+      {
+         for (int i = 0; i < mBlockExpressionCount; ++i)
+         {
+            const BlockNote& due = mScratch->blockExpressions[static_cast<size_t>(i)];
+            if (due.offset != offset)
+               continue;
+            if (mMidiNoteCount >= kMaxNoteEventsPerBlock)
+            {
+               mExpressionsDropped.fetch_add(1, std::memory_order_relaxed);
+               continue;
+            }
+            WasmNoteEvent& event = mScratch->midiNoteScratch[static_cast<size_t>(mMidiNoteCount++)];
+            event = WasmNoteEvent{};
+            event.kind = NoteEventKind::Expression;
+            event.noteId = due.note.noteId;
+            event.expression = due.note.expression;
+            mExpressionsApplied.fetch_add(1, std::memory_order_relaxed);
+            if (due.note.echoMidiOut && !graph.processPlan.performanceNotesProcessed)
+               pushMidiOut(&event, 1);
+         }
       }
 
       void AudioGraphEngine::collectBlockNotes(double hostTimeSeconds, int numSamples, float sampleRate)
@@ -156,7 +363,12 @@ namespace bespoke
          auto& scratch = *mScratch;
          NoteMessage incoming;
          while (mPendingCount < kMaxPendingNotes && popRingNote(incoming))
-            scratch.pending[static_cast<size_t>(mPendingCount++)] = incoming;
+         {
+            if (incoming.isExpression)
+               holdExpression(incoming);
+            else
+               scratch.pending[static_cast<size_t>(mPendingCount++)] = incoming;
+         }
 
          const bool clocked = hostTimeSeconds >= 0.0 && sampleRate > 0.0f;
          const double horizonFrames = kMaxScheduleAheadSeconds * static_cast<double>(sampleRate);
@@ -223,7 +435,9 @@ namespace bespoke
 
       void AudioGraphEngine::deliverNote(const AudioGraphSnapshot& graph, const NoteMessage& note)
       {
-         const WasmNoteEvent event{ note.pitch, note.velocity, note.isNoteOn, note.channel };
+         WasmNoteEvent event{ note.pitch, note.velocity, note.isNoteOn, note.channel };
+         event.noteId = note.noteId;
+         event.expression = note.expression;
          if (note.scriptModuleId >= 0)
          {
             // The Script adapter drains its queue when the plan reaches it in this piece.
@@ -322,7 +536,7 @@ namespace bespoke
             mControlPhase = 0; // the control grid starts at Play
             clearFeedbackLines(); // a loop starts from silence, not from where it was stopped
          }
-         if (mStoppedTouchedCount > 0)
+         if (mStoppedTouchedCount > 0 || mStoppedGestureCount > 0)
          {
             if (!emitStoppedNotes())
                absorbQueuedNotesWhileStopped(); // keep later notes behind the remaining keys
@@ -331,6 +545,7 @@ namespace bespoke
          {
             collectBlockNotes(hostTimeSeconds, numSamples, sampleRate);
          }
+         collectBlockExpressions(hostTimeSeconds, numSamples, sampleRate);
 
          // A piece ends at the next note offset or the next control-period boundary, whichever
          // comes first. The grid makes block-rate controls independent of the host's block size,
@@ -344,6 +559,8 @@ namespace bespoke
             mMidiNoteCount = 0;
             while (next < mBlockNoteCount && blockNotes[static_cast<size_t>(next)].offset <= start)
                deliverNote(graph, blockNotes[static_cast<size_t>(next++)].note);
+            if (mBlockExpressionCount > 0 && mControlPhase == 0)
+               deliverExpressions(graph, start);
             const int noteEnd = next < mBlockNoteCount ? blockNotes[static_cast<size_t>(next)].offset : numSamples;
             noteSplits += noteEnd < numSamples ? 1 : 0;
             const int end = std::min(noteEnd, start + (kControlPeriodFrames - mControlPhase));
@@ -354,6 +571,7 @@ namespace bespoke
          if (noteSplits > 0) // a timed note split the block (cuts for feedback rings don't count)
             mSplitBlocks.fetch_add(1, std::memory_order_relaxed);
          mBlockNoteCount = 0;
+         mBlockExpressionCount = 0;
       }
 
    } // namespace wasm

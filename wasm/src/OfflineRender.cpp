@@ -18,7 +18,8 @@ namespace bespoke
                                  double seconds,
                                  int sampleRate,
                                  std::vector<float>& interleavedStereo,
-                                 std::string& error)
+                                 std::string& error,
+                                 const std::vector<AudioGraphEngine::NoteMessage>& performance)
       {
          interleavedStereo.clear();
          if (seconds <= 0.0 || sampleRate <= 0)
@@ -54,10 +55,15 @@ namespace bespoke
          float* channels[2] = { left.data(), right.data() };
 
          int written = 0;
+         size_t played = 0;
          while (written < frames)
          {
             const int n = std::min(block, frames - written);
-            engine->processBlock(graph, channels, 2, n, static_cast<float>(sampleRate));
+            const double hostTime = static_cast<double>(written) / sampleRate;
+            // One block ahead, so the ring only ever holds what is about to play.
+            while (played < performance.size() && performance[played].timestamp < hostTime + static_cast<double>(block) / sampleRate)
+               engine->queueNote(performance[played++]);
+            engine->processBlock(graph, channels, 2, n, static_cast<float>(sampleRate), hostTime);
             for (int i = 0; i < n; ++i)
             {
                interleavedStereo[static_cast<size_t>((written + i) * 2)] = left[static_cast<size_t>(i)];

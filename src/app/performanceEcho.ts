@@ -1,11 +1,14 @@
+import type { MidiOutNote } from '../mpe/mpeOutput';
+import { NO_EXPRESSION, type NoteExpression } from '../mpe/noteExpression';
+
 /** Where echoed performance notes go; MidiOutputRouter satisfies it. */
 export interface NoteEchoSink {
-  noteOn(channel: number, pitch: number, velocity: number): void;
-  noteOff(channel: number, pitch: number): void;
+  sendNote(note: MidiOutNote): void;
 }
 
 /**
- * Echoes performance notes (QWERTY, or a script note with no cable) to the MIDI output as played.
+ * Echoes performance notes (QWERTY, the on-screen keyboard, or a script note with no cable) to the
+ * MIDI output as played.
  *
  * When a Note processor with no cable is listening to the performance (chorder, arp...), the engine
  * reports that processor's output instead, so the raw key is held back to avoid sending it twice.
@@ -15,6 +18,7 @@ export interface NoteEchoSink {
 export class PerformanceEcho {
   private readonly sink: NoteEchoSink;
   private readonly isProcessed: () => boolean;
+  /** Notes that went out raw: gestures by id (negative), others by channel and pitch. */
   private readonly echoedRaw = new Set<number>();
 
   constructor(sink: NoteEchoSink, isProcessed: () => boolean) {
@@ -22,14 +26,28 @@ export class PerformanceEcho {
     this.isProcessed = isProcessed;
   }
 
-  echo(on: boolean, channel: number, pitch: number, velocity: number): void {
-    const key = (channel & 0x0f) * 128 + (pitch & 0x7f);
+  echo(
+    on: boolean,
+    channel: number,
+    pitch: number,
+    velocity: number,
+    noteId = 0,
+    expression: NoteExpression = NO_EXPRESSION,
+  ): void {
+    const note = { pitch: pitch & 0x7f, channel: channel & 0x0f, noteId, expression };
+    const key = noteId > 0 ? -noteId : note.channel * 128 + note.pitch;
     if (on) {
       if (this.isProcessed()) return;
       this.echoedRaw.add(key);
-      this.sink.noteOn(channel, pitch, velocity);
+      this.sink.sendNote({ ...note, kind: 'on', velocity: Math.round(velocity * 127) });
     } else if (this.echoedRaw.delete(key)) {
-      this.sink.noteOff(channel, pitch);
+      this.sink.sendNote({ ...note, kind: 'off', velocity: 0 });
     }
+  }
+
+  /** New expression for a gesture whose note went out raw. */
+  expression(noteId: number, expression: NoteExpression): void {
+    if (!this.echoedRaw.has(-noteId)) return;
+    this.sink.sendNote({ kind: 'expression', pitch: 0, velocity: 0, channel: 0, noteId, expression });
   }
 }

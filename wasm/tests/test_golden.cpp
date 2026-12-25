@@ -22,6 +22,8 @@ namespace
    {
       const char* name;
       const char* path;
+      /** Notes and expression played into it (loadPerformance), or null for a patch that plays itself. */
+      const char* performance = nullptr;
    };
 
    constexpr GoldenPatch kGoldenPatches[] = {
@@ -34,6 +36,8 @@ namespace
       // Re-recorded once (#127): `gain` now applies its Mod input, which this patch cables from the LFO.
       // Re-recorded again: the ADSR release no longer compounds (it collapsed to silence in a few ms).
       { "every-dsp", "/golden/every-dsp.json" },
+      // Three fingers on an MPE controller (#159): a swell, a glide into vibrato, a slide up the key.
+      { "mpe-gesture", "/golden/mpe-gesture.json", "/golden/mpe-gesture.notes" },
    };
 
    bool readText(const char* path, std::string& out)
@@ -123,7 +127,7 @@ namespace
    }
 
    bool renderPatch(const std::string& json, std::vector<float>& interleaved, std::string& error,
-                    double seconds = kGoldenSeconds)
+                    double seconds = kGoldenSeconds, const char* performancePath = nullptr)
    {
       ModuleCanvas::StateSnapshot loaded;
       int viewMode = 0;
@@ -141,7 +145,13 @@ namespace
          error = "patch names a module type this build lacks";
          return false;
       }
-      return renderGraphOfflinePcm(canvas.createAudioGraphSnapshot(), seconds, kGoldenRate, interleaved, error);
+      std::vector<AudioGraphEngine::NoteMessage> performance;
+      if (performancePath && !loadPerformance(performancePath, performance))
+      {
+         error = std::string("no performance in ") + performancePath;
+         return false;
+      }
+      return renderGraphOfflinePcm(canvas.createAudioGraphSnapshot(), seconds, kGoldenRate, interleaved, error, performance);
    }
 }
 
@@ -161,7 +171,7 @@ void test_golden_renders()
       std::string json;
       std::string error;
       std::vector<float> rendered;
-      if (!readText(patch.path, json) || !renderPatch(json, rendered, error))
+      if (!readText(patch.path, json) || !renderPatch(json, rendered, error, kGoldenSeconds, patch.performance))
       {
          printf("  %s: %s\n", patch.path, error.c_str());
          TEST((label + " renders").c_str(), false);

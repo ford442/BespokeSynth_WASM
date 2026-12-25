@@ -44,6 +44,7 @@ namespace bespoke
          float attack = 20.0f;
          float release = 400.0f;
          int voices = 8;
+         dsp::ExpressionRouting expression;
          const SampleBuffer* sample = nullptr;
          SampleHandle handle;
       };
@@ -98,8 +99,11 @@ namespace bespoke
                           int count,
                           float sampleRate) const;
 
-         /** Where (0..1) a voice's grains start: `position`, plus the key offset in position mode. */
-         static float voicePosition(const SeaOfGrainParams& params, int pitch);
+         /**
+          * Where (0..1) a voice's grains start: `position`, plus the key offset in position mode, plus
+          * `offset` (the voice's Position expression target).
+          */
+         static float voicePosition(const SeaOfGrainParams& params, int pitch, float offset = 0.0f);
       };
 
    } // namespace wasm

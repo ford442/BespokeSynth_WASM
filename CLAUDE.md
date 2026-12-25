@@ -303,6 +303,7 @@ Module._bespoke_mouse_down(x, y, button);
   - SDF text (`fs_sdf_text`) and 5x7 pixel text (`fs_pixel_text`)
   - Live scope/spectrum (`fs_live_waveform`, `fs_live_spectrum`) reading GPU buffers
 - **`analyzer_fft.wgsl`** - Compute FFT for the docked analyzer (WebGPU only; WebGL2 uses `AudioAnalysis::computeSpectrum`)
+- **`glsl/`** - GLSL ES 3.00 generated from `render2d.wgsl` for WebGL2 (`npm run gen:glsl`; do not edit)
 
 ### Text
 - UI text uses an SDF atlas (`wasm/resource-pack/fonts/ui_font.bsdf`, loaded by `SdfFont`) on both backends. Re-bake with `scripts/bake_sdf_font.sh`.
@@ -317,7 +318,7 @@ The WASM build **defaults to WebGPU** when available:
 - Firefox Nightly with `dom.webgpu.enabled` = true
 - Safari 17+ (experimental)
 
-WebGL2 is **opt-in** (`?renderer=webgl`, `?webgl2=1`, the header picker, or the notice's button). If WebGPU init fails (including shader/pipeline errors, which error scopes catch in `WebGPUContext::pushErrorScopes`), the app shows a "WebGPU Unavailable" notice and does not retry on its own. The one automatic switch is a device lost after init: the renderer moves to WebGL2 on a fresh `#canvas` via `bespoke_reinit_renderer(1)`, keeping the patch (a lost WebGL2 context is restored the same way). Backend text (header badge, footer) comes from `updateRendererStatus` in `src/app/initProgress.ts`; never hard-code a backend name in HTML. Both canvases are opaque, and screenshots are `canvas.toDataURL()` right after `bespoke_render()` (the unconditional draw; the render loop itself calls `bespoke_render_if_needed`, see [docs/wasm/render-scheduling.md](docs/wasm/render-scheduling.md)); there is no C++ capture API. Force WebGL2 with `?renderer=webgl` for Playwright screenshots and agent visual inspection.
+WebGL2 is **opt-in** (`?renderer=webgl`, `?webgl2=1`, the header picker, or the notice's button). If WebGPU init fails (including shader/pipeline errors, which error scopes catch in `WebGPUContext::pushErrorScopes`), the app shows a "WebGPU Unavailable" notice and does not retry on its own. The one automatic switch is a device lost after init: the renderer moves to WebGL2 on a fresh `#canvas` via `bespoke_reinit_renderer(1)`, keeping the patch (a lost WebGL2 context is restored the same way). Backend text (header badge, footer) comes from `updateRendererStatus` in `src/app/initProgress.ts`; never hard-code a backend name in HTML. Both canvases are opaque, and screenshots are `canvas.toDataURL()` right after `bespoke_render()` (the unconditional draw; the render loop itself calls `bespoke_render_if_needed`, see [docs/wasm/render-scheduling.md](docs/wasm/render-scheduling.md)); there is no C++ capture API. Force WebGL2 with `?renderer=webgl` for Playwright screenshots and agent visual inspection. `?gpuProfile=1` requests `timestamp-query` (only then, and only if the adapter has it) and shows main-pass and analyzer-FFT GPU times in a HUD and `window.__bespoke.getGpuPassTimings()`.
 
 ### 1b. Renderer selection & screenshots
 
@@ -345,6 +346,8 @@ Shaders are in WebGPU Shading Language (WGSL), not GLSL. Syntax differs:
 - No `#version` directives
 
 Edit `wasm/shaders/*.wgsl` directly. `scripts/embed_shaders.cmake` embeds them into a generated header at build time (`WgslSources.inc`, included by `WebGPURendererPipelines.cpp`); Dawn compiles them at runtime. There is no WGSL string literal in the renderer `.cpp`.
+
+WebGL2 has no hand-written GLSL: after editing `render2d.wgsl`, run `npm run gen:glsl` (needs `cargo`; `tools/wgsl_to_glsl`, naga) and commit `wasm/shaders/glsl/`. CI's `glsl` job (`npm run test:glsl`) fails on a stale file. Bindings and the entry point per `BatchPipeline` live in one table, `wasm/include/BespokeWasm/Render2DShaders.h`, used by both backends. Entry points reading `var<storage>` are WebGPU-only. See [docs/wasm/gpu-testing.md](docs/wasm/gpu-testing.md).
 
 ### 3. Audio Threading Model
 
@@ -398,6 +401,7 @@ Browser MIDI is implemented in `src/midi.ts` (device enumeration, permission han
 
 See [docs/wasm/live-instrument.md](docs/wasm/live-instrument.md). In short:
 - **QWERTY piano** (`src/app/qwertyPiano.ts`) keys off `KeyboardEvent.code` and feeds the same path as MIDI in.
+- **Per-note expression (MPE)**: a note id names a gesture (finger or pointer, 0 = none), and pitch bend, pressure and slide are addressed to it. `src/mpe/` decodes and encodes MPE; `NoteExpression.h` and `dsp/VoiceExpression.h` are the engine side. A note processor must pass ids and Expression events on (`gestureOf`, `pushOff`, `pushExpression`). See [docs/wasm/audio.md#per-note-expression](docs/wasm/audio.md#per-note-expression).
 - **Undo/redo** is a structured command stack (`wasm/include/BespokeWasm/UndoStack.h`, `ModuleCanvas::undo/redo`). New canvas edits must go through `createModule`/`deleteModule`/`connectModules`/`setModuleControlValue` (or record a command) to be undoable; bypass / minimize / rename are `SetAttribute` commands, and multi-module edits record one `Group`. Automation writes pass `recordUndo=false`.
 - **Canvas editing** (selection, z-order, clipboard as patch JSON, context menu, comments, find, zoom to fit): see [docs/wasm/live-instrument.md#canvas-editing](docs/wasm/live-instrument.md#canvas-editing). Hit tests and drawing share geometry (`zOrder()`, `CableCurve`, `Module::portWorldX/Y`, `Module::controlRect`); keep them shared.
 - **Per-parameter modulation**: a cable onto a control has destination port `paramPort(id)`, a depth and a polarity (`ModuleCanvas::connectModulation`, drop on a control, Alt-drag for depth). Depth changes take the control fast path. Flag a control `kParamAudioRate` only if `processAudio` reads `paramSignal(context, id)`. See [docs/wasm/audio.md#per-parameter-modulation](docs/wasm/audio.md#per-parameter-modulation).
@@ -456,6 +460,8 @@ npm run test:unit:js    # Node unit tests (strip-types; tests/unit/support/ts-re
 npm run test:unit       # C++ unit tests (runs the Emscripten-built wasm/build/release/BespokeSynthWASM_test.js)
 npm run test:e2e        # Playwright; needs a built dist/ including the WASM modules
 ```
+
+Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (WebGPU on SwiftShader Vulkan), `firefox` (WebGL2; run headed under `xvfb-run`) and `webkit` (WebGL2). `render-baselines.spec.ts` compares `?renderTest=1/2` against `tests/fixtures/render-baseline-*.png` and WebGPU against WebGL2; refresh with `UPDATE_RENDER_BASELINES=1` (see [docs/wasm/gpu-testing.md](docs/wasm/gpu-testing.md#pixel-baselines)).
 
 Node's strip-only TypeScript mode rejects parameter properties and enums; declare fields explicitly. Browser storage is faked in `tests/unit/support/` (`fakeIndexedDb.ts`, `memoryHost.ts`, `fakeModule.ts`), so storage and session logic is unit-tested without a browser.
 

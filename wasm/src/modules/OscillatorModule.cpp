@@ -26,6 +26,10 @@ namespace bespoke
       : Module(id, "oscillator", "Oscillator", ModuleCategory::Synth)
       {
          setSize(160, 136);
+         // Right of the waveform preview, which takes the left half of the last rows.
+         const float top = kTitleBarHeight + kContentTop + 37.0f;
+         mExpression.place(ExpressionControls::Pressure, 90.0f, top);
+         mExpression.place(ExpressionControls::Slide, 90.0f, top + ExpressionControls::kCellHeight + 4.0f);
       }
 
       void OscillatorModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
@@ -56,6 +60,8 @@ namespace bespoke
          drawText(renderer, textX, textBaselineForLine(contentTop, 2, lineFont, scale),
                   volText, UITheme::kTextSecondary, valueFont);
 
+         mExpression.render(renderer, screenX, screenY, scale);
+
          // Mini waveform preview (matches selected shape)
          float wfX = screenX + 10 * scale;
          float wfY = contentTop + lineH * 3.0f;
@@ -83,6 +89,8 @@ namespace bespoke
             mVolume = value;
          else if (name == "waveform")
             mWaveform = choiceIndex(value, 4);
+         else
+            mExpression.set(name, value);
       }
 
       float OscillatorModule::getControlValue(const std::string& name) const
@@ -93,13 +101,17 @@ namespace bespoke
             return mVolume;
          if (name == "waveform")
             return static_cast<float>(mWaveform);
-         return 0.0f;
+         float value = 0.0f;
+         return mExpression.get(name, value) ? value : 0.0f;
       }
 
       bool OscillatorModule::handleMouseDown(float worldX, float worldY)
       {
          const float localX = worldX - mX;
          const float localY = worldY - mY;
+
+         if (mExpression.mouseDown(localX, localY))
+            return true;
 
          // Click waveform name row to cycle shape
          if (localX >= 10.0f && localX <= mWidth - 10.0f &&
@@ -125,6 +137,9 @@ namespace bespoke
          const float localY = worldY - mY;
          if (localX < 10.0f || localX > mWidth - 10.0f)
             return {};
+         const std::string expression = mExpression.controlNameAt(localX, localY);
+         if (!expression.empty())
+            return expression;
          if (localY >= kTitleBarHeight + kContentTop + 12.0f && localY <= kTitleBarHeight + kContentTop + 28.0f)
             return "waveform";
          if (localY >= kTitleBarHeight + kContentTop - 4.0f && localY <= kTitleBarHeight + kContentTop + 48.0f)
@@ -137,6 +152,8 @@ namespace bespoke
          (void)worldX;
          (void)worldY;
          (void)dx;
+         if (mExpression.mouseDrag(dy))
+            return true;
          if (!mDraggingFreq)
             return false;
 
@@ -148,6 +165,7 @@ namespace bespoke
       void OscillatorModule::handleMouseUp()
       {
          mDraggingFreq = false;
+         mExpression.mouseUp();
       }
 
    }

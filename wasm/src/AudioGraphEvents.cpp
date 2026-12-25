@@ -28,7 +28,10 @@ namespace bespoke
          if (!notes || count <= 0)
             return;
          for (int i = 0; i < count; ++i)
-            notes[i].pitch = quantizeMidiPitch(notes[i].pitch, graph.musicScale);
+         {
+            if (!isExpressionEvent(notes[i])) // addresses a note id; it has no pitch
+               notes[i].pitch = quantizeMidiPitch(notes[i].pitch, graph.musicScale);
+         }
       }
 
       void AudioGraphEngine::stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count)
@@ -97,7 +100,8 @@ namespace bespoke
             for (int i = 0; i < count && mergedCount < kMaxNoteEventsPerBlock; ++i)
             {
                const WasmNoteEvent& note = upstreamNotes[i];
-               if (portFilter >= 0 && note.outputPort != portFilter)
+               // Expression goes out of every Note output: its id says which notes it is for.
+               if (portFilter >= 0 && note.outputPort != portFilter && !isExpressionEvent(note))
                   continue;
                if (note.frameOffset < piece.eventFrom || note.frameOffset >= piece.eventTo)
                   continue;
@@ -266,7 +270,8 @@ namespace bespoke
          for (int i = 0; i < count; ++i)
          {
             const WasmNoteEvent& note = notes[i];
-            // Graph bends (pitchbender) stay inside the patch; MIDI out carries notes only.
+            const bool expression = isExpressionEvent(note);
+            // Graph bends (pitchbender) stay inside the patch; MIDI out carries the performance only.
             if (note.pitch < 0 || note.pitch > 127 || isPitchBendEvent(note))
                continue;
             const uint32_t write = mMidiOutWriteIndex.load(std::memory_order_relaxed);
@@ -277,13 +282,40 @@ namespace bespoke
                mMidiOutDropCount.fetch_add(1, std::memory_order_relaxed);
                continue;
             }
-            const uint16_t channelBit = static_cast<uint16_t>(1u << (note.channel & 0x0f));
-            uint16_t& held = mScratch->midiOutHeld[static_cast<size_t>(note.pitch)];
-            if (note.isNoteOn)
-               held = static_cast<uint16_t>(held | channelBit);
-            else
-               held = static_cast<uint16_t>(held & ~channelBit);
-            mScratch->midiOutRing[write] = { note.pitch, note.velocity, note.isNoteOn, note.channel & 0x0f };
+            if (!expression && note.noteId != 0)
+            {
+               auto& gestures = mScratch->midiOutGestures;
+               int index = 0;
+               while (index < mMidiOutGestureCount && (gestures[static_cast<size_t>(index)].noteId != note.noteId ||
+                                                       gestures[static_cast<size_t>(index)].pitch != note.pitch))
+                  ++index;
+               if (note.isNoteOn && index == kMaxMidiOutGestureNotes)
+               {
+                  mMidiOutDropCount.fetch_add(1, std::memory_order_relaxed); // a stop could not release it
+                  continue;
+               }
+               if (note.isNoteOn)
+               {
+                  gestures[static_cast<size_t>(index)] = { note.noteId, note.pitch, note.channel & 0x0f };
+                  mMidiOutGestureCount = std::max(mMidiOutGestureCount, index + 1);
+               }
+               else if (index < mMidiOutGestureCount)
+               {
+                  gestures[static_cast<size_t>(index)] = gestures[static_cast<size_t>(--mMidiOutGestureCount)];
+               }
+            }
+            else if (!expression)
+            {
+               const int channel = note.channel & 0x0f;
+               const uint16_t channelBit = static_cast<uint16_t>(1u << channel);
+               uint16_t& held = mScratch->midiOutHeld[static_cast<size_t>(note.pitch)];
+               if (note.isNoteOn)
+                  held = static_cast<uint16_t>(held | channelBit);
+               else
+                  held = static_cast<uint16_t>(held & ~channelBit);
+            }
+            mScratch->midiOutRing[write] = { note.pitch, note.velocity, note.isNoteOn, note.channel & 0x0f,
+                                             note.noteId, note.expression, expression };
             mMidiOutWriteIndex.store(nextWrite, std::memory_order_release);
          }
       }
@@ -305,6 +337,18 @@ namespace bespoke
                off.channel = channel;
                pushMidiOut(&off, 1);
             }
+         }
+         // From the end: a released note's place is taken by the last one.
+         for (int i = mMidiOutGestureCount - 1; i >= 0; --i)
+         {
+            const MidiOutGestureNote held = mScratch->midiOutGestures[static_cast<size_t>(i)];
+            WasmNoteEvent off;
+            off.pitch = held.pitch;
+            off.velocity = 0.0f;
+            off.isNoteOn = false;
+            off.channel = held.channel;
+            off.noteId = held.noteId;
+            pushMidiOut(&off, 1);
          }
       }
 

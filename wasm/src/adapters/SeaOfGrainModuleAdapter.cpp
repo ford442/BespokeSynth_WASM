@@ -17,6 +17,7 @@ namespace bespoke
       namespace
       {
          constexpr int kModePosition = 0;
+         constexpr const char* kTargets[] = { "Off", "Volume", "Cutoff", "Position" };
 
          constexpr ParamDescriptor kParams[] = {
             { .id = 0, .name = "volume", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.8f, .offset = offsetof(SeaOfGrainParams, volume), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
@@ -36,6 +37,10 @@ namespace bespoke
             { .id = 14, .name = "attack", .minValue = 1.0f, .maxValue = 4000.0f, .defaultValue = 20.0f, .offset = offsetof(SeaOfGrainParams, attack), .flags = kParamClamp },
             { .id = 15, .name = "release", .minValue = 1.0f, .maxValue = 4000.0f, .defaultValue = 400.0f, .offset = offsetof(SeaOfGrainParams, release), .flags = kParamClamp },
             { .id = 16, .name = "voices", .minValue = 1.0f, .maxValue = static_cast<float>(kPolyMaxVoices), .defaultValue = static_cast<float>(kPolyMaxVoices), .kind = ParamKind::IntRound, .offset = offsetof(SeaOfGrainParams, voices), .flags = kParamClamp },
+            { .id = 17, .name = "pressureTarget", .minValue = 0.0f, .maxValue = 3.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(SeaOfGrainParams, expression.pressureTarget), .flags = kParamClamp, .label = "Pressure to", .choices = kTargets },
+            { .id = 18, .name = "pressureAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(SeaOfGrainParams, expression.pressureAmount), .flags = kParamClamp, .label = "Pressure amt" },
+            { .id = 19, .name = "slideTarget", .minValue = 0.0f, .maxValue = 3.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(SeaOfGrainParams, expression.slideTarget), .flags = kParamClamp, .label = "Slide to", .choices = kTargets },
+            { .id = 20, .name = "slideAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(SeaOfGrainParams, expression.slideAmount), .flags = kParamClamp, .label = "Slide amt" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -58,9 +63,9 @@ namespace bespoke
          }
       }
 
-      float SeaOfGrainModuleAdapter::voicePosition(const SeaOfGrainParams& params, int pitch)
+      float SeaOfGrainModuleAdapter::voicePosition(const SeaOfGrainParams& params, int pitch, float offset)
       {
-         float position = params.position;
+         float position = params.position + offset;
          if (params.mode == kModePosition)
             position += static_cast<float>(pitch - params.keyboardBase) / static_cast<float>(std::max(1, params.keyboardRange));
          return std::max(0.0f, std::min(1.0f, position));
@@ -142,7 +147,7 @@ namespace bespoke
          const float framesPerMs = sampleRate * 0.001f;
          const int grainLength = std::max(1, static_cast<int>(params.lengthMs * framesPerMs));
          const float spacing = static_cast<float>(grainLength) / params.overlap;
-         const double basePosition = static_cast<double>(voicePosition(params, slot.pitch)) * (frames - 1);
+         const double basePosition = static_cast<double>(voicePosition(params, slot.pitch, slot.timbre)) * (frames - 1);
          float baseSpeed = params.speed;
          if (params.mode != kModePosition)
             baseSpeed *= slot.frequency / (440.0f * std::exp2((static_cast<float>(params.root) - 69.0f) / 12.0f));

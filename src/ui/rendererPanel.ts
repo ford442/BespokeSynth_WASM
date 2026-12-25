@@ -9,6 +9,7 @@ import {
   type AudioBackendId,
 } from '../audio/audioMode';
 import { setupMidiPanel } from './midiPanel';
+import type { TouchKeyboardHandle } from './touchKeyboard';
 import type { LiveInstrument } from '../app/liveInstrument';
 
 /** Asks before a deliberate reload throws away unsaved work; true means go ahead. */
@@ -28,6 +29,8 @@ export interface RendererPanelOptions {
   /** Called before switching the renderer or audio backend (both reload the page). */
   confirmLeave?: ConfirmLeave;
   live?: LiveInstrument;
+  /** The on-screen keyboard the MIDI popover switches on and off. */
+  touchKeyboard?: TouchKeyboardHandle;
 }
 
 export function setupRendererPanel(options: RendererPanelOptions): void {
@@ -128,7 +131,7 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
   screenshotBtn.title = 'Capture canvas PNG (Ctrl+Shift+S)';
   screenshotBtn.addEventListener('click', () => options.onScreenshot());
 
-  setupMidiPanel(headerControls, options.getModule, options.live);
+  setupMidiPanel(headerControls, options.getModule, options.live, options.touchKeyboard);
 
   // Undo/redo mirror Ctrl+Z / Ctrl+Shift+Z for touch and mouse users.
   const undoBtn = document.createElement('button');

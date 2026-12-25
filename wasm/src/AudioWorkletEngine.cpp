@@ -16,6 +16,7 @@
 #include "BespokeWasm/AudioRtGuard.h"
 #include "BespokeWasm/InputAudioBus.h"
 #include "BespokeWasm/LooperArena.h"
+#include "BespokeWasm/MidiOutWire.h"
 #include "BespokeWasm/ResourceLifetime.h"
 #include "BespokeWasm/SampleStore.h"
 #include "BespokeWasm/ScriptNoteQueue.h"
@@ -75,6 +76,8 @@ namespace
       std::chrono::steady_clock::time_point lastCallback{};
       bool hasLastCallback = false;
       std::vector<IncomingSample> incoming;
+      /** From the last prelude record: what that gesture's note-on, the next record or so, starts at. */
+      NoteGesture prelude{};
    };
 
    void dropIncoming(WorkletEngine& w, int id)
@@ -221,6 +224,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_init(int sampleRate, int maxBlock)
    w.directScriptNotes = 0;
    w.scripts = {};
    w.incoming.clear();
+   w.prelude = {};
    w.scope = currentAudioThreadScope();
    SampleStore::instance().setDeviceSampleRate(static_cast<int>(w.sampleRate));
    audioHealthReset();
@@ -367,7 +371,8 @@ EMSCRIPTEN_KEEPALIVE void bespoke_audio_apply_events(const int* words, int count
    for (int i = 0; i < count; ++i)
    {
       const int* record = words + static_cast<size_t>(i) * kAudioEngineEventWords;
-      switch (static_cast<AudioEngineEventType>(record[0]))
+      const int noteId = (record[0] >> kAudioEngineNoteIdShift) & kMaxNoteId;
+      switch (static_cast<AudioEngineEventType>(record[0] & kAudioEngineEventTypeMask))
       {
          case AudioEngineEventType::Note:
          {
@@ -379,6 +384,32 @@ EMSCRIPTEN_KEEPALIVE void bespoke_audio_apply_events(const int* words, int count
             note.isNoteOn = ((record[1] >> 12) & 1) != 0;
             note.velocity = note.isNoteOn ? std::max(0.0f, std::min(1.0f, floatFromBits(record[2]))) : 0.0f;
             if ((record[1] & kAudioEngineNoteTimed) != 0)
+               note.timestamp = frameSeconds(w, unwrapFrame(w, record[3]));
+            note.noteId = noteId;
+            if (note.isNoteOn && noteId != 0 && w.prelude.noteId == noteId)
+            {
+               note.expression = w.prelude.expression;
+               w.prelude = {};
+            }
+            w.engine->queueNote(note);
+            break;
+         }
+         case AudioEngineEventType::Expression:
+         {
+            const NoteExpression expression =
+            sanitizeExpression(unpackExpression(floatFromBits(record[1]), static_cast<uint32_t>(record[2])));
+            if ((record[0] & kAudioEngineExpressionPrelude) != 0)
+            {
+               w.prelude = { noteId, expression };
+               break;
+            }
+            if (!w.engine)
+               break;
+            AudioGraphEngine::NoteMessage note;
+            note.noteId = noteId;
+            note.expression = expression;
+            note.isExpression = true;
+            if ((record[0] & kAudioEngineExpressionTimed) != 0)
                note.timestamp = frameSeconds(w, unwrapFrame(w, record[3]));
             w.engine->queueNote(note);
             break;
@@ -498,23 +529,15 @@ EMSCRIPTEN_KEEPALIVE void bespoke_audio_process(float* left, float* right, int f
 }
 
 /**
- * Pops up to `maxEvents` notes the graph played for the MIDI output, packed like the UI
- * module's bespoke_drain_graph_notes: pitch | velocity << 8 | channel << 16 | isNoteOn << 20.
+ * Pops up to `maxEvents` notes the graph played for the MIDI output into `out`, kMidiOutWords
+ * int32 each (MidiOutWire.h), like the UI module's bespoke_drain_graph_notes.
  */
 EMSCRIPTEN_KEEPALIVE int bespoke_audio_drain_midi_out(int* out, int maxEvents)
 {
    auto& w = worklet();
    if (!out || maxEvents <= 0 || !w.engine)
       return 0;
-   AudioGraphEngine::MidiOutNote notes[64];
-   const int got = w.engine->drainMidiOut(notes, std::min(maxEvents, 64));
-   for (int i = 0; i < got; ++i)
-   {
-      const int velocity = std::max(0, std::min(127, static_cast<int>(notes[i].velocity * 127.0f + 0.5f)));
-      out[i] = (notes[i].pitch & 0x7F) | (velocity << 8) | ((notes[i].channel & 0xF) << 16) |
-               ((notes[i].isNoteOn ? 1 : 0) << 20);
-   }
-   return got;
+   return drainMidiOutPacked(*w.engine, out, maxEvents);
 }
 
 /**

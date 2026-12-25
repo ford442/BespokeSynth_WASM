@@ -54,7 +54,7 @@ namespace bespoke
             {
                uint8_t& refs = state.refs[held.pitches[i]];
                if (refs > 0 && --refs == 0)
-                  writer.push(held.pitches[i], 0.0f, false, held.channel);
+                  writer.pushOff(held.pitches[i], held.channel, state.toneNoteId[held.pitches[i]]);
             }
             held.count = 0;
          }
@@ -136,6 +136,11 @@ namespace bespoke
          {
             const WasmNoteEvent& in = block.notes[n];
             writer.at(in);
+            if (isExpressionEvent(in))
+            {
+               writer.pushExpression(in); // every tone of the chord has the played key's id
+               continue;
+            }
             if (in.pitch < 0 || in.pitch > 127)
                continue;
             if (isPitchBendEvent(in))
@@ -147,6 +152,9 @@ namespace bespoke
                continue;
             }
 
+            // The late note-off of a gesture another one took this key over from.
+            if (!in.isNoteOn && state.held[in.pitch].noteId != in.noteId)
+               continue;
             // A repeated note-on retriggers: release what this key held, then play the new chord.
             releaseHeld(state, in.pitch, writer);
             if (!in.isNoteOn)
@@ -154,6 +162,7 @@ namespace bespoke
 
             auto& held = state.held[in.pitch];
             held.channel = static_cast<uint8_t>(in.channel & 0x0f);
+            held.noteId = in.noteId;
             const float addedVelocity = std::max(0.0f, std::min(1.0f, in.velocity * params.level));
             for (int i = 0; i < toneCount; ++i)
             {
@@ -161,8 +170,10 @@ namespace bespoke
                if (pitch > 127)
                   continue;
                held.pitches[held.count++] = static_cast<uint8_t>(pitch);
-               if (state.refs[pitch]++ == 0)
-                  writer.push(pitch, isRoot[i] ? in.velocity : addedVelocity, true, in.channel, 0, in.pitchBend);
+               if (state.refs[pitch]++ != 0)
+                  continue;
+               state.toneNoteId[pitch] = in.noteId;
+               writer.push(pitch, isRoot[i] ? in.velocity : addedVelocity, true, in.channel, 0, in.pitchBend, gestureOf(in));
             }
          }
       }

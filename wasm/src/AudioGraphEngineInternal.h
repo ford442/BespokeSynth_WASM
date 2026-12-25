@@ -63,10 +63,20 @@ namespace bespoke
          std::array<MidiOutNote, kMidiOutRingCapacity> midiOutRing{};
          /** Bit c of [pitch]: a note-on reached the MIDI-out ring on channel c without its note-off. */
          std::array<uint16_t, 128> midiOutHeld{};
+         /** The same for notes with a note id (mMidiOutGestureCount used). */
+         std::array<MidiOutGestureNote, kMaxMidiOutGestureNotes> midiOutGestures{};
          /** Stopped transport, per key: bit c of [pitch] = touched / still held on channel c. */
          std::array<uint16_t, 128> stoppedTouched{};
          std::array<uint16_t, 128> stoppedHeld{};
          std::array<float, 128 * 16> stoppedVelocity{};
+         /**
+          * Per gesture: a note-on still held, a note-off for a note that began before the stop, or
+          * new expression for one that is still down (mStoppedGestureCount used).
+          */
+         std::array<NoteMessage, kMaxStoppedGestures> stoppedGestures{};
+         /** Expression waiting for its control-period boundary, in queue order. */
+         std::array<NoteMessage, kMaxPendingExpressions> pendingExpressions{};
+         std::array<BlockNote, kMaxBlockExpressions> blockExpressions{};
          std::array<ParamChange, kParamQueueCapacity> paramQueue{};
          std::array<ParamChange, kRecentParamCapacity> recentParams{};
          std::array<ParamSmoother, kMaxParamSmoothers> smoothers{};

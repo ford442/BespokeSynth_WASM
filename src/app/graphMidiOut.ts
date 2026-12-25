@@ -1,24 +1,18 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import { MIDI_OUT_WORDS, floatFromBits } from '../audio/engineShared';
+import { plainNoteBytes, type MidiOutNote } from '../mpe/mpeOutput';
 
 /** Where decoded graph notes go; MidiOutputRouter satisfies it. */
 export interface GraphNoteSink {
   hasOutput(): boolean;
-  send(bytes: number[], timestamp?: number): void;
+  sendNote(note: MidiOutNote, timestamp?: number): void;
 }
 
 /** Graph notes from an engine outside the UI module (the AudioWorklet engine's shared ring). */
 export interface GraphNoteSource {
   setCapture(enabled: boolean): void;
-  /** Copies packed notes (the bespoke_drain_graph_notes packing) into `out`; returns the count. */
+  /** Copies notes (bespoke_drain_graph_notes records) into `out`; returns how many notes. */
   drain(out: Int32Array): number;
-}
-
-export interface GraphNote {
-  pitch: number;
-  /** 0-127 */
-  velocity: number;
-  channel: number;
-  on: boolean;
 }
 
 /** Events per drain call; matches the stack buffer in bespoke_drain_graph_notes. */
@@ -27,19 +21,24 @@ export const GRAPH_NOTE_BATCH = 64;
 const MAX_ROUNDS = 8;
 const POLL_MS = 8;
 
-/** Inverse of the packing in bespoke_drain_graph_notes: pitch | velocity << 8 | channel << 16 | on << 20. */
-export function unpackGraphNote(packed: number): GraphNote {
+/** Record `index` of a drained batch: the inverse of packMidiOutNote (MidiOutWire.h). */
+export function unpackGraphNote(words: Int32Array, index = 0): MidiOutNote {
+  const at = index * MIDI_OUT_WORDS;
+  const packed = words[at];
+  const pressureSlide = words[at + 3];
+  const on = ((packed >> 20) & 1) === 1;
   return {
+    kind: ((packed >> 21) & 1) === 1 ? 'expression' : on ? 'on' : 'off',
     pitch: packed & 0x7f,
     velocity: (packed >> 8) & 0xff,
     channel: (packed >> 16) & 0x0f,
-    on: ((packed >> 20) & 1) === 1,
+    noteId: words[at + 1],
+    expression: {
+      bend: floatFromBits(words[at + 2]),
+      pressure: (pressureSlide & 0xffff) / 0xffff,
+      slide: (pressureSlide >>> 16) / 0xffff,
+    },
   };
-}
-
-export function graphNoteBytes(note: GraphNote): number[] {
-  if (note.on) return [0x90 | note.channel, note.pitch, Math.max(1, Math.min(127, note.velocity))];
-  return [0x80 | note.channel, note.pitch, 0];
 }
 
 export interface GraphNotePumpOptions {
@@ -61,7 +60,7 @@ export class GraphNotePump {
   private capturing = false;
   /** The AudioWorklet engine's notes, when it (not the UI module) plays the graph. */
   private source: GraphNoteSource | null = null;
-  private readonly sourceBuffer = new Int32Array(GRAPH_NOTE_BATCH);
+  private readonly sourceBuffer = new Int32Array(GRAPH_NOTE_BATCH * MIDI_OUT_WORDS);
   private latency: () => number;
   /** A take's MIDI capture: gets every graph note at the time it was drained, port or no port. */
   private listener: ((bytes: number[], atMs: number) => void) | null = null;
@@ -109,10 +108,10 @@ export class GraphNotePump {
     return this.listener !== null || this.sink.hasOutput();
   }
 
-  private deliver(packed: number, output: boolean, timestamp: number, drainedAt: number): void {
-    const bytes = graphNoteBytes(unpackGraphNote(packed));
-    if (output) this.sink.send(bytes, timestamp);
-    this.listener?.(bytes, drainedAt);
+  private deliver(note: MidiOutNote, output: boolean, timestamp: number, drainedAt: number): void {
+    if (output) this.sink.sendNote(note, timestamp);
+    const bytes = plainNoteBytes(note);
+    if (bytes) this.listener?.(bytes, drainedAt);
   }
 
   /** Switches to (or, with null, away from) a worklet engine's note ring. */
@@ -148,7 +147,7 @@ export class GraphNotePump {
     }
     if (!wanted) return 0;
 
-    if (!this.bufferPtr) this.bufferPtr = module._malloc(GRAPH_NOTE_BATCH * 4);
+    if (!this.bufferPtr) this.bufferPtr = module._malloc(GRAPH_NOTE_BATCH * MIDI_OUT_WORDS * 4);
     if (!this.bufferPtr) return 0; // heap exhausted; try again next tick
     const output = this.sink.hasOutput();
     const drainedAt = this.now();
@@ -157,9 +156,9 @@ export class GraphNotePump {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const got = module._bespoke_drain_graph_notes(this.bufferPtr, GRAPH_NOTE_BATCH);
       // The build exports HEAPU8 but not HEAP32, and growth replaces the buffer, so view it after the call.
-      const packed = new Int32Array(module.HEAPU8.buffer, this.bufferPtr, got);
+      const words = new Int32Array(module.HEAPU8.buffer, this.bufferPtr, got * MIDI_OUT_WORDS);
       for (let i = 0; i < got; i += 1) {
-        this.deliver(packed[i], output, timestamp, drainedAt);
+        this.deliver(unpackGraphNote(words, i), output, timestamp, drainedAt);
         sent += 1;
       }
       if (got < GRAPH_NOTE_BATCH) break;
@@ -181,7 +180,7 @@ export class GraphNotePump {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const got = source.drain(this.sourceBuffer);
       for (let i = 0; i < got; i += 1) {
-        this.deliver(this.sourceBuffer[i], output, timestamp, drainedAt);
+        this.deliver(unpackGraphNote(this.sourceBuffer, i), output, timestamp, drainedAt);
         sent += 1;
       }
       if (got < GRAPH_NOTE_BATCH) break;

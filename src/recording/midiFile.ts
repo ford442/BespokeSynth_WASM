@@ -8,12 +8,18 @@
 /** Ticks per quarter note. */
 export const MIDI_PPQ = 480;
 
+const CHANNEL_PRESSURE = 0xd0;
+const PITCH_BEND = 0xe0;
+
 export type MidiCaptureSource = 'performance' | 'graph';
 
 export interface CapturedEvent {
   /** Seconds since the take started (never negative). */
   time: number;
-  /** A channel voice message: 0x80/0x90 note off/on, 0xB0 control change. */
+  /**
+   * A channel voice message: 0x80/0x90 note off/on, 0xB0 control change, 0xE0 pitch bend, 0xD0
+   * channel pressure (two bytes; the third is 0 and is not written).
+   */
   bytes: [number, number, number];
 }
 
@@ -91,7 +97,8 @@ export function encodeMidiFile(tracks: MidiTrack[], options: { bpm: number; name
     for (const event of events) {
       pushVarLen(data, event.tick - last);
       last = event.tick;
-      data.push(event.bytes[0] & 0xff, event.bytes[1] & 0x7f, event.bytes[2] & 0x7f);
+      data.push(event.bytes[0] & 0xff, event.bytes[1] & 0x7f);
+      if ((event.bytes[0] & 0xf0) !== CHANNEL_PRESSURE) data.push(event.bytes[2] & 0x7f);
     }
     data.push(0x00, 0xff, 0x2f, 0x00);
     body.push(...chunk('MTrk', data));
@@ -110,8 +117,9 @@ const TRACK_NAMES: Record<MidiCaptureSource, string> = {
 };
 
 /**
- * Collects note and CC events while a take records. `performance` is what was played on the
- * instrument (QWERTY piano, MIDI in, script notes with no cable); `graph` is what the patch itself
+ * Collects note, CC, pitch-bend and channel-pressure events while a take records, so an MPE
+ * performance keeps its expression. `performance` is what was played on the instrument (QWERTY
+ * piano, MIDI in, script notes with no cable); `graph` is what the patch itself
  * played (sequencers, arpeggiator, chorder output...), as the engine reports it for the MIDI output.
  * Notes still held at the end get their note-off there, so the file never leaves a key down.
  */
@@ -139,25 +147,31 @@ export class MidiCapture {
 
   /** A channel message at `atMs` (the performance.now() clock); ignored unless capturing. */
   add(source: MidiCaptureSource, bytes: ArrayLike<number>, atMs = this.now()): void {
-    if (!this.active || bytes.length < 3) return;
+    if (!this.active || bytes.length < 2) return;
     const status = bytes[0] & 0xff;
     const command = status & 0xf0;
-    if (command !== 0x80 && command !== 0x90 && command !== 0xb0) return;
-    const event: CapturedEvent = {
-      time: Math.max(0, (atMs - this.startMs) / 1000),
-      bytes: [status, bytes[1] & 0x7f, bytes[2] & 0x7f],
-    };
-    const key = ((status & 0x0f) << 7) | event.bytes[1];
+    if (command === CHANNEL_PRESSURE) {
+      this.push(source, [status, bytes[1] & 0x7f, 0], atMs);
+      return;
+    }
+    if (bytes.length < 3) return;
+    if (command !== 0x80 && command !== 0x90 && command !== 0xb0 && command !== PITCH_BEND) return;
+    const message: CapturedEvent['bytes'] = [status, bytes[1] & 0x7f, bytes[2] & 0x7f];
+    const key = ((status & 0x0f) << 7) | message[1];
     let held = this.held.get(source);
     if (!held) this.held.set(source, (held = new Set()));
-    if (command === 0x90 && event.bytes[2] > 0) held.add(key);
+    if (command === 0x90 && message[2] > 0) held.add(key);
     else if (command === 0x80 || command === 0x90) {
       // A release for a key pressed before the take started has nothing to end.
       if (!held.delete(key)) return;
     }
+    this.push(source, message, atMs);
+  }
+
+  private push(source: MidiCaptureSource, bytes: CapturedEvent['bytes'], atMs: number): void {
     let events = this.tracks.get(source);
     if (!events) this.tracks.set(source, (events = []));
-    events.push(event);
+    events.push({ time: Math.max(0, (atMs - this.startMs) / 1000), bytes });
   }
 
   noteOn(source: MidiCaptureSource, channel: number, pitch: number, velocity127: number, atMs?: number): void {

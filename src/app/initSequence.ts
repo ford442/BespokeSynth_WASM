@@ -7,6 +7,7 @@ import {
 import { loadBundledLayout } from '../patchState';
 import { isAudioWorkletPocRequested } from '../audio/audioMode';
 import { resolveGpuPowerPreference } from '../gpuPower';
+import { isGpuProfileRequested } from '../gpuProfile';
 import { ASSUMED_SAMPLE_RATE, SharedAudioContext } from '../audio/sharedAudioContext';
 import type { AudioController } from '../audio/audioController';
 import type { PatchSessionController } from '../patch/patchSession';
@@ -73,6 +74,8 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     module._bespoke_set_renderer_backend(backendCode);
     // Low power unless asked for (?gpu=high, or stored after slow frames): the canvas redraws only on change.
     module._bespoke_set_gpu_power_preference(resolveGpuPowerPreference() === 'high' ? 1 : 0);
+    // ?gpuProfile=1: timestamp-query is requested only then (and only if the adapter has it).
+    module._bespoke_set_gpu_profiling(isGpuProfileRequested() ? 1 : 0);
     // Persists across the WebGL2 retry: the font mode lives outside the renderer.
     module._bespoke_set_font_mode(isPixelFontRequested() ? 1 : 0);
     // Spawn-menu descriptions and hover tooltips follow the browser language (English fallback).

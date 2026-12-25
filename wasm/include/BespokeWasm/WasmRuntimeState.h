@@ -75,6 +75,8 @@ namespace bespoke::wasm
       RedrawGovernor redraw;
       /** Adapter preference for the next WebGPU init: 0 = low power (default), 1 = high performance. */
       int gpuPowerPreference = 0;
+      /** ?gpuProfile=1: request timestamp-query at the next WebGPU init and time the frame's passes. */
+      bool gpuProfiling = false;
       bool initialized = false;
       bool renderTestMode = false;
       int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus (?renderTest=2)

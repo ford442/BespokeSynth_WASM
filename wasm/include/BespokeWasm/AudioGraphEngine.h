@@ -46,6 +46,16 @@ namespace bespoke
              * to the engine): reported there unless a Note processor owns the performance.
              */
             bool echoMidiOut = false;
+            /** The gesture this note belongs to (NoteExpression.h); 0 for a note without expression. */
+            int noteId = 0;
+            /** What the note starts at, or for an isExpression message the gesture's new values. */
+            NoteExpression expression{};
+            /**
+             * Not a note: new expression for the notes of gesture `noteId`. Applied at the first
+             * control-period boundary at or after `timestamp`, so it never splits a block, and never
+             * before the gesture's note-on.
+             */
+            bool isExpression = false;
          };
 
          /** A note the graph played, for the selected MIDI output (see setMidiOutCapture). */
@@ -55,11 +65,24 @@ namespace bespoke
             float velocity = 0.0f;
             bool isNoteOn = false;
             int channel = 0;
+            /** As WasmNoteEvent: an MPE output gives the gesture a member channel and plays its expression. */
+            int noteId = 0;
+            NoteExpression expression{};
+            /** New expression for `noteId` (pitch, velocity and channel unused). */
+            bool isExpression = false;
          };
 
          static constexpr int kMaxNoteRingCapacity = 256;
          /** Timed notes drained from the ring and waiting for their block (the rest stay in the ring). */
          static constexpr int kMaxPendingNotes = kMaxNoteRingCapacity;
+         /** Expression waiting for its frame. Bounds only a flood: untimed values for a gesture replace each other. */
+         static constexpr int kMaxPendingExpressions = 256;
+         /** Expression due in one block, at most one per gesture and control period. */
+         static constexpr int kMaxBlockExpressions = 128;
+         /** Gestures followed while the transport is stopped: more than anyone has fingers. */
+         static constexpr int kMaxStoppedGestures = 64;
+         /** Notes of gestures sounding on the MIDI output (a chorder plays several per gesture). */
+         static constexpr int kMaxMidiOutGestureNotes = 128;
          /** A timestamp further ahead than this plays now: a host clock mix-up, not a schedule. */
          static constexpr double kMaxScheduleAheadSeconds = 1.0;
          static constexpr int kMidiOutRingCapacity = 512;
@@ -85,6 +108,8 @@ namespace bespoke
             uint64_t splitBlocks = 0; // blocks rendered in pieces so a note starts on its frame
             uint64_t runtimeStateBytes = 0; // module runtime state held now (freed when a module leaves)
             uint64_t runtimeStates = 0; // modules holding runtime state
+            uint64_t expressionsApplied = 0; // expression events handed to the graph
+            uint64_t expressionsDropped = 0; // no room; the gesture's next value replaces it anyway
          };
 
          AudioGraphEngine();
@@ -96,15 +121,17 @@ namespace bespoke
          /**
           * Producer side of the SPSC note ring. A full ring drops this (the newest) note and
           * counts it in noteDropCount(); the producer never moves the consumer's read index.
+          * Expression is refused from half full (Stats::expressionsDropped), so a controller's
+          * stream of it never costs a note.
           */
          void queueNote(const NoteMessage& note);
          uint64_t noteDropCount() const { return mNoteDropCount.load(std::memory_order_relaxed); }
          /**
           * Pops up to `maxNotes` notes this engine has not rendered: first the final state of every
           * key touched while the transport was stopped (see absorbQueuedNotesWhileStopped), then
-          * timed notes waiting for their block, then the ring, oldest first. Only while nothing
-          * processes the engine: the UI module hands them to the AudioWorklet engine when that takes
-          * over playback (a chord held before Play).
+          * timed notes and expression waiting for their block, then the ring, oldest first. Only
+          * while nothing processes the engine: the UI module hands them to the AudioWorklet engine
+          * when that takes over playback (a chord held before Play).
           */
          int takeQueuedNotes(NoteMessage* dst, int maxNotes);
 
@@ -112,9 +139,11 @@ namespace bespoke
           * Consumer side; call only from the thread that runs processBlock, while the transport
           * is stopped. Folds queued notes into a per-key final state (held + velocity), so keys
           * played while stopped never replay as a burst on Play: the first playing block emits
-          * one event per touched key instead (note-on if still held, else note-off). Timing is
-          * dropped. Notes for a Script module's cables are not folded: note-offs go to its queue,
-          * note-ons are dropped (a stopped Script module emits nothing). processBlock does this
+          * one event per touched key instead (note-on if still held, else note-off). Notes with a
+          * note id are followed per gesture, so two fingers on one key each get their own event, and
+          * a held one starts at its latest expression. Timing is dropped. Notes for a Script
+          * module's cables are not folded: note-offs go to its queue, note-ons are dropped (a
+          * stopped Script module emits nothing). processBlock does this
           * itself while it is called stopped; a host that stops calling it with the transport
           * (SDL, main-thread ring) calls this after queueing so the ring cannot fill.
           */
@@ -272,6 +301,13 @@ namespace bespoke
             NoteMessage note;
          };
 
+         struct MidiOutGestureNote
+         {
+            int noteId = 0;
+            int pitch = 0;
+            int channel = 0;
+         };
+
          void destroySlot(RuntimeSlot& slot);
          void releaseSlot(int index);
          void resetEventSourceState();
@@ -282,6 +318,17 @@ namespace bespoke
           * them without a host clock) into mBlockNotes, sorted by offset.
           */
          void collectBlockNotes(double hostTimeSeconds, int numSamples, float sampleRate);
+         /** Expression from the ring: into the pending list, over an untimed value of the same gesture. */
+         void holdExpression(const NoteMessage& message);
+         /**
+          * Picks the pending expression due in this block: each goes to the first control-period
+          * boundary at or after its frame (the same frame at any host block size).
+          */
+         void collectBlockExpressions(double hostTimeSeconds, int numSamples, float sampleRate);
+         /** Adds the expression due `offset` frames into the block to the piece's performance events. */
+         void deliverExpressions(const AudioGraphSnapshot& graph, int offset);
+         void foldGestureWhileStopped(const NoteMessage& note);
+         void dropStoppedGestures(int first, int count);
          /** Writes up to the per-block limit of collapsed stopped-transport notes; true when all went out. */
          bool emitStoppedNotes();
          /** Hands a due note to the performance list of the piece that starts at it, or its Script queue. */
@@ -472,6 +519,12 @@ namespace bespoke
          int mMidiNoteCount = 0;
          int mPendingCount = 0;
          int mBlockNoteCount = 0;
+         int mPendingExpressionCount = 0;
+         int mBlockExpressionCount = 0;
+         int mStoppedGestureCount = 0;
+         int mMidiOutGestureCount = 0;
+         std::atomic<uint64_t> mExpressionsApplied{ 0 };
+         std::atomic<uint64_t> mExpressionsDropped{ 0 };
          std::atomic<uint64_t> mTimedNotes{ 0 };
          std::atomic<uint64_t> mLateNotes{ 0 };
          std::atomic<uint64_t> mSplitBlocks{ 0 };

@@ -120,10 +120,10 @@ Samples are decoded once, on the main thread. Before each snapshot the host post
 
 | Buffer | Direction | Contents |
 | --- | --- | --- |
-| events ring | main → worklet | 4-word records: performance notes (QWERTY, MIDI in, uncabled script notes) with their start frame, cabled Script notes, Script queue clears, param changes (`AudioEngineEventType`) |
+| events ring | main → worklet | 4-word records: performance notes (QWERTY, MIDI in, uncabled script notes) with their start frame, per-note expression (a note-on with a gesture is preceded by a record with its starting values), cabled Script notes, Script queue clears, param changes (`AudioEngineEventType`) |
 | Script rings | Script worker → worklet | one per running Script while the engine plays: notes with start frames, written by the worker itself, and a clock block the worklet writes back each quantum (see [Script workers](#script-workers-write-to-the-engine)) |
 | input ring | mic worklet → engine worklet | mono microphone samples; `micCapture.worklet.js` writes them directly, so the mic never touches the main thread |
-| MIDI-out ring | worklet → main | graph notes for the selected MIDI port (packed like `bespoke_drain_graph_notes`), drained by `GraphNotePump` |
+| MIDI-out ring | worklet → main | graph notes for the selected MIDI port (4-word records, as `bespoke_drain_graph_notes`; `MidiOutWire.h`), drained by `GraphNotePump` |
 | analysis ring | worklet → main | mid (L+R)/2 output samples for the scope/spectrum |
 | status block | both | ready flag, peaks (atomic max of float bits), MIDI-capture and input-active flags, and the engine's health, beat, timing counters and block-time histogram as float64 |
 

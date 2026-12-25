@@ -38,6 +38,12 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_edit_generation(): number;
     _bespoke_set_gpu_power_preference(preference: number): void;
     _bespoke_get_gpu_power_preference(): number;
+    /** ?gpuProfile=1: request timestamp-query at the next WebGPU init. */
+    _bespoke_set_gpu_profiling(enabled: number): void;
+    /** 0 off, 1 asked for but unavailable, 2 timing passes. */
+    _bespoke_get_gpu_profiling_state(): number;
+    /** pass: 0 main 2D, 1 analyzer FFT; field: 0 last ms, 1 avg ms, 2 max ms, 3 samples. */
+    _bespoke_get_gpu_pass_timing(pass: number, field: number): number;
     _bespoke_resize(width: number, height: number): void;
     _bespoke_reset_host_counters(): void;
     _bespoke_get_host_render_count(): number;
@@ -64,6 +70,23 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_midi_note_on(channel: number, pitch: number, velocity: number, time: number): void;
     _bespoke_midi_note_off(channel: number, pitch: number, time: number): void;
     _bespoke_midi_cc(channel: number, cc: number, value: number): void;
+    /**
+     * A note with its own expression. `noteId` (nextNoteId in src/mpe/noteExpression.ts) is new per
+     * note-on and addresses it below; bend in semitones, pressure and slide 0..1. Not subject to
+     * the listen channel.
+     */
+    _bespoke_expressive_note_on(
+      noteId: number,
+      channel: number,
+      pitch: number,
+      velocity: number,
+      bend: number,
+      pressure: number,
+      slide: number,
+      time: number,
+    ): void;
+    _bespoke_expressive_note_off(noteId: number, channel: number, pitch: number, time: number): void;
+    _bespoke_note_expression(noteId: number, bend: number, pressure: number, slide: number, time: number): void;
 
     // State management
     _bespoke_save_state(filename: number): number;
@@ -252,7 +275,7 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
 
     // Graph notes for the MIDI output
     _bespoke_set_graph_note_capture(enabled: number): void;
-    /** Pops captured notes into an Int32 buffer: pitch | vel << 8 | channel << 16 | on << 20. */
+    /** Pops captured notes into an Int32 buffer, four words each (MidiOutWire.h); returns how many. */
     _bespoke_drain_graph_notes(out: number, maxEvents: number): number;
     /** 1 when a Note processor listens to the performance instead of a cable. */
     _bespoke_performance_notes_processed(): number;
@@ -277,10 +300,12 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
 /** Called from C++ (wasm/src/AudioRemote.cpp) while the worklet engine plays. */
 export interface BespokeAudioRemoteHooks {
     /**
-     * One AudioEngineEventType record (a note, a script note or a control change) for the
-     * worklet. false when the event ring is full (a control change then republishes the graph).
+     * One event record (a note, expression, a script note or a control change) for the worklet.
+     * `head`: its AudioEngineEventType in the low bits, and for notes and expression the note id
+     * (eventType in src/audio/engineShared.ts). false when the event ring is full (a control change
+     * then republishes the graph).
      */
-    event(type: number, a: number, b: number, c: number): boolean;
+    event(head: number, a: number, b: number, c: number): boolean;
     /** A snapshot was published; `reset` when a patch was loaded. */
     graphChanged(reset: boolean): void;
 }

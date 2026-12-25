@@ -22,6 +22,7 @@ import {
   EVENT_RING_WORDS,
   INPUT_RING_WORDS,
   MIDI_OUT_RING_WORDS,
+  MIDI_OUT_WORDS,
   RING_DROPPED,
   SLOT_BEAT,
   SLOT_BLOCK_TIME_HISTOGRAM,
@@ -320,7 +321,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       if (status) Atomics.store(status.ints, ST_MIDI_CAPTURE, enabled ? 1 : 0);
     },
     drain(out: Int32Array) {
-      return midiOut ? ringDrainWords(midiOut, out) : 0;
+      // The worklet publishes whole records, so a drain never ends inside one.
+      return midiOut ? ringDrainWords(midiOut, out) / MIDI_OUT_WORDS : 0;
     },
   };
 
@@ -400,7 +402,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         }, EVENT_FLUSH_MS);
       });
       module.bespokeAudioRemote = {
-        event: (type, a, b, c) => writer.push(type, a, b, c),
+        event: (head, a, b, c) => writer.push(head, a, b, c),
         graphChanged: (reset) => {
           if (reset) pendingReset = true;
           scheduleFlush();

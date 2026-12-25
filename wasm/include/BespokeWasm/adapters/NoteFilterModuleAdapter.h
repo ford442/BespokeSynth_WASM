@@ -29,6 +29,7 @@ namespace bespoke
       struct NoteFilterRuntimeState
       {
          uint64_t passed[2]{}; // bit per pitch: its note-on went through
+         int noteId[128]{}; // gesture of the note that did
       };
 
       class NoteFilterModuleAdapter : public AdapterStorage<NoteFilterParams, NoteFilterRuntimeState>

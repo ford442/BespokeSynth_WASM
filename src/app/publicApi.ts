@@ -15,8 +15,11 @@ import {
   switchRendererPreference,
   type RendererBackend,
 } from '../rendererMode';
+import { getMpeInputZones } from '../midi';
+import type { MpeSettings } from '../mpe/mpeSettings';
 import { switchAudioPreference, type AudioBackendId } from '../audio/audioMode';
 import { readEngineStats } from '../audio/engineStats';
+import { readGpuPassTimings } from '../gpuProfile';
 import { downloadOfflineWav, renderOfflineWav } from '../samples/offlineExport';
 import { parsePatchFragment, writeShareUrl } from '../samples/patchShare';
 import { importAudioFile } from '../samples/sampleIo';
@@ -123,6 +126,11 @@ export function createPublicApi(app: BespokeSynthApp) {
     getGpuHealth: () => ({
       uncapturedErrorCount: app.getModule()?._bespoke_get_gpu_uncaptured_error_count() ?? 0,
     }),
+    /**
+     * GPU time of the main 2D render pass and the analyzer FFT compute pass (WebGPU timestamp
+     * queries). `state` is 'off' unless the page was opened with ?gpuProfile=1.
+     */
+    getGpuPassTimings: () => readGpuPassTimings(app.getModule()),
     setRendererBackend: (backend: RendererBackend) => switchRendererPreference(backend),
     getRendererBackend: () => {
       const mod = app.getModule();
@@ -210,6 +218,9 @@ export function createPublicApi(app: BespokeSynthApp) {
     selectMidiOutput: (id: string | null) => app.live.midiOut.selectOutput(id),
     getMidiOutLog: () => app.live.midiOut.getLog(),
     clearMidiOutLog: () => app.live.midiOut.clearLog(),
+    getMpeSettings: () => app.live.getMpeSettings(),
+    setMpeSettings: (change: Partial<MpeSettings>) => app.live.setMpeSettings(change),
+    getMpeInputZones: () => getMpeInputZones(),
     setQwertyPiano: (enabled: boolean) => app.live.piano.setEnabled(enabled),
     getQwertyPiano: () => app.live.piano.getState(),
     loadTuning: (kind: TuningKind, text: string, name = '') => {

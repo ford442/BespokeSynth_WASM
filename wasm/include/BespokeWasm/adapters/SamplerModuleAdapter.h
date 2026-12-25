@@ -10,6 +10,7 @@
 #include "BespokeWasm/AdapterStorage.h"
 #include "BespokeWasm/SampleBuffer.h"
 #include "BespokeWasm/SampleStore.h"
+#include "BespokeWasm/dsp/VoiceExpression.h"
 
 namespace bespoke
 {
@@ -38,6 +39,7 @@ namespace bespoke
          float loopEnd = 1.0f;
          int mode = 0;
          int rootPitch = 60;
+         dsp::ExpressionRouting expression;
       };
 
       struct SamplerVoice
@@ -47,8 +49,10 @@ namespace bespoke
          int pitch = 60;
          float velocity = 1.0f;
          double position = 0.0;
-         float rate = 1.0f;
+         float rate = 1.0f; // sample frames per output frame, before the gesture's bend
          uint32_t age = 0;
+         dsp::VoiceExpression expression;
+         dsp::VoiceToneFilter tone;
       };
 
       struct SamplerAdapterRuntimeState

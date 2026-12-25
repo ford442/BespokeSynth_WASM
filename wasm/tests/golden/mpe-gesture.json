@@ -1,0 +1,35 @@
+{
+  "filetype": "bespokesynth",
+  "format": "bespokesynth-wasm-state",
+  "version": 4,
+  "transport": { "bpm": 120, "playing": true },
+  "modules": [
+    { "id": 1, "type": "transport", "position": { "x": 0, "y": 0 }, "controls": { "bpm": 120 } },
+    { "id": 2, "type": "oscillator", "position": { "x": 0, "y": 0 },
+      "controls": { "volume": 0.25, "waveform": 1, "pressureTarget": 2, "pressureAmount": 0.8, "slideTarget": 1, "slideAmount": 0.5 } },
+    { "id": 3, "type": "fmsynth", "position": { "x": 0, "y": 0 },
+      "controls": { "volume": 0.3, "slideTarget": 3, "slideAmount": 0.6, "pressureTarget": 1, "pressureAmount": 0.7 } },
+    { "id": 4, "type": "karplusstrong", "position": { "x": 0, "y": 0 },
+      "controls": { "volume": 0.4, "feedback": 0.99 } },
+    { "id": 5, "type": "chorder", "position": { "x": 0, "y": 0 },
+      "controls": { "chord": 1, "inversion": 0, "tone2": 7, "tone3": 12, "tone4": 0, "level": 0.6 } },
+    { "id": 6, "type": "oscillator", "position": { "x": 0, "y": 0 },
+      "controls": { "volume": 0.1, "waveform": 3, "pressureTarget": 1 } },
+    { "id": 7, "type": "pressuretocv", "position": { "x": 0, "y": 0 }, "controls": { "min": 0, "max": 0.6 } },
+    { "id": 8, "type": "slidetocv", "position": { "x": 0, "y": 0 }, "controls": { "min": 0, "max": 1 } },
+    { "id": 9, "type": "filter", "position": { "x": 0, "y": 0 }, "controls": { "cutoff": 700, "resonance": 0.4 } },
+    { "id": 10, "type": "gain", "position": { "x": 0, "y": 0 }, "controls": { "gain": 0.8 } },
+    { "id": 11, "type": "output", "position": { "x": 0, "y": 0 }, "controls": {} }
+  ],
+  "connections": [
+    { "source": { "module": 5, "port": 0 }, "destination": { "module": 6, "port": 0 } },
+    { "source": { "module": 2, "port": 0 }, "destination": { "module": 9, "port": 0 } },
+    { "source": { "module": 7, "port": 0 }, "destination": { "module": 9, "port": 1 } },
+    { "source": { "module": 9, "port": 0 }, "destination": { "module": 11, "port": 0 } },
+    { "source": { "module": 6, "port": 0 }, "destination": { "module": 10, "port": 0 } },
+    { "source": { "module": 8, "port": 0 }, "destination": { "module": 10, "port": 1 } },
+    { "source": { "module": 10, "port": 0 }, "destination": { "module": 11, "port": 0 } },
+    { "source": { "module": 3, "port": 0 }, "destination": { "module": 11, "port": 0 } },
+    { "source": { "module": 4, "port": 0 }, "destination": { "module": 11, "port": 0 } }
+  ]
+}

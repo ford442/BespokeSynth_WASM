@@ -34,6 +34,7 @@ namespace bespoke
          float pitchTone = 0.0f;
          float release = 400.0f;
          int voices = 8;
+         dsp::ExpressionRouting expression;
       };
 
       struct KarplusStrongVoice
@@ -42,6 +43,8 @@ namespace bespoke
          float delay[kDelaySize]{};
          int writeIndex = 0;
          float filtered = 0.0f;
+         /** Delay length the last chunk ended on, where an expressive voice's next one starts (0 = none). */
+         float samplesAgo = 0.0f;
          float oscPhase = 0.0f;
          /** Exciter envelope position in samples. */
          int exciterFrames = 0;

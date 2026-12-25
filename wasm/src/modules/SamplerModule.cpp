@@ -19,6 +19,10 @@ namespace bespoke
       : Module(id, "sampler", "Sampler", ModuleCategory::Synth)
       {
          setSize(200, 126);
+         // Under the sample name line.
+         const float top = kTitleBarHeight + 8.0f + 48.0f + 21.0f;
+         mExpression.place(ExpressionControls::Pressure, 8.0f, top);
+         mExpression.place(ExpressionControls::Slide, 104.0f, top);
       }
 
       void SamplerModule::refreshSample()
@@ -84,10 +88,14 @@ namespace bespoke
          else
             snprintf(line, sizeof(line), "%.16s  %s", mSampleName.c_str(), modeName);
          drawText(renderer, waveX, waveY + waveH + 14 * scale, line, UITheme::kTextPrimary, 10.0f * scale);
+         mExpression.render(renderer, screenX, screenY, scale);
       }
 
       std::string SamplerModule::controlNameAt(float worldX, float worldY) const
       {
+         const std::string expression = mExpression.controlNameAt(worldX - mX, worldY - mY);
+         if (!expression.empty())
+            return expression;
          // Mirrors handleMouseDown: the waveform's top half drags start, the bottom half end,
          // and the label under it cycles the mode.
          const float waveX = mX + 8.0f;
@@ -117,6 +125,8 @@ namespace bespoke
             mMode = static_cast<int>(value);
          else if (name == "root")
             mRootPitch = static_cast<int>(value);
+         else
+            mExpression.set(name, value);
       }
 
       float SamplerModule::getControlValue(const std::string& name) const
@@ -135,7 +145,8 @@ namespace bespoke
             return static_cast<float>(mMode);
          if (name == "root")
             return static_cast<float>(mRootPitch);
-         return 0.0f;
+         float value = 0.0f;
+         return mExpression.get(name, value) ? value : 0.0f;
       }
 
       void SamplerModule::setStringProperty(const std::string& name, const std::string& value)
@@ -159,8 +170,23 @@ namespace bespoke
          return { "sampleHash" };
       }
 
+      bool SamplerModule::handleMouseDrag(float worldX, float worldY, float dx, float dy)
+      {
+         (void)worldX;
+         (void)worldY;
+         (void)dx;
+         return mExpression.mouseDrag(dy);
+      }
+
+      void SamplerModule::handleMouseUp()
+      {
+         mExpression.mouseUp();
+      }
+
       bool SamplerModule::handleMouseDown(float worldX, float worldY)
       {
+         if (mExpression.mouseDown(worldX - mX, worldY - mY))
+            return true;
          const float waveX = mX + 8.0f;
          const float waveY = mY + kTitleBarHeight + 8.0f;
          const float waveW = 184.0f;

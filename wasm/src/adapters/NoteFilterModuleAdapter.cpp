@@ -63,6 +63,11 @@ namespace bespoke
          {
             const WasmNoteEvent& in = block.notes[n];
             writer.at(in);
+            if (isExpressionEvent(in))
+            {
+               writer.pushExpression(in); // a blocked note's reaches nothing: no note has its id
+               continue;
+            }
             if (in.pitch < 0 || in.pitch > 127)
                continue;
             uint64_t& word = state.passed[in.pitch >> 6];
@@ -77,13 +82,17 @@ namespace bespoke
             {
                if (!passes(params, in.pitch))
                   continue;
+               // Another gesture on a sounding key takes it over, so one note-off per key is enough.
+               if ((word & bit) && state.noteId[in.pitch] != in.noteId)
+                  writer.pushOff(in.pitch, in.channel, state.noteId[in.pitch]);
                word |= bit;
-               writer.push(in.pitch, in.velocity, true, in.channel, 0, in.pitchBend);
+               state.noteId[in.pitch] = in.noteId;
+               writer.push(in.pitch, in.velocity, true, in.channel, 0, in.pitchBend, gestureOf(in));
             }
-            else if (word & bit)
+            else if ((word & bit) && state.noteId[in.pitch] == in.noteId)
             {
                word &= ~bit;
-               writer.push(in.pitch, 0.0f, false, in.channel);
+               writer.pushOff(in.pitch, in.channel, in.noteId);
             }
          }
       }

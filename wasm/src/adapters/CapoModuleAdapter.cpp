@@ -74,10 +74,10 @@ namespace bespoke
          {
             if (held.out[key] < 0)
                continue;
-            writer.push(held.out[key], 0.0f, false, held.channel[key]);
+            writer.pushOff(held.out[key], held.channel[key], held.gesture[key].noteId);
             const int pitch = shifted(key, params, block.scale);
             held.out[key] = static_cast<int8_t>(pitch);
-            writer.push(pitch, held.velocity[key], true, held.channel[key], 0, held.inputBend[key]);
+            writer.push(pitch, held.velocity[key], true, held.channel[key], 0, held.inputBend[key], held.gesture[key]);
          }
       }
 

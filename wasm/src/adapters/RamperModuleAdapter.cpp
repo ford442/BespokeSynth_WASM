@@ -97,7 +97,7 @@ namespace bespoke
          for (int n = 0; n < context.noteCount; ++n)
          {
             const WasmNoteEvent& note = context.notes[n];
-            if (!isPitchBendEvent(note) && note.isNoteOn && note.velocity > 0.0f)
+            if (isNoteEvent(note) && note.isNoteOn && note.velocity > 0.0f)
                noteTrigger = true;
          }
          if (noteTrigger)
