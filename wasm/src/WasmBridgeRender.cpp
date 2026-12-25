@@ -185,7 +185,7 @@ namespace
       // error-scope callbacks are spontaneous and do not depend on this.
       if (state.context)
          state.context->processEvents();
-      if (state.initState != InitState::FullyInitialized)
+      if (state.initPhase != InitPhase::FullyInitialized)
          return false;
       if (!state.renderer)
          return false;
@@ -266,7 +266,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_render_if_needed(void)
 EMSCRIPTEN_KEEPALIVE int bespoke_needs_redraw(void)
 {
    const auto& state = runtimeState();
-   if (state.initState != InitState::FullyInitialized || !state.renderer)
+   if (state.initPhase != InitPhase::FullyInitialized || !state.renderer)
       return 0;
    return wantsFrame(emscripten_get_now()) ? 1 : 0;
 }

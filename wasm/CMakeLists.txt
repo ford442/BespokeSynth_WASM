@@ -229,7 +229,6 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/ScriptNoteQueue.cpp
     ${BESPOKE_WASM_DIR}/src/BundledKit.cpp
     ${BESPOKE_WASM_DIR}/src/SampleSource.cpp
-    ${BESPOKE_WASM_DIR}/src/dsp/Fft.cpp
     # Public-domain Freeverb (reverb adapter), BSD-licensed PFFFT (vocoder and the CPU
     # analyzer, via dsp/Fft.h).
     ${BESPOKE_WASM_DIR}/third_party/pffft/pffft.c
@@ -244,6 +243,7 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
 # AudioWorkletEngine.cpp, which each target compiles itself.
 set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_ADAPTER_SOURCES}
+    ${BESPOKE_WASM_DIR}/src/dsp/Fft.cpp
     ${BESPOKE_WASM_DIR}/src/AudioProcessPlan.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEngine.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphEngineParams.cpp

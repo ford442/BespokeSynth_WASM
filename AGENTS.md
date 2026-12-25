@@ -255,21 +255,18 @@ int bespoke_is_fully_initialized(void);
 
 ### Initialization States
 
-The WASM bridge tracks initialization through distinct WebGPU and WebGL2 graphics states:
+The WASM bridge tracks a backend-neutral `InitPhase` alongside `RendererBackendType`.
+`bespoke_get_init_state()` retains these legacy numeric values for hosts:
 
-```cpp
-enum class InitState {
-    NotStarted = 0,      // Initial state
-    WebGPURequested = 1, // WebGPU async init started
-    WebGPUReady = 2,     // Adapter/device acquired
-    RendererReady = 3,   // Pipelines created (both backends)
-    AudioReady = 4,      // Audio backend ready
-    FullyInitialized = 5,// All subsystems ready
-    WebGL2Requested = 6, // WebGL2 context creation started
-    WebGL2Ready = 7,     // WebGL2 context acquired
-    Failed = -1          // Initialization failed
-};
-```
+| Phase | WebGPU | WebGL2 |
+|-------|--------|--------|
+| NotStarted | 0 | 0 |
+| ContextRequested | 1 | 6 |
+| ContextReady | 2 | 7 |
+| RendererReady | 3 | 3 |
+| AudioReady | 4 | 4 |
+| FullyInitialized | 5 | 5 |
+| Failed | -1 | -1 |
 
 **Critical**: Always check `bespoke_is_fully_initialized()` before rendering or audio operations.
 

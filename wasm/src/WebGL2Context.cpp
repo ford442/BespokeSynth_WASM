@@ -7,6 +7,7 @@
 
 #include "BespokeWasm/WebGL2Context.h"
 #include "BespokeWasm/GpuContextUtils.h"
+#include "CanvasSize.h"
 
 #include <emscripten.h>
 #include <algorithm>
@@ -20,12 +21,6 @@ namespace
    thread_local std::string gLastWebGL2Error;
    thread_local bool gPreserveDrawingBuffer = false;
    thread_local bool gHighPerformance = false;
-
-   double currentDevicePixelRatio()
-   {
-      const double dpr = emscripten_get_device_pixel_ratio();
-      return dpr > 0.0 ? dpr : 1.0;
-   }
 
    const char* emscriptenResultToString(int result)
    {
@@ -213,18 +208,10 @@ bool WebGL2Context::initialize(const char* canvasSelector)
       return false;
    }
 
-   double cssWidth = 0.0;
-   double cssHeight = 0.0;
-   const auto sizeResult = emscripten_get_element_css_size(canvasSelector, &cssWidth, &cssHeight);
-   int logicalWidth = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssWidth) : 0;
-   int logicalHeight = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssHeight) : 0;
-   if (!logicalWidth || !logicalHeight)
-   {
-      logicalWidth = 800;
-      logicalHeight = 600;
+   const auto size = bespoke::wasm::currentCanvasCssSize(canvasSelector, 800, 600);
+   if (size.usedFallback)
       printf("WebGL2Context: WARNING - invalid canvas size, using 800x600 defaults\n");
-   }
-   resize(logicalWidth, logicalHeight);
+   resize(size.width, size.height);
 
    printf("WebGL2Context: context ready (%dx%d, maxTexture=%d)\n",
           mWidth, mHeight, mCapabilities.maxTextureSize);
@@ -299,7 +286,7 @@ void WebGL2Context::resize(int width, int height)
    // GL viewport) use the physical pixel size so rendering is sharp on HiDPI
    // displays. The JS shell is responsible for setting canvas.width/height to
    // this same physical size (see BespokeSynthApp.resizeCanvas()).
-   const double dpr = currentDevicePixelRatio();
+   const double dpr = bespoke::wasm::currentDevicePixelRatio();
    mWidth = bespoke::wasm::physicalPixels(width, dpr);
    mHeight = bespoke::wasm::physicalPixels(height, dpr);
 

@@ -99,7 +99,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_pointer_cancel(int pointerId)
 
 EMSCRIPTEN_KEEPALIVE void bespoke_long_press(int x, int y)
 {
-   if (auto* c = canvas(); c && runtimeState().viewMode == 0)
+   if (auto* c = canvas())
       c->onLongPress(static_cast<float>(x), static_cast<float>(y));
 }
 
@@ -121,12 +121,12 @@ EMSCRIPTEN_KEEPALIVE void bespoke_canvas_pan(float dx, float dy)
 EMSCRIPTEN_KEEPALIVE int bespoke_is_text_entry_active(void)
 {
    auto* c = canvas();
-   return c && runtimeState().viewMode == 0 && c->isTextEntryActive() ? 1 : 0;
+   return c && c->isTextEntryActive() ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_text_input(const char* utf8)
 {
-   if (auto* c = canvas(); c && utf8 && runtimeState().viewMode == 0)
+   if (auto* c = canvas(); c && utf8)
       c->onTextInput(utf8);
 }
 
@@ -140,27 +140,27 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_copy_selection_json(void)
 {
    auto& state = runtimeState();
    auto* c = canvas();
-   state.liveJsonBuffer = c && state.viewMode == 0 ? c->copySelectionJson() : std::string();
+   state.liveJsonBuffer = c ? c->copySelectionJson() : std::string();
    return state.liveJsonBuffer.c_str();
 }
 
 EMSCRIPTEN_KEEPALIVE int bespoke_paste_json(const char* json, float x, float y)
 {
    auto* c = canvas();
-   if (!c || !json || runtimeState().viewMode != 0)
+   if (!c || !json)
       return 0;
    return static_cast<int>(c->pasteJson(json, x, y).size());
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_delete_selection(void)
 {
-   if (auto* c = canvas(); c && runtimeState().viewMode == 0)
+   if (auto* c = canvas())
       c->deleteSelection();
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_zoom_to_fit(void)
 {
-   if (auto* c = canvas(); c && runtimeState().viewMode == 0)
+   if (auto* c = canvas())
       c->zoomToFit();
 }
 
@@ -252,7 +252,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_drop_target_json(float x, float y)
    auto* c = canvas();
    int moduleId = -1;
    float worldX = 0.0f, worldY = 0.0f;
-   if (!c || runtimeState().viewMode != 0 || !c->dropTarget(x, y, moduleId, worldX, worldY))
+   if (!c || !c->dropTarget(x, y, moduleId, worldX, worldY))
       return runtimeState().liveJsonBuffer.c_str();
    const Module* module = moduleId >= 0 ? c->getModule(moduleId) : nullptr;
    std::ostringstream out;
