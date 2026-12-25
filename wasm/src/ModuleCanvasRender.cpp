@@ -74,14 +74,14 @@ namespace bespoke
          renderer.strokeWidth(1.0f);
          renderer.roundedRect(btnX, btnY, btnW, btnH, 3.0f);
          renderer.stroke();
-         drawText(renderer, btnX + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
+         drawText(renderer, btnX + 8.0f, textBaselineCentered(btnY + btnH * 0.5f, 11.0f),
                   "Add module  /", UITheme::kTextSecondary, 11.0f);
 
          renderer.fillColor(mShowAnalyzer ? Color(0.25f, 0.25f, 0.30f, 1.0f)
                                           : Color(0.18f, 0.18f, 0.20f, 1.0f));
          renderer.roundedRect(analyzerButtonX(), btnY, kAnalyzerButtonWidth, btnH, 3.0f);
          renderer.fill();
-         drawText(renderer, analyzerButtonX() + 8.0f, textBaselineFromTop(renderer, btnY + 4.0f),
+         drawText(renderer, analyzerButtonX() + 8.0f, textBaselineCentered(btnY + btnH * 0.5f, 11.0f),
                   "Analyzer", UITheme::kTextPrimary, 11.0f);
 
          // Zoom to fit (Shift+1); hidden on narrow views where it would overlap.
@@ -90,7 +90,7 @@ namespace bespoke
             renderer.fillColor(Color(0.18f, 0.18f, 0.20f, 1.0f));
             renderer.roundedRect(fitButtonX(), btnY, kFitButtonWidth, btnH, 3.0f);
             renderer.fill();
-            drawText(renderer, fitButtonX() + 12.0f, textBaselineFromTop(renderer, btnY + 4.0f), "Fit",
+            drawText(renderer, fitButtonX() + 12.0f, textBaselineCentered(btnY + btnH * 0.5f, 11.0f), "Fit",
                      UITheme::kTextPrimary, 11.0f);
          }
       }

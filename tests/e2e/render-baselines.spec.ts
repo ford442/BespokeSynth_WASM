@@ -42,9 +42,8 @@ const BASELINE_LIMITS = { channelThreshold: 48, maxFraction: 0.001, maxMean: 0.5
  * derivative precision along SDF edges (measured: at most 12 levels on 0.015% of pixels, mean
  * 0.002). Geometry that lands exactly on a pixel centre would resolve to different rows (GL and
  * WebGPU break the tie from opposite origins), so 1px lines sit on half pixels; one that does not
- * shows up here as a full-strength row. The footer text is anchored to the canvas bottom and the
- * canvases differ in height (the header wraps around the WebGL2 badge), so the bottom rows are
- * left out.
+ * shows up here as a full-strength row. The footer text is anchored to the canvas bottom, so the
+ * bottom rows are left out in case the two pages lay out to different canvas heights.
  */
 const CROSS_BACKEND_LIMITS = { channelThreshold: 24, maxFraction: 0.0005, maxMean: 0.05, ignoreBottomRows: 40 };
 
