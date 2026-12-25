@@ -389,10 +389,10 @@ void test_desktop_import_hostile_layouts()
    TEST("Its modules are all read", report.modules == 4);
    const ModuleCanvas::StateModule* osc = nullptr;
    for (const auto& module : snapshot.modules)
-      osc = module.type == "oscillator" ? &module : osc;
+      osc = module.type == "singleoscillator" ? &module : osc;
    TEST("A huge position is clamped, not overflowed to infinity", osc && std::isfinite(osc->x) && std::isfinite(osc->y));
-   TEST("A huge volume alias is clamped to the descriptor range", osc && osc->controls.count("volume") && osc->controls.at("volume") == 1.0f);
-   TEST("An out-of-range waveform alias is ignored", osc && osc->controls.count("waveform") == 0);
+   TEST("A huge volume alias is clamped to the descriptor range", osc && osc->controls.count("vol") && osc->controls.at("vol") == 1.0f);
+   TEST("An out-of-range waveform alias is ignored", osc && osc->controls.count("osc") == 0);
 
    ModuleCanvas canvas;
    TEST("The imported hostile layout applies", canvas.applyStateSnapshot(snapshot));

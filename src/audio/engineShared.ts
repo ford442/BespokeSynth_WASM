@@ -344,6 +344,25 @@ export function createStatusBlock(): StatusBlock {
 const bitsF = new Float32Array(1);
 const bitsI = new Int32Array(bitsF.buffer);
 
+/**
+ * The worklet engine's module taps (wasm/include/BespokeWasm/ModuleTaps.h), copied by the
+ * processor and read by the host: a sequence number, then the bus bytes. A read that overlaps
+ * a write shows a torn waveform for one frame.
+ */
+export interface TapShare {
+  sab: SharedArrayBuffer;
+  seq: Int32Array;
+  bytes: Uint8Array;
+}
+
+/** Bytes before the bus in a TapShare; must match engineProcessor.js. */
+export const TAP_HEADER_BYTES = 16;
+
+export function createTapShare(busBytes: number): TapShare {
+  const sab = new SharedArrayBuffer(TAP_HEADER_BYTES + busBytes);
+  return { sab, seq: new Int32Array(sab, 0, 1), bytes: new Uint8Array(sab, TAP_HEADER_BYTES) };
+}
+
 /** Reads and clears a peak the worklet folds in with an atomic max of the float's bits. */
 export function takePeak(status: StatusBlock, index: number): number {
   bitsI[0] = Atomics.exchange(status.ints, index, 0);

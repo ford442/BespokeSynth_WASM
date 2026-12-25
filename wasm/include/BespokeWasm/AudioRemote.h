@@ -39,6 +39,10 @@ namespace bespoke
       double playingTransportBeat();
       /** Output peak since the last call (0 = L, 1 = R), from whichever engine plays. */
       float takePlayingOutputPeak(int channel);
+      /** Module taps of whichever engine plays; nullptr while nothing is watched. */
+      const TapBus* playingTapBus();
+      /** Remote mode: where the host copies the worklet engine's tap bus (allocated on first use). */
+      TapBus& remoteTapMirror();
 
    } // namespace wasm
 } // namespace bespoke

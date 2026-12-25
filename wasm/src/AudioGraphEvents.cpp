@@ -215,7 +215,12 @@ namespace bespoke
                const WasmPulseEvent* sourcePulses = nullptr;
                int sourcePulseCount = 0;
                if (sourcePlan.hasPulseCable)
+               {
                   mergePulses(piece, sourcePlan.pulseSources, piece.pulseSourceCount, sourcePulses, sourcePulseCount);
+                  // Non-null with no pulses still says a cable is there.
+                  if (!sourcePulses)
+                     sourcePulses = mScratch->mergedPulses.data();
+               }
 
                adapter->emitNotesForBeatRange(state,
                                               paramsForPiece(piece, sourcePlan.nodeIndex, node, *adapter, nullptr),
@@ -231,6 +236,13 @@ namespace bespoke
             stampNoteFrames(piece, emitted, noteCount);
             if (adapter->quantizesNotesToScale())
                quantizeNotes(graph, emitted, noteCount);
+            if (adapter->tapKind() == WasmTapKind::Notes)
+               captureNoteTap(sourcePlan.nodeIndex, node.id, emitted, noteCount);
+            else if (adapter->tapKind() == WasmTapKind::Data)
+            {
+               if (ModuleTap* tap = tapFor(sourcePlan.nodeIndex, node.id))
+                  adapter->writeTapData(state, liveParamsFor(graph, node), tap->data);
+            }
             if (sourcePlan.reportsToMidiOut)
                pushMidiOut(emitted, noteCount);
          }

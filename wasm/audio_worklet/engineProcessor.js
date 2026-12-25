@@ -89,6 +89,10 @@ const MIDI_OUT_WORDS = 4;
 const MAX_BLOCK = 2048;
 /** AudioGraphEngine::kMaxStemTaps */
 const MAX_STEMS = 8;
+/** Module taps are copied to the UI every this many quanta (about 16 ms at 48 kHz). */
+const TAP_QUANTA = 6;
+/** TAP_HEADER_BYTES in engineShared.ts: the sequence number before the bus bytes. */
+const TAP_HEADER_BYTES = 16;
 
 function ringViews(sab) {
   if (!sab) return null;
@@ -114,6 +118,10 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._statusD = new Float64Array(o.status, STATUS_DOUBLES_OFFSET, STATUS_DOUBLES);
     this._analysisHeader = new Int32Array(o.analysis, 0, 4);
     this._analysis = new Float32Array(o.analysis, RING_HEADER_BYTES);
+    this._tapSeq = o.taps ? new Int32Array(o.taps, 0, 1) : null;
+    this._tapBytes = o.taps ? new Uint8Array(o.taps, TAP_HEADER_BYTES) : null;
+    this._tapView = null;
+    this._tapCountdown = 0;
     this._bitsF = new Float32Array(1);
     this._bitsI = new Int32Array(this._bitsF.buffer);
     this._midiCapture = 0;
@@ -533,6 +541,19 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     Atomics.store(this._analysisHeader, 0, total);
   }
 
+  _publishTaps(m) {
+    if (!this._tapBytes || --this._tapCountdown > 0) return;
+    this._tapCountdown = TAP_QUANTA;
+    const ptr = m._bespoke_audio_tap_bus();
+    if (!ptr) return;
+    const view = this._tapView;
+    if (!view || view.buffer !== m.HEAPU8.buffer || view.byteOffset !== ptr) {
+      this._tapView = new Uint8Array(m.HEAPU8.buffer, ptr, this._tapBytes.length);
+    }
+    this._tapBytes.set(this._tapView);
+    Atomics.add(this._tapSeq, 0, 1);
+  }
+
   _publishStatus(m) {
     m._bespoke_audio_read_status(this._statusPtr, STATUS_SLOT_COUNT);
     const status = this._statusView;
@@ -570,6 +591,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     if (this._rec) this._writeRecording(this._leftView, this._rightView, frames);
     this._publishAnalysis(this._leftView, this._rightView, frames);
     this._drainMidiOut(m);
+    this._publishTaps(m);
     this._publishStatus(m);
     if (blockFrame >= 0) this._publishScriptClocks(this._statusView, blockFrame + frames);
     return true;

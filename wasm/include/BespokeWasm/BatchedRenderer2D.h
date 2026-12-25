@@ -172,7 +172,7 @@ namespace bespoke
          void setPipeline(BatchPipeline pipeline);
          /** One untransformed-uv quad under the current transform, using `pipeline`. */
          void pushQuad(BatchPipeline pipeline, float x0, float y0, float x1, float y1, float u0, float v0, float u1,
-                       float v1, const Color& color);
+                       float v1, const Color& color, const float* shape = nullptr);
 
          int mWidth = 0;
          int mHeight = 0;

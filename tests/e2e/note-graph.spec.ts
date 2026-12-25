@@ -259,7 +259,7 @@ test.describe('Wave 3: note graph, kit, placeholders', () => {
             { id: 1, type: 'oscillator', controls: { volume: 0.5 } },
             {
               id: 2,
-              type: 'multitapdelay', // desktop-only, no WASM adapter
+              type: 'eventcanvas', // desktop-only, no WASM adapter
               controls: { depth: 0.7, bands: 16 },
               extras: { preset: 'robot' },
             },
@@ -282,7 +282,7 @@ test.describe('Wave 3: note graph, kit, placeholders', () => {
       };
     });
     expect(result.count).toBe(1);
-    const unknown = result.state.modules.find((m: { type: string }) => m.type === 'multitapdelay');
+    const unknown = result.state.modules.find((m: { type: string }) => m.type === 'eventcanvas');
     expect(unknown).toBeTruthy();
     expect(unknown.controls.depth).toBeCloseTo(0.7);
     expect(unknown.extras.preset).toBe('robot');

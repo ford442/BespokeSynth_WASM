@@ -230,6 +230,13 @@ namespace bespoke
          const float* stemChannel(int stem, int channel) const;
 
          /**
+          * What the watched modules (WasmModuleAdapter::tapKind) last played; nullptr until a
+          * prepared graph has one. Slots are handed out by prepareRuntimeStates and filled by
+          * processBlock, so read it on that thread, between blocks.
+          */
+         const TapBus* tapBus() const { return mTapBus.get(); }
+
+         /**
           * Stopped transport is a hard mute: the block is silent and nothing (delay or reverb
           * tails included) keeps rendering until Play. Sequencers reset, held MIDI-out notes get
           * note-offs, and performance notes are folded per key (absorbQueuedNotesWhileStopped).
@@ -262,6 +269,7 @@ namespace bespoke
             int moduleId = -1;
             int typeIndex = -1;
             int slotIndex = -1; // into mRuntimeSlots; -1 when the adapter has no state
+            int tapSlot = -1; // into mTapBus->taps; -1 when the module is not watched
          };
 
          struct ParamSmoother
@@ -390,6 +398,15 @@ namespace bespoke
          /** Silences the outputs of a step that cannot run. */
          void silenceStep(const Piece& piece, const PlanStep& step);
 
+         // Module taps (AudioGraphTaps.cpp).
+         /** Gives every watched node of `graph` a slot, keeping the ones modules already had. */
+         void assignTaps(const AudioGraphSnapshot& graph);
+         /** The tap of the node, or nullptr when it has none. */
+         ModuleTap* tapFor(int nodeIndex, int moduleId);
+         void captureNoteTap(int nodeIndex, int moduleId, const WasmNoteEvent* notes, int count);
+         /** Releases every held note on the taps (transport stop, clock reset). */
+         void clearTapNotes();
+
          // Per-parameter modulation (AudioGraphModulation.cpp).
          /**
           * The Params `node` runs with this piece: its live params, or a copy with its modulation
@@ -457,6 +474,7 @@ namespace bespoke
          int mPreparedModulationSlots = 0;
 
          std::vector<NodeRuntime> mNodeRuntime; // by node index of the last prepared snapshot
+         std::unique_ptr<TapBus> mTapBus; // allocated by the first prepare that needs it
          // Plan-sized event scratch (prepareRuntimeStates): kMaxNoteEventsPerBlock per emitter.
          std::vector<WasmNoteEvent> mNoteSourceScratch;
          std::vector<int> mNoteSourceCounts;

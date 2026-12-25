@@ -140,6 +140,9 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     /** Resident sample + looper memory budget; unused buffers past it are evicted. */
     _bespoke_set_resource_budget_mb(megabytes: number): void;
     _bespoke_set_remote_audio_status(beat: number, peakL: number, peakR: number, inputPeak: number): void;
+    /** Remote mode: where to copy the worklet engine's module taps, and their size. */
+    _bespoke_tap_mirror_ptr(): number;
+    _bespoke_tap_bus_bytes(): number;
     _bespoke_push_analysis_samples(samples: number, count: number): void;
     /** Installed by the host while the worklet engine is live (src/audio/workletEngineBackend.ts). */
     bespokeAudioRemote?: BespokeAudioRemoteHooks;

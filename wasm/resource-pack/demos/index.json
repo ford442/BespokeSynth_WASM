@@ -133,6 +133,24 @@
     "oscillator",
     "output"
    ]
+  },
+  {
+   "id": "generative",
+   "file": "generative.json",
+   "title": "Generative",
+   "description": "Four Euclidean rings of different lengths play a single-oscillator synth through a humanizer and a wandering pitch, so the line keeps shifting against a synthesized beat. Watch the notes on the keyboard and the sound on the two scopes.",
+   "modules": [
+    "drumsynth",
+    "euclideansequencer",
+    "keyboarddisplay",
+    "lissajous",
+    "multitapdelay",
+    "notehumanizer",
+    "output",
+    "singleoscillator",
+    "unstablepitch",
+    "waveformviewer"
+   ]
   }
  ]
 }

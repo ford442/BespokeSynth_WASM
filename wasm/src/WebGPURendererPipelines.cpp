@@ -264,11 +264,12 @@ namespace bespoke
       {
          WGPUDevice device = mContext.getDevice();
 
-         mAnalyzerUpload.assign(static_cast<size_t>(AudioAnalysis::kFftSize), 0.0f);
-         mAnalysisSampleBuffer = createBuffer(device, sizeof(float) * AudioAnalysis::kFftSize,
+         mAnalyzerUpload.assign(static_cast<size_t>(AudioAnalysis::kFftSize * AudioAnalysis::kGpuWindows), 0.0f);
+         mAnalysisSampleBuffer = createBuffer(device, sizeof(float) * mAnalyzerUpload.size(),
                                               WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst, "analyzer-samples");
-         mAnalysisSpectrumBuffer = createBuffer(device, sizeof(float) * AudioAnalysis::kSpectrumBins,
-                                                WGPUBufferUsage_Storage, "analyzer-spectrum");
+         mAnalysisSpectrumBuffer =
+         createBuffer(device, sizeof(float) * AudioAnalysis::kSpectrumBins * AudioAnalysis::kGpuWindows,
+                      WGPUBufferUsage_Storage, "analyzer-spectrum");
          mAnalyzerParamsBuffer =
          createBuffer(device, sizeof(uint32_t) * 4, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst, "analyzer-params");
          const uint32_t params[4] = { static_cast<uint32_t>(AudioAnalysis::kSpectrumBins), 0u, 0u, 0u };
@@ -378,12 +379,13 @@ namespace bespoke
          if (!mAnalyzerPipeline || !mAnalyzerBindGroup)
             return;
 
-         // Only the newest FFT window crosses to the GPU (2 KB); the transform itself and
-         // the scope/spectrum rasterization never touch the CPU.
-         AudioAnalysis::copyLatest(mAnalyzerUpload.data(), static_cast<int>(mAnalyzerUpload.size()));
+         // Only the newest FFT window of each live view crosses to the GPU (2 KB apiece); the
+         // transform itself and the scope/spectrum rasterization never touch the CPU.
+         AudioAnalysis::copyLatest(mAnalyzerUpload.data(), AudioAnalysis::kFftSize);
+         const uint32_t windows = static_cast<uint32_t>(mModuleWindows) + 1u;
          WGPUQueue queue = mContext.getQueue();
          wgpuQueueWriteBuffer(queue, mAnalysisSampleBuffer, 0, mAnalyzerUpload.data(),
-                              mAnalyzerUpload.size() * sizeof(float));
+                              windows * AudioAnalysis::kFftSize * sizeof(float));
 
          // Submitted ahead of the frame's render command buffer, so fs_live_spectrum
          // reads this frame's result.
@@ -393,7 +395,7 @@ namespace bespoke
          WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
          wgpuComputePassEncoderSetPipeline(pass, mAnalyzerPipeline);
          wgpuComputePassEncoderSetBindGroup(pass, 0, mAnalyzerBindGroup, 0, nullptr);
-         wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
+         wgpuComputePassEncoderDispatchWorkgroups(pass, windows, 1, 1);
          wgpuComputePassEncoderEnd(pass);
          wgpuComputePassEncoderRelease(pass);
          WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, nullptr);

@@ -218,6 +218,26 @@ namespace bespoke
          return -1;
       }
 
+      void ModuleCanvas::feedTaps(const TapBus* bus)
+      {
+         if (!bus)
+            return;
+         ReadLock lock(mMutex);
+         // A stopped transport shows nothing, whether or not the backend still runs the engine.
+         static const std::unique_ptr<ModuleTap> idle = std::make_unique<ModuleTap>();
+         const bool playing = !mTransport || mTransport->isPlaying();
+         for (const ModuleTap& tap : bus->taps)
+         {
+            if (tap.moduleId < 0)
+               continue;
+            const auto it = mModules.find(tap.moduleId);
+            if (it == mModules.end() || !it->second->absorbTap(playing ? tap : *idle))
+               continue;
+            Lock edit(mMutex);
+            syncModuleParamsLocked(tap.moduleId);
+         }
+      }
+
       bool ModuleCanvas::setModuleControlValue(int moduleId, const std::string& name, float value, bool recordUndo)
       {
          Lock lock(mMutex);

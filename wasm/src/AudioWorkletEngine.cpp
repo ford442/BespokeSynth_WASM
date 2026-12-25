@@ -559,6 +559,29 @@ EMSCRIPTEN_KEEPALIVE const float* bespoke_audio_stem_buffer(int stem, int channe
 }
 
 /**
+ * The engine's module taps (ModuleTaps.h), which the processor copies to the UI module;
+ * 0 while no module is watched.
+ */
+EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_audio_tap_bus(void)
+{
+   auto& w = worklet();
+   const TapBus* bus = w.engine ? w.engine->tapBus() : nullptr;
+   if (!bus)
+      return nullptr;
+   for (const ModuleTap& tap : bus->taps)
+   {
+      if (tap.moduleId >= 0)
+         return reinterpret_cast<const unsigned char*>(bus);
+   }
+   return nullptr;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_tap_bus_bytes(void)
+{
+   return static_cast<int>(sizeof(TapBus));
+}
+
+/**
  * Fills `count` AudioEngineStatusSlot values. Peaks are taken (reset) by this call, so the
  * host folds them into its own running maximum.
  */

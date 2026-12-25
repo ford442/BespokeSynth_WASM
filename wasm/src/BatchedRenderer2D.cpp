@@ -711,7 +711,7 @@ namespace bespoke
       // ---------------------------------------------------------------------------------------
 
       void BatchedRenderer2D::pushQuad(BatchPipeline pipeline, float x0, float y0, float x1, float y1, float u0,
-                                       float v0, float u1, float v1, const Color& color)
+                                       float v0, float u1, float v1, const Color& color, const float* shape)
       {
          setPipeline(pipeline);
          float tx1 = x0, ty1 = y0;
@@ -722,12 +722,12 @@ namespace bespoke
          transformPoint(tx2, ty2);
          transformPoint(tx3, ty3);
          transformPoint(tx4, ty4);
-         pushVertex(tx1, ty1, u0, v0, color);
-         pushVertex(tx2, ty2, u1, v0, color);
-         pushVertex(tx3, ty3, u1, v1, color);
-         pushVertex(tx1, ty1, u0, v0, color);
-         pushVertex(tx3, ty3, u1, v1, color);
-         pushVertex(tx4, ty4, u0, v1, color);
+         pushVertex(tx1, ty1, u0, v0, color, shape);
+         pushVertex(tx2, ty2, u1, v0, color, shape);
+         pushVertex(tx3, ty3, u1, v1, color, shape);
+         pushVertex(tx1, ty1, u0, v0, color, shape);
+         pushVertex(tx3, ty3, u1, v1, color, shape);
+         pushVertex(tx4, ty4, u0, v1, color, shape);
       }
 
       void BatchedRenderer2D::drawQuad(ShaderKind kind, float x, float y, float w, float h)

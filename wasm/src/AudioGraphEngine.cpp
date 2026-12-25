@@ -101,6 +101,7 @@ namespace bespoke
          mFreeSlots.clear();
          mSlotIndexByModuleId.clear();
          mNodeRuntime.clear();
+         clearTapNotes();
          // The next block re-adopts its snapshot; queued changes stay (they are newer than it).
          mAdoptedGraph = nullptr;
          mLiveParamsValid = false;
@@ -130,6 +131,7 @@ namespace bespoke
             if (mRuntimeSlots[i].moduleId >= 0 && mRuntimeSlots[i].stamp != stamp)
                releaseSlot(static_cast<int>(i));
          }
+         assignTaps(graph);
 
          const AudioProcessPlan& plan = graph.processPlan;
          const size_t perSource = static_cast<size_t>(kMaxNoteEventsPerBlock);
@@ -306,6 +308,7 @@ namespace bespoke
 
       void AudioGraphEngine::resetEventSourceState()
       {
+         clearTapNotes();
          auto& registry = WasmModuleAdapterRegistry::instance();
          for (auto& slot : mRuntimeSlots)
          {
@@ -316,8 +319,7 @@ namespace bespoke
             if (role != WasmAudioRole::NoteSource && role != WasmAudioRole::NoteProcessor &&
                 role != WasmAudioRole::PulseSource)
                continue;
-            adapter->destroyRuntimeState(slot.data);
-            adapter->initRuntimeState(slot.data);
+            adapter->stopRuntimeState(slot.data);
          }
       }
 

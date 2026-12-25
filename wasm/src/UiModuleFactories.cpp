@@ -16,7 +16,10 @@
 #include "BespokeWasm/SamplePanelModule.h"
 #include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/modules/AdapterPanels.h"
+#include "BespokeWasm/modules/DrumSynthModule.h"
+#include "BespokeWasm/modules/VisualizerPanels.h"
 #include "BespokeWasm/modules/NoteSequencerModule.h"
+#include "BespokeWasm/modules/SequencerPanels.h"
 #include "BespokeWasm/modules/WasmModules.h"
 
 namespace bespoke
@@ -510,6 +513,12 @@ namespace bespoke
             return std::make_unique<NoteSequencerModule>(id, adapter.paramTable());
          }
 
+         template <typename TPanel>
+         std::unique_ptr<Module> createGridUi(const WasmModuleAdapter& adapter, int id)
+         {
+            return std::make_unique<TPanel>(id, adapter);
+         }
+
          std::unique_ptr<Module> createOscillatorUi(const WasmModuleAdapter& /*adapter*/, int id)
          {
             return std::make_unique<OscillatorModule>(id);
@@ -621,28 +630,36 @@ namespace bespoke
       {
          static constexpr UiModuleFactoryEntry kUiFactories[] = {
             { "arpeggiator", createArpeggiatorUi },
+            { "audiometer", createGridUi<AudioMeterModule> },
             { "capo", createCapoUi },
+            { "chorddisplayer", createGridUi<ChordDisplayerModule> },
             { "chorder", createChorderUi },
             { "chorus", createChorusUi },
+            { "circlesequencer", createGridUi<CircleSequencerModule> },
             { "clockdivider", createClockDividerUi },
             { "comment", createCommentUi },
             { "compressor", createCompressorUi },
             { "delay", createDelayUi },
             { "distortion", createDistortionUi },
             { "drumseq", createDrumSeqUi },
+            { "drumsynth", createGridUi<DrumSynthModule> },
             { "envelope", createEnvelopeUi },
             { "eq", createEqUi },
+            { "euclideansequencer", createGridUi<EuclideanSequencerModule> },
             { "filter", createFilterUi },
             { "fmsynth", createFmSynthUi },
             { "gain", createGainUi },
             { "input", createInputUi },
             { "karplusstrong", createKarplusStrongUi },
+            { "keyboarddisplay", createGridUi<KeyboardDisplayModule> },
             { "lfo", createLfoUi },
+            { "lissajous", createGridUi<LissajousModule> },
             { "looper", createLooperUi },
             { "mixer", createMixerUi },
             { "noise", createNoiseUi },
             { "notechance", createNoteChanceUi },
             { "notefilter", createNoteFilterUi },
+            { "notelooper", createGridUi<NoteLooperModule> },
             { "noterouter", createNoteRouterUi },
             { "notesequencer", createNoteSequencerUi },
             { "oscillator", createOscillatorUi },
@@ -650,6 +667,8 @@ namespace bespoke
             { "panner", createPannerUi },
             { "pingpongdelay", createPingPongDelayUi },
             { "pitchbender", createPitchBenderUi },
+            { "playsequencer", createGridUi<PlaySequencerModule> },
+            { "polyrhythms", createGridUi<PolyrhythmsModule> },
             { "pulsetonote", createPulseToNoteUi },
             { "ramper", createRamperUi },
             { "reverb", createReverbUi },
@@ -658,10 +677,12 @@ namespace bespoke
             { "script", createScriptUi },
             { "seaofgrain", createSeaOfGrainUi },
             { "send", createSendUi },
+            { "spectraldisplay", createGridUi<SpectralDisplayModule> },
             { "stepsequencer", createStepSequencerUi },
             { "stereowidth", createStereoWidthUi },
             { "transport", createTransportUi },
             { "vocoder", createVocoderUi },
+            { "waveformviewer", createGridUi<WaveformViewerModule> },
             { "waveshaper", createWaveshaperUi },
             { "adsr", createAdsrUi },
          };

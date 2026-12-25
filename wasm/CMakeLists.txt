@@ -203,6 +203,29 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/CommentModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/VocoderModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteSequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteHumanizerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteDelayerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteLatchModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteStrummerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/VelocityScalerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/UnstablePitchModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/EuclideanSequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/CircleSequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/PolyrhythmsModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteLooperModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/M185SequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/SliderSequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/PlaySequencerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/MultitapDelayModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/MultibandCompressorModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/DrumSynthModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/SingleOscillatorModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/AudioMeterModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/WaveformViewerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/SpectralDisplayModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/LissajousModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/KeyboardDisplayModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/ChordDisplayerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/ScriptNoteQueue.cpp
     ${BESPOKE_WASM_DIR}/src/BundledKit.cpp
     ${BESPOKE_WASM_DIR}/src/SampleSource.cpp
@@ -231,6 +254,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphFeedback.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphLatency.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphStems.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphTaps.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
@@ -243,6 +267,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/TuningTable.cpp
     ${BESPOKE_SOURCE_DIR}/BiquadFilter.cpp
     ${BESPOKE_SOURCE_DIR}/Oscillator.cpp
+    ${BESPOKE_SOURCE_DIR}/PerlinNoise.cpp
 )
 
 # UI: modules on the canvas, their panels, the canvas itself, patch JSON and the 2D
@@ -290,6 +315,9 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/ScriptModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/NoteSequencerModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/SequencerPanels.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/DrumSynthModule.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/VisualizerPanels.cpp
     ${BESPOKE_WASM_DIR}/src/modules/DrumSeqModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ReverbModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/InputModule.cpp
@@ -349,7 +377,6 @@ set(CORE_SOURCES
     ${BESPOKE_SOURCE_DIR}/Transport.cpp
     ${BESPOKE_SOURCE_DIR}/MathUtils.cpp
     ${BESPOKE_SOURCE_DIR}/Ramp.cpp
-    ${BESPOKE_SOURCE_DIR}/PerlinNoise.cpp
     ${BESPOKE_SOURCE_DIR}/PeakTracker.cpp
     ${BESPOKE_SOURCE_DIR}/JumpBlender.cpp
     ${BESPOKE_SOURCE_DIR}/Curve.cpp
@@ -661,6 +688,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_widget_painter.cpp
     ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave4.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_catalog_wave5.cpp
     ${BESPOKE_WASM_DIR}/tests/test_module_help.cpp
     ${BESPOKE_WASM_DIR}/tests/test_desktop_import.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_robustness.cpp

@@ -37,6 +37,7 @@ import {
   createSabRing,
   createScriptChannel,
   createStatusBlock,
+  createTapShare,
   floatBits,
   readAnalysisRing,
   readScriptClock,
@@ -214,6 +215,13 @@ class FakeEngine {
         new Float32Array(this.HEAPU8.buffer, this._bespoke_audio_stem_buffer(s, c), frames).fill(100 * (s + 1) + c);
       }
     }
+  }
+
+  /** Where the fake's module taps are; 0 while nothing is watched. */
+  tapPtr = 0;
+
+  _bespoke_audio_tap_bus(): number {
+    return this.tapPtr;
   }
 
   _bespoke_audio_drain_midi_out(ptr: number, max: number): number {
@@ -608,6 +616,31 @@ assert.ok(
   render(proc);
   assert.equal(Atomics.load(masterOnly.header, RING_WRITE), QUANTUM * 2, 'master only');
   proc.port.onmessage?.({ data: { type: 'recordStop' } });
+}
+
+// Module taps: the bus is copied to the UI every few quanta, and only while something is watched.
+{
+  fake = new FakeEngine();
+  const tapped = makeShared();
+  const taps = createTapShare(8);
+  const watcher = new Engine!({
+    processorOptions: {
+      wasmModule: {},
+      wireAbi: 77,
+      events: tapped.events.sab,
+      status: tapped.status.sab,
+      analysis: tapped.analysis.sab,
+      taps: taps.sab,
+    },
+  });
+  await tick();
+  for (let i = 0; i < 6; i += 1) render(watcher);
+  assert.equal(Atomics.load(taps.seq, 0), 0, 'nothing watched, nothing copied');
+  fake.tapPtr = fake._malloc(8);
+  fake.HEAPU8.set([1, 2, 3, 4, 5, 6, 7, 8], fake.tapPtr);
+  for (let i = 0; i < 12; i += 1) render(watcher);
+  assert.equal(Atomics.load(taps.seq, 0), 2, 'one copy every six quanta');
+  assert.deepEqual(Array.from(taps.bytes), [1, 2, 3, 4, 5, 6, 7, 8], 'the bus bytes arrive');
 }
 
 // Wrong pairing: the UI and audio modules come from different builds.

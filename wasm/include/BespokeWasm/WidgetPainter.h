@@ -69,6 +69,15 @@ namespace bespoke
          void drawModWheel(float x, float y, float w, float h, float value);
          void drawADSR(float x, float y, float w, float h, float a, float d, float s, float r);
          void drawWaveform(float x, float y, float w, float h, const float* data, int count, bool filled);
+         /** A trace of `count` samples in `color`, +/-1 reaching 0.45 h from the middle. */
+         void drawTrace(float x, float y, float w, float h, const float* data, int count, const Color& color);
+         /**
+          * A live scope of `window` (AudioAnalysis::kFftSize samples): fs_live_waveform where the
+          * backend has it, else a trace over the same background.
+          */
+         void drawLiveScope(float x, float y, float w, float h, const float* window, const Color& color);
+         /** A live spectrum of `window`: fs_live_spectrum, else a CPU transform and drawSpectrum. */
+         void drawLiveSpectrumOf(float x, float y, float w, float h, const float* window);
          void drawSpectrum(float x, float y, float w, float h, const float* data, int count);
          void drawScope(float x, float y, float w, float h, const float* data, int count);
          void drawPanel(float x, float y, float w, float h, bool bordered);

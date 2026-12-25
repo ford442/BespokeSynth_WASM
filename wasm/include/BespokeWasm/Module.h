@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "BespokeWasm/ModuleTaps.h"
 #include "BespokeWasm/ModuleTypes.h"
 #include "BespokeWasm/Renderer2D.h"
 #include <initializer_list>
@@ -135,6 +136,12 @@ namespace bespoke
           * answers true on its own.
           */
          virtual bool wantsLiveFrames(bool /*transportPlaying*/) const { return false; }
+
+         /**
+          * The newest tap of a module whose adapter has a tapKind, once per host frame. True when
+          * the panel changed controls from it (the canvas then sends them to the engine).
+          */
+         virtual bool absorbTap(const ModuleTap& /*tap*/) { return false; }
 
          virtual bool handleMouseDown(float /*worldX*/, float /*worldY*/) { return false; }
          virtual bool handleMouseDrag(float /*worldX*/, float /*worldY*/, float /*dx*/, float /*dy*/) { return false; }

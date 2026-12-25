@@ -232,9 +232,9 @@ void test_desktop_import_cables_and_collisions()
       }
       return nullptr;
    };
-   const auto* osc = byType("oscillator");
-   TEST("Desktop oscillator type and volume alias",
-        osc && osc->controls.at("waveform") == 1.0f && std::fabs(osc->controls.at("volume") - 0.25f) < 1e-6f);
+   const auto* osc = byType("singleoscillator");
+   TEST("Desktop oscillator becomes the single oscillator, with its wave and volume",
+        osc && osc->controls.at("osc") == 3.0f && std::fabs(osc->controls.at("vol") - 0.25f) < 1e-6f);
    TEST("A desktop type that is also a WASM id loads as a prefixed placeholder",
         byType("desktop:lfo") != nullptr && byType("lfo") == nullptr);
 
@@ -249,9 +249,9 @@ void test_desktop_import_cables_and_collisions()
       envelopeToReverb |= verb && connection.destModuleId == verb->id && connection.sourceModuleId == byType("envelope")->id;
    }
    TEST("target2 is the second output (send -> reverb from Send)", sendAux);
-   // The reverb has no modulation input: a control target with nowhere to land is dropped,
-   // as is a target naming no module.
-   TEST("Unconnectable and unknown targets are dropped", !envelopeToReverb && report.droppedTargets == 2);
+   // Neither the reverb nor the single oscillator has a modulation input: a control target with
+   // nowhere to land is dropped, as is a target naming no module.
+   TEST("Unconnectable and unknown targets are dropped", !envelopeToReverb && report.droppedTargets == 3);
 
    ModuleCanvas canvas;
    TEST("Second layout applies with one placeholder",

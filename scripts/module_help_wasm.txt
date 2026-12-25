@@ -6,6 +6,8 @@
 
 @filter=biquad
 @reverb=freeverb
+@singleoscillator=oscillator
+@spectraldisplay=spectrum
 
 adsr~shapes the audio passing through with an attack/decay/sustain/release envelope, opened by input notes
 ~attack~time to rise to full level after a note-on, in milliseconds
@@ -292,3 +294,159 @@ waveshaper~waveshaping distortion with a selectable curve. the Drive input modul
 ~mix~blend between the dry input and the shaped signal
 ~level~output volume
 ~oversample~shape at 2x or 4x the sample rate so the added harmonics alias less (costs CPU, adds latency the patch compensates)
+
+euclideansequencer~four rings, each spreading its hits as evenly as it can over its steps
+~steps*~steps in this ring's loop
+~onsets*~hits spread across the ring
+~rotation*~turns the ring's pattern around the circle, in steps
+~note*~MIDI note this ring plays
+~offset*~delays or advances this ring against the beat, as a fraction of a step
+~shortnotes~cut every note to a short blip instead of holding it for its step
+~velocity~how hard the notes are played
+
+circlesequencer~four rings of steps drawn as circles; click a dot to switch that step
+~length*~steps around this ring, so rings can run against each other
+~note*~MIDI note this ring plays
+~rotation*~turns the ring's pattern around the circle, in steps
+~offset*~delays or advances this ring against the beat, as a fraction of a step
+~ring*~the steps switched on in this ring (click the dots)
+~velocity~how hard the notes are played
+
+polyrhythms~rows that each divide one bar into their own number of steps
+~length*~how many equal steps this row divides the bar into
+~note*~MIDI note this row plays
+~row*~the steps switched on in this row (click the cells)
+~velocity~how hard the notes are played
+
+notelooper~records the notes passing through and loops them over a number of bars
+~bars~length of the loop, in bars
+~write~while on, incoming notes are recorded into the loop
+~mute~silence the loop without erasing it
+~clear~erase the loop (the Clear loop button)
+
+m185sequencer~an eight step sequencer where each step has its own pulse count and gate mode
+~interval~time between pulses; a cable at Clock replaces it
+~pitch*~MIDI note of this step
+~pulses*~how many pulses this step lasts
+~gate*~how the step sounds: on every pulse, once, held for the whole step, or rest
+
+slidersequencer~eight notes placed anywhere along a loop by dragging their time sliders
+~division~length of the loop
+~time*~where in the loop this note starts
+~vel*~how hard this note is played; zero switches it off
+~note*~MIDI note played
+
+playsequencer~records drum hits (notes 0 to 15) as you play and repeats them; 16 lanes
+~interval~length of one step
+~measures~length of the pattern, in measures
+~write~while on, played notes are written into the pattern and held keys overwrite their lanes
+~noterepeat~a held key repeats on every step
+~sustain~recorded notes last until the next step on their lane
+~velocity~how hard the pattern plays
+~mutes~the lanes that are switched off (click the column left of the grid)
+~lane*~the steps recorded on this lane (click the cells)
+
+notehumanizer~loosens the timing and velocity of notes passing through
+~time~most a note is delayed, in milliseconds
+~velocity~most a note's velocity is changed, up or down
+
+notedelayer~holds notes back by a musical or a fixed time
+~units~whether the delay is a fraction of a measure or a time in milliseconds
+~delay~delay as a fraction of a measure
+~delayms~delay in milliseconds
+
+notelatch~press a note once to hold it, again to release it
+
+notestrummer~holds a chord and plays its notes as the strum position sweeps across them
+~strum~each held note plays as this passes its place; move it with an LFO or a ramp
+
+velocityscaler~scales the velocity of notes passing through
+~scale~multiplier applied to every note-on velocity
+
+unstablepitch~makes each note's pitch wander
+~amount~how far the pitch drifts, in semitones
+~warble~how quickly it wanders
+~noise~how much faster jitter is mixed in
+
+multitapdelay~four delay taps with their own time, level, feedback and pan
+~dry~level of the untouched input
+~delay*~time of this tap, in milliseconds
+~gain*~level of this tap; zero switches it off
+~feedback*~how much of this tap is fed back into the delay
+~pan*~places this tap's feedback left or right
+
+multibandcompressor~splits the signal into frequency bands and brings each one up towards full level
+~mix~blend between the input and the compressed bands
+~bands~number of bands below the high split
+~fmin~lowest crossover frequency
+~fmax~highest crossover frequency
+~ring~how quickly each band's peak follower lets go, in seconds
+~maxband~highest peak a band is measured at: louder bands are turned down less
+
+drumsynth~eight synthesized drums played by notes 0 to 7: kick, snare, hats, toms, clap and rim
+~vol~output level of the whole kit
+~vol*~level of this drum
+~noise*~how much noise is mixed into this drum
+~type*~waveform of the drum's tone
+~freqmax*~pitch the tone starts at, in Hz
+~freqmin*~pitch the tone falls to, in Hz
+~tonedecay*~how long the tone rings
+~noisedecay*~how long the noise rings
+~freqdecay*~how fast the pitch falls
+~cutoffmax*~where the low-pass starts; all the way up switches the filter off
+~cutoffmin*~where the low-pass falls to
+~q*~resonance of the low-pass
+~filterdecay*~how fast the low-pass closes
+
+singleoscillator~polyphonic synth with one oscillator a voice, unison, hard sync and a filter
+~vol~output level
+~osc~oscillator waveform
+~pw~pulse width, or the shape of the other waveforms
+~mult~multiplies the note's frequency
+~unison~oscillators stacked on each voice
+~detune~spread of the unison oscillators' pitches, in octaves
+~width~stereo spread of the unison oscillators
+~shuffle~stretches and squeezes every other cycle of the waveform
+~soften~rounds off the edges of the square and saw waveforms
+~phase~phase offset of the oscillator and between unison voices
+~syncmode~hard sync: off, a ratio of the note's frequency, or a fixed frequency
+~syncf~synced oscillator's frequency in "freq" mode
+~syncratio~synced oscillator's ratio to the note in "ratio" mode
+~attack~amplitude attack time
+~decay~amplitude decay time
+~sustain~amplitude sustain level
+~release~amplitude release time
+~fmax~filter cutoff at the top of its envelope; all the way up switches the filter off
+~fmin~filter cutoff at the bottom of its envelope
+~q~filter resonance
+~fattack~filter envelope attack time
+~fdecay~filter envelope decay time
+~fsustain~filter envelope sustain level
+~frelease~filter envelope release time
+~vel2vol~how much velocity changes the volume
+~vel2env~how much velocity changes the filter envelope
+~voices~most notes that sound at once
+~pressureTarget~what per-note pressure (MPE) controls
+~pressureAmount~how strongly pressure acts
+~slideTarget~what per-note slide (MPE) controls
+~slideAmount~how strongly slide acts
+
+audiometer~shows the level of the audio passing through, left and right
+~maxlevel~level at the top of the meter
+
+waveformviewer~a triggered oscilloscope for the audio passing through
+~freq~frequency the display locks to; a note at the Notes input sets it too
+~length~how many samples are shown
+~drawgain~vertical zoom of the trace
+
+spectraldisplay~shows the spectrum of the audio passing through
+
+lissajous~draws the audio passing through as an X/Y figure
+~scale~zoom of the figure
+~autocorrelation~draw the left channel against itself, slightly late, so mono sounds make shapes too
+
+keyboarddisplay~a piano keyboard that lights the notes passing through
+~root~octave of the lowest key shown
+~octaves~how many octaves of keys are shown
+
+chorddisplayer~names the chord held in the notes passing through

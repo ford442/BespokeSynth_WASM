@@ -114,6 +114,8 @@ namespace bespoke
                   ordinal = noteOutputs;
                ++noteOutputs;
             }
+            if (ordinal == 0 && adapter->firstNoteOutputCarriesAll())
+               return -1;
             return noteOutputs > 1 ? ordinal : -1;
          }
 

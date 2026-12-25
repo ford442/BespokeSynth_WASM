@@ -1208,13 +1208,20 @@ fn fs_sdf_text(input: VertexOutput) -> @location(0) vec4<f32> {
 @group(0) @binding(3) var<storage, read> analysisSamples: array<f32>;
 @group(0) @binding(4) var<storage, read> analysisSpectrum: array<f32>;
 
-// Number of trailing samples shown by the scope (matches the CPU fallback).
+// The buffer holds windows of LIVE_WINDOW samples: 0 is the docked analyzer's, the
+// rest one per module view (the quad's shape.x). The docked scope shows the newest 256
+// of its window (matches the CPU fallback); a module's shows its whole window.
+const LIVE_WINDOW: u32 = 512u;
 const LIVE_WAVEFORM_SAMPLES: u32 = 256u;
 
-fn live_waveform_sample(index: i32) -> f32 {
-    let total = arrayLength(&analysisSamples);
-    let start = total - LIVE_WAVEFORM_SAMPLES;
-    let clamped = u32(clamp(index, 0, i32(LIVE_WAVEFORM_SAMPLES) - 1));
+fn live_waveform_count(window: u32) -> u32 {
+    return select(LIVE_WINDOW, LIVE_WAVEFORM_SAMPLES, window == 0u);
+}
+
+fn live_waveform_sample(window: u32, index: i32) -> f32 {
+    let count = live_waveform_count(window);
+    let start = window * LIVE_WINDOW + LIVE_WINDOW - count;
+    let clamped = u32(clamp(index, 0, i32(count) - 1));
     return analysisSamples[start + clamped];
 }
 
@@ -1223,7 +1230,8 @@ fn live_waveform_sample(index: i32) -> f32 {
 @fragment
 fn fs_live_waveform(input: VertexOutput) -> @location(0) vec4<f32> {
     let uvPerPixel = fwidth(input.texcoord);
-    let last = f32(LIVE_WAVEFORM_SAMPLES - 1u);
+    let window = u32(input.shape.x + 0.5);
+    let last = f32(live_waveform_count(window) - 1u);
     let x0 = (input.texcoord.x - uvPerPixel.x * 0.5) * last;
     let x1 = (input.texcoord.x + uvPerPixel.x * 0.5) * last;
 
@@ -1232,7 +1240,7 @@ fn fs_live_waveform(input: VertexOutput) -> @location(0) vec4<f32> {
     let i0 = i32(floor(x0));
     let i1 = i32(ceil(x1));
     for (var i = i0; i <= i1; i = i + 1) {
-        let s = live_waveform_sample(i);
+        let s = live_waveform_sample(window, i);
         lo = min(lo, s);
         hi = max(hi, s);
     }
@@ -1257,7 +1265,7 @@ fn fs_live_spectrum(input: VertexOutput) -> @location(0) vec4<f32> {
     let bins = max(u32(uniforms.analyzerBins), 1u);
     let fx = input.texcoord.x * f32(bins);
     let bin = min(u32(fx), bins - 1u);
-    let value = clamp(analysisSpectrum[bin], 0.0, 1.0);
+    let value = clamp(analysisSpectrum[u32(input.shape.x + 0.5) * bins + bin], 0.0, 1.0);
 
     // Bar-local x in 0..1 over (barWidth - 1px), like the CPU path.
     let barWidthUv = 1.0 / f32(bins);

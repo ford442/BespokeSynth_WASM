@@ -36,6 +36,9 @@ namespace bespoke
 
          bool drawLiveWaveform(float x, float y, float w, float h, const Color& traceColor) override;
          bool drawLiveSpectrum(float x, float y, float w, float h) override;
+         bool drawLiveWaveformWindow(float x, float y, float w, float h, const float* window,
+                                     const Color& traceColor) override;
+         bool drawLiveSpectrumWindow(float x, float y, float w, float h, const float* window) override;
 
       protected:
          bool hasPipeline(BatchPipeline pipeline) const override;
@@ -80,6 +83,9 @@ namespace bespoke
          WGPUBindGroup mAnalyzerBindGroup = nullptr;
          std::vector<float> mAnalyzerUpload;
          bool mAnalyzerRequested = false;
+         int mModuleWindows = 0; // module windows taken this frame (window 0 is the docked one)
+         /** Copies `window` into the next free GPU window; 0 when there is none. */
+         int takeWindow(BatchPipeline pipeline, const float* window);
       };
 
    } // namespace wasm

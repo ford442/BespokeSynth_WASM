@@ -62,6 +62,7 @@ int main()
    test_runtime_safety();
    test_golden_renders();
    test_golden_demos();
+   test_golden_wave5();
    test_engine_foundation();
    test_widget_painter();
    test_fft();
@@ -76,6 +77,10 @@ int main()
    test_catalog_wave4_note_sequencer();
    test_catalog_wave4_arp_fm_chain();
    test_catalog_wave4_saved_state_fixture();
+   test_catalog_wave5_notes();
+   test_catalog_wave5_audio();
+   test_catalog_wave5_visualizers();
+   test_catalog_wave5_import();
    test_module_help_table();
    test_module_help_wrap_text();
    test_module_help_canvas();

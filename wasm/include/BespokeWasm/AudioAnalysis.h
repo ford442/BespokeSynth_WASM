@@ -8,6 +8,8 @@ namespace bespoke::wasm::AudioAnalysis
    constexpr int kRingSize = 2048;
    constexpr int kFftSize = 512;
    constexpr int kSpectrumBins = 64;
+   /** Windows the GPU analyzer holds: the docked one and eight module taps a frame. */
+   constexpr int kGpuWindows = 9;
 
    // Single producer (audio callback), lock-free reader (render thread).
    void pushSamples(const float* samples, int count);
@@ -15,6 +17,8 @@ namespace bespoke::wasm::AudioAnalysis
    void pushStereo(const float* left, const float* right, int count);
    void copyLatest(float* destination, int count);
    void computeSpectrum(float* destination, int bins);
+   /** The same transform of kFftSize samples the caller holds (a module's tap). */
+   void computeSpectrumOf(const float* window, float* destination, int bins);
 
    // Diagnostics for the live analyzer (render thread only). The WebGPU backend
    // runs the FFT in analyzer_fft.wgsl, so cpuSpectrumCount() stays flat there.
