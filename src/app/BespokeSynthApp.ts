@@ -33,7 +33,7 @@ import { setupAudioStatusIndicator } from '../ui/audioStatusIndicator';
 import { importStatusMessage, promptForAudioFile, restorePatchSamples } from '../samples/sampleIo';
 import { tuningKindForFile } from '../samples/tuningIo';
 import { writeShareUrl } from '../samples/patchShare';
-import { downloadOfflineWav } from '../samples/offlineExport';
+import { createExportDialog } from '../export/exportDialog';
 import { LiveInstrument } from './liveInstrument';
 import type { ScriptPanelHandle } from '../ui/scriptPanel';
 import { TakeRecorder } from '../recording/takeRecorder';
@@ -197,6 +197,12 @@ export class BespokeSynthApp {
     const { rendererBackend } = this.canvasHost;
     const confirmLeave = (reason: string): boolean => this.patches.confirmLeave(reason);
 
+    const exportDialog = createExportDialog({
+      getModule: () => this.module,
+      getPatchName: () => this.patches.session.name,
+      notify: this.notify,
+    });
+
     const header = setupHeader({
       rendererBackend,
       audioBackendChoice: this.audio.choice,
@@ -222,11 +228,7 @@ export class BespokeSynthApp {
         const file = await pickPatchFile();
         return file ? this.patches.loadFile(file) : false;
       },
-      onExportAudio: () => {
-        if (!this.module) return;
-        const ok = downloadOfflineWav(this.module, { seconds: 4, bitsPerSample: 32 });
-        this.notify(ok ? 'Exported WAV' : 'Export failed');
-      },
+      onExportAudio: (returnFocus) => exportDialog.open(returnFocus),
     });
     this.refreshPatchList = header.refreshPatchList;
     this.scriptPanel = header.scriptPanel;

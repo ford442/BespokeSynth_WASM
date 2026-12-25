@@ -170,6 +170,8 @@ namespace bespoke
                                             pulseCount,
                                             upstreamPulses,
                                             upstreamPulseCount);
+            if (mTailMode)
+               pulseCount = 0;
             stampPulseFrames(piece, pulseSourceEvents(pulseSlot), pulseCount);
          }
       }
@@ -231,6 +233,16 @@ namespace bespoke
                                               noteCount,
                                               sourcePulses,
                                               sourcePulseCount);
+            }
+
+            if (mTailMode)
+            {
+               // Note-offs, bends and expression still go through; nothing new starts.
+               auto startsNote = [](const WasmNoteEvent& note)
+               {
+                  return note.isNoteOn && note.velocity > 0.0f && !isExpressionEvent(note) && !isPitchBendEvent(note);
+               };
+               noteCount = static_cast<int>(std::remove_if(emitted, emitted + noteCount, startsNote) - emitted);
             }
 
             stampNoteFrames(piece, emitted, noteCount);

@@ -4,6 +4,9 @@
 bespoke_audio_wire_abi
 bespoke_audio_init
 bespoke_audio_apply_snapshot
+bespoke_audio_load_offline
+bespoke_audio_set_tail_mode
+bespoke_audio_adopt_looper
 bespoke_audio_last_error
 bespoke_audio_adopt_sample
 bespoke_audio_begin_sample

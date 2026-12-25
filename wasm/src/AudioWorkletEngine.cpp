@@ -67,6 +67,8 @@ namespace
       float sampleRate = 48000.0f;
       int maxBlock = 0;
       uint64_t snapshotCount = 0;
+      /** The export Worker's instance (bespoke_audio_load_offline): no AudioWorklet, no live input. */
+      bool offline = false;
       uint64_t directScriptNotes = 0;
       /** AudioContext frame of the next block (currentFrame after the last one). */
       int64_t nextFrame = 0;
@@ -218,6 +220,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_init(int sampleRate, int maxBlock)
    w.engine->prepareForBlock(AudioGraphEngine::kMaxBlockSize, 128, 32);
    // A fresh start: the new engine has no state for an earlier graph, so it waits for a snapshot.
    w.graph.reset();
+   w.offline = false;
    w.snapshotCount = 0;
    w.hasLastCallback = false;
    w.nextFrame = 0;
@@ -261,6 +264,63 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_apply_snapshot(const unsigned char* bytes
    ++w.snapshotCount;
    // The next block processes w.graph, so nothing older can reach the engine.
    collectUnusedResources(w.graph->generation);
+   return 0;
+}
+
+/**
+ * For an export (src/export/, in a plain Worker): takes a snapshot to render from beat 0 with a
+ * silent input, after bespoke_audio_init and the sample adoptions. bespoke_audio_process then
+ * renders consecutive blocks (blockFrame -1). Returns 0, or -1 with bespoke_audio_last_error set.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_load_offline(const unsigned char* bytes, int length)
+{
+   auto& w = worklet();
+   if (!w.engine || length <= 0)
+   {
+      w.lastError = "engine not initialized";
+      return -1;
+   }
+   auto next = std::make_unique<AudioGraphSnapshot>();
+   if (!decodeAudioGraphSnapshot(bytes, static_cast<size_t>(length), *next, w.lastError) ||
+       !prepareSnapshotForOffline(*next, w.lastError))
+      return -1;
+   w.offline = true;
+   w.engine->setLiveInput(false);
+   w.engine->prepareForBlock(AudioGraphEngine::kMaxBlockSize,
+                             std::max(128, next->processPlan.bufferSlotCount + 4),
+                             std::max(32, next->processPlan.modulationSlotCount + 2));
+   w.engine->resetClock();
+   w.engine->prepareRuntimeStates(*next);
+   w.graph = std::move(next);
+   return 0;
+}
+
+/** No new notes from here on: the export's tail (AudioGraphEngine::setTailMode). */
+EMSCRIPTEN_KEEPALIVE void bespoke_audio_set_tail_mode(int enabled)
+{
+   if (auto* engine = worklet().engine.get())
+      engine->setTailMode(enabled != 0);
+}
+
+/**
+ * Gives the offline graph the loop the looper `moduleId` holds in the UI module: `planar` is
+ * `channels` planes of `frames` floats. Call after bespoke_audio_load_offline. Returns 0 on success.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_adopt_looper(int moduleId, int channels, int frames, const float* planar)
+{
+   if (channels < 1 || channels > 2 || frames <= 0 || frames > LooperArena::kMaxFrames || !planar)
+      return -1;
+   LooperArena* arena = LooperArenaPool::instance().find(moduleId);
+   if (!arena)
+      return -1;
+   for (int ch = 0; ch < channels; ++ch)
+      std::copy(planar + static_cast<size_t>(ch) * static_cast<size_t>(frames),
+                planar + static_cast<size_t>(ch + 1) * static_cast<size_t>(frames), arena->plane(ch));
+   arena->channels = channels;
+   arena->loopLength = frames;
+   arena->hasLoop = true;
+   arena->state = 3; // playing from the top
+   arena->playPos = 0;
    return 0;
 }
 
@@ -497,7 +557,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_audio_process(float* left, float* right, int f
    }
 #if defined(BESPOKE_WASM_RT_COUNT)
    // Debug: this module exists to keep processBlock off the main thread.
-   if (w.scope != AudioThreadScope::AudioWorklet)
+   if (!w.offline && w.scope != AudioThreadScope::AudioWorklet)
       std::abort();
 #endif
 

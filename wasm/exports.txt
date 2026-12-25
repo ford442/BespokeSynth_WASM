@@ -108,6 +108,9 @@ bespoke_set_audio_remote
 bespoke_get_audio_remote
 bespoke_get_audio_wire_abi
 bespoke_encode_audio_graph
+bespoke_encode_offline_graph
+bespoke_get_looper_info
+bespoke_get_outline_json
 bespoke_get_sample_count
 bespoke_get_sample_info
 bespoke_get_sample_generation

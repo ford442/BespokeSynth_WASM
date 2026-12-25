@@ -103,7 +103,10 @@ namespace bespoke
                continue;
             const int frames = to - from;
             advanceSmoothers(graph, frames, sampleRate);
-            InputAudioBus::instance().consume(mInputScratch.data(), frames);
+            if (mLiveInput)
+               InputAudioBus::instance().consume(mInputScratch.data(), frames);
+            else
+               std::fill_n(mInputScratch.data(), frames, 0.0f);
             const Piece sub{ graph,
                              plan,
                              offset + from,
