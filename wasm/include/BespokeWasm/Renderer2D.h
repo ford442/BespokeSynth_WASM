@@ -206,6 +206,31 @@ namespace bespoke
             (void)traceColor;
             return false;
          }
+         /**
+          * The same two draws from AudioAnalysis::kFftSize samples the caller gives (a
+          * module's tap), all of them shown. False when this backend cannot, or has no window
+          * left this frame.
+          */
+         virtual bool drawLiveWaveformWindow(float x, float y, float w, float h, const float* window,
+                                             const Color& traceColor)
+         {
+            (void)x;
+            (void)y;
+            (void)w;
+            (void)h;
+            (void)window;
+            (void)traceColor;
+            return false;
+         }
+         virtual bool drawLiveSpectrumWindow(float x, float y, float w, float h, const float* window)
+         {
+            (void)x;
+            (void)y;
+            (void)w;
+            (void)h;
+            (void)window;
+            return false;
+         }
          virtual bool drawLiveSpectrum(float x, float y, float w, float h)
          {
             (void)x;

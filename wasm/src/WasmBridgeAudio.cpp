@@ -345,6 +345,17 @@ EMSCRIPTEN_KEEPALIVE void bespoke_samples_restored(void)
       canvas->republishAudioGraph();
 }
 
+/** Host, remote mode: where to copy the worklet engine's module taps, and how many bytes. */
+EMSCRIPTEN_KEEPALIVE unsigned char* bespoke_tap_mirror_ptr(void)
+{
+   return reinterpret_cast<unsigned char*>(&remoteTapMirror());
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_tap_bus_bytes(void)
+{
+   return static_cast<int>(sizeof(TapBus));
+}
+
 /** Host, once per frame in remote mode: what the worklet engine last reported. Peaks accumulate. */
 EMSCRIPTEN_KEEPALIVE void bespoke_set_remote_audio_status(double beat, float outputPeakL, float outputPeakR,
                                                           float inputPeak)

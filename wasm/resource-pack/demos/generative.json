@@ -1,0 +1,314 @@
+{
+ "filetype": "bespokesynth",
+ "format": "bespokesynth-wasm-state",
+ "version": 5,
+ "wasm": {
+  "view_mode": 0,
+  "canvas": {
+   "offset_x": 0.0,
+   "offset_y": 0.0,
+   "scale": 0.8
+  }
+ },
+ "transport": {
+  "bpm": 104.0,
+  "playing": false
+ },
+ "modules": [
+  {
+   "id": 1,
+   "type": "transport",
+   "position": {
+    "x": 30.0,
+    "y": 20.0
+   },
+   "controls": {
+    "bpm": 104.0,
+    "swing": 0.0
+   }
+  },
+  {
+   "id": 2,
+   "type": "euclideansequencer",
+   "position": {
+    "x": 30.0,
+    "y": 130.0
+   },
+   "controls": {
+    "note0": 0.0,
+    "note1": 1.0,
+    "note2": 2.0,
+    "note3": 6.0,
+    "onsets0": 4.0,
+    "onsets1": 2.0,
+    "onsets2": 11.0,
+    "onsets3": 5.0,
+    "rotation1": 4.0,
+    "shortnotes": 1.0,
+    "steps0": 16.0,
+    "steps1": 16.0,
+    "steps2": 16.0,
+    "steps3": 24.0,
+    "velocity": 0.7
+   }
+  },
+  {
+   "id": 3,
+   "type": "euclideansequencer",
+   "position": {
+    "x": 240.0,
+    "y": 130.0
+   },
+   "controls": {
+    "note0": 50.0,
+    "note1": 57.0,
+    "note2": 62.0,
+    "note3": 65.0,
+    "onsets0": 5.0,
+    "onsets1": 4.0,
+    "onsets2": 3.0,
+    "onsets3": 2.0,
+    "shortnotes": 0.0,
+    "steps0": 16.0,
+    "steps1": 13.0,
+    "steps2": 11.0,
+    "steps3": 9.0,
+    "velocity": 0.8
+   }
+  },
+  {
+   "id": 4,
+   "type": "notehumanizer",
+   "position": {
+    "x": 460.0,
+    "y": 130.0
+   },
+   "controls": {
+    "time": 18.0,
+    "velocity": 0.3
+   }
+  },
+  {
+   "id": 5,
+   "type": "unstablepitch",
+   "position": {
+    "x": 460.0,
+    "y": 240.0
+   },
+   "controls": {
+    "amount": 0.12,
+    "noise": 0.05,
+    "warble": 0.35
+   }
+  },
+  {
+   "id": 6,
+   "type": "keyboarddisplay",
+   "position": {
+    "x": 460.0,
+    "y": 370.0
+   },
+   "controls": {
+    "octaves": 3.0,
+    "root": 3.0
+   }
+  },
+  {
+   "id": 7,
+   "type": "drumsynth",
+   "position": {
+    "x": 460.0,
+    "y": 540.0
+   },
+   "controls": {
+    "vol": 0.6,
+    "vol2": 0.35
+   }
+  },
+  {
+   "id": 8,
+   "type": "singleoscillator",
+   "position": {
+    "x": 740.0,
+    "y": 130.0
+   },
+   "controls": {
+    "attack": 4.0,
+    "decay": 250.0,
+    "detune": 0.006,
+    "fattack": 2.0,
+    "fdecay": 320.0,
+    "fmax": 3200.0,
+    "fmin": 300.0,
+    "frelease": 300.0,
+    "fsustain": 0.15,
+    "osc": 2.0,
+    "q": 1.4,
+    "release": 300.0,
+    "sustain": 0.3,
+    "unison": 3.0,
+    "vel2env": 0.6,
+    "voices": 8.0,
+    "vol": 0.45,
+    "width": 0.8
+   }
+  },
+  {
+   "id": 9,
+   "type": "multitapdelay",
+   "position": {
+    "x": 950.0,
+    "y": 130.0
+   },
+   "controls": {
+    "delay1": 433.0,
+    "delay2": 577.0,
+    "dry": 0.9,
+    "feedback1": 0.35,
+    "feedback2": 0.25,
+    "gain1": 0.45,
+    "gain2": 0.3,
+    "gain3": 0.0,
+    "gain4": 0.0,
+    "pan1": -0.7,
+    "pan2": 0.7
+   }
+  },
+  {
+   "id": 10,
+   "type": "lissajous",
+   "position": {
+    "x": 950.0,
+    "y": 510.0
+   },
+   "controls": {
+    "autocorrelation": 1.0,
+    "scale": 2.5
+   }
+  },
+  {
+   "id": 11,
+   "type": "waveformviewer",
+   "position": {
+    "x": 1170.0,
+    "y": 130.0
+   },
+   "controls": {
+    "drawgain": 2.5,
+    "freq": 110.0,
+    "length": 1400.0
+   }
+  },
+  {
+   "id": 12,
+   "type": "output",
+   "position": {
+    "x": 1170.0,
+    "y": 510.0
+   },
+   "controls": {}
+  }
+ ],
+ "connections": [
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 4,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 4,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 5,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 8,
+    "port": 0
+   },
+   "destination": {
+    "module": 9,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 9,
+    "port": 0
+   },
+   "destination": {
+    "module": 10,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 7,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 10,
+    "port": 0
+   },
+   "destination": {
+    "module": 11,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 0
+   },
+   "destination": {
+    "module": 11,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 11,
+    "port": 0
+   },
+   "destination": {
+    "module": 12,
+    "port": 0
+   }
+  }
+ ]
+}

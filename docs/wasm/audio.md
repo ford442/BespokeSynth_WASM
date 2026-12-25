@@ -129,6 +129,8 @@ The Output VU shows **pre-limit** true peaks per channel: `AudioGraphEngine::tak
 
 `AudioAnalysis::pushStereo` feeds the scope ring with the mid collapse (L + R) / 2 of the device output. Both spectrum paths (`analyzer_fft.wgsl` on WebGPU, `computeSpectrum` on WebGL2) read that ring.
 
+The visualizer modules do not read this ring: each draws its own [module tap](#module-taps).
+
 ## Scale snapshot
 
 The Scale module stays a singleton UI editor (`WasmAudioRole::None`). `AudioGraphSnapshot::musicScale` copies `{ root, mode }` at publish time. `quantizeMidiPitch` snaps note events when the engine fills `context.notes`. Chromatic mode is identity. A loaded Scala `.scl`/`.kbm` replaces the mode quantizer with a 128-entry note → Hz table (`GraphMusicScale::noteFrequency`); see [live-instrument.md](live-instrument.md#scala-tunings-scl--kbm).
@@ -264,6 +266,60 @@ The issue calls this "catalogue wave 3"; the code and tests call it wave 4 (`tes
 | Sample source helpers | `SampleSource.h` | sampler, seaofgrain: bind `extras.sampleHash`, rebind in the worklet, report resources, interpolated reads |
 | `dsp::RealFft` (PFFFT) | `dsp/Fft.h`, `third_party/pffft` | vocoder and `AudioAnalysis::computeSpectrum` (decision: [module-porting.md](module-porting.md#catalog-wave-4-127)) |
 | `dsp::Envelope`, `dsp::SineTable` | `dsp/Envelope.h`, `dsp/SineTable.h` | voices, envelope modulator, FM operators |
+
+## Catalog wave 5 (sequencers, note FX, audio, visualizers)
+
+Every module has a golden render (`wasm/tests/golden/wave5.json`, `test_golden_wave5`), behaviour tests in `test_catalog_wave5.cpp`, hover help and a desktop `.bsk` mapping. The "Generative" demo chains the Euclidean sequencer, note effects and two visualizers.
+
+| Type id | Spawn category | Ports (in → out) | Behavior |
+| --- | --- | --- | --- |
+| `euclideansequencer` | Pulse | → Note + one per ring | Four rings, each with its own steps, hits, rotation, pitch and offset |
+| `circlesequencer` | Pulse | → Note | Four rings of hand-set steps with their own lengths, over one measure |
+| `polyrhythms` | Pulse | → Note | Eight rows that each divide the measure into their own number of steps |
+| `notelooper` | Note | Note → Note | Passes notes through; while `write` is on, records them into a loop of `bars` measures |
+| `m185sequencer` | Pulse | Pulse → Note | Eight steps with pitch, pulse count and gate mode |
+| `slidersequencer` | Pulse | → Note | Eight notes at free positions along a loop |
+| `playsequencer` | Pulse | Note → Note | 16 lanes; records notes 0–15 as they are played and repeats them |
+| `notehumanizer` | Note | Note → Note | Random delay and velocity spread |
+| `notedelayer` | Note | Note → Note | Delays notes by a fraction of a measure or milliseconds |
+| `notelatch` | Note | Note → Note | Press to hold, press again to release |
+| `notestrummer` | Note | Note → Note | Held notes sound as the `strum` position sweeps across them |
+| `velocityscaler` | Note | Note → Note | Multiplies note-on velocity |
+| `unstablepitch` | Note | Note → Note | Wandering per-note pitch bend |
+| `multitapdelay` | FX | Audio → Audio | Four taps with time, gain, feedback and feedback pan |
+| `multibandcompressor` | FX | Audio → Audio | Crossovers from the shared `BiquadFilter`; each band is normalized by its peak follower |
+| `drumsynth` | Synth | Note → Audio | Eight synthesized pads on notes 0–7; no samples |
+| `singleoscillator` | Synth | Note → Audio (stereo) | The desktop polyphonic synth: unison, hard sync, filter envelope, per-note expression |
+| `audiometer` | Other | Audio → Audio | Level meter |
+| `waveformviewer` | Other | Audio + Note → Audio | Triggered scope |
+| `spectraldisplay` | Other | Audio → Audio | Spectrum |
+| `lissajous` | Other | Audio → Audio | X/Y figure |
+| `keyboarddisplay` | Other | Note → Note | Lights the held notes |
+| `chorddisplayer` | Other | Note → Note | Names the held chord in the graph Scale |
+
+As with every module, nothing runs until the patch has an Output module (the plan is invalid without one).
+
+Differences from the desktop: the drum synth has its own fixed pads (no kit presets or multi-out), and the oscillator has no `Mod` input, so a desktop control cable onto it is reported as a dropped target on import.
+
+### Engine additions
+
+- **Module taps** (below).
+- **Beat-time helpers** (`NoteScheduling.h`): a step grid that visits each step once however the blocks fall, pending note-offs and a hold queue for late notes, all in fixed storage.
+- **`stopRuntimeState`** runs while the transport is stopped. Synth voices are not reset by Stop, so the wave-5 modules that owe a note-off keep it (due at beat 0) or keep the held key, and keep what they recorded. The older sequencers and note processors still drop theirs.
+- **A cabled Clock** is visible to a note source even when it is quiet: `emitNotesForBeatRange` gets a non-null `pulses`.
+- **`firstNoteOutputCarriesAll`** for a sequencer whose first note output carries every note and the later ones one ring each.
+
+### Module taps
+
+A visualizer's adapter returns a `tapKind()`; the engine then gives the node one of `kMaxTaps` (16) slots in a `TapBus` (`ModuleTaps.h`) when the runtime states are prepared. Further visualizers stay blank.
+
+| Kind | What the engine writes | Used by |
+| --- | --- | --- |
+| `Audio` | The newest `kTapFrames` (2048) stereo frames of the module's output, plus `writeTapData` | audiometer, waveformviewer, spectraldisplay, lissajous |
+| `Notes` | The velocity of each held pitch | keyboarddisplay |
+| `Data` | Whatever `writeTapData` fills (`kTapDataBytes`) | chorddisplayer, notelooper, playsequencer |
+
+Taps are read-only: nothing feeds back into the graph, and nothing allocates in `processBlock`. On the main-thread backends the panel reads the engine's bus directly; the worklet engine copies it into a SharedArrayBuffer (`createTapShare`, guarded by a sequence counter) that the UI module reads. While the transport is stopped, panels get an empty tap, so no trace freezes on screen. The scope and spectrum widgets draw through `WidgetPainter`: WebGPU uses the live waveform and spectrum shaders, with up to eight module windows beside the docked analyzer; WebGL2 draws the same data on the CPU.
 
 ## Per-note expression
 

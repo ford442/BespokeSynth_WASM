@@ -75,33 +75,49 @@ namespace bespoke::wasm::AudioAnalysis
          destination[i] = ring[(start + static_cast<unsigned int>(i)) % kRingSize];
    }
 
+   namespace
+   {
+      /** Windows and transforms what is in the FFT's time buffer. */
+      void spectrumOfTimeBuffer(float* destination, int bins)
+      {
+         float* time = gFft->timeBuffer();
+         dsp::multiply(time, gHannWindow.data(), kFftSize);
+         gFft->forward();
+
+         // Ordered real layout: [DC, Nyquist, re1, im1, ...]; bin 0 is the DC term.
+         const float* spectrum = gFft->spectrumBuffer();
+         gFftReal[0] = spectrum[0];
+         gFftImag[0] = 0.0f;
+         for (int bin = 1; bin < kFftSize / 2; ++bin)
+         {
+            gFftReal[static_cast<size_t>(bin)] = spectrum[2 * bin];
+            gFftImag[static_cast<size_t>(bin)] = spectrum[2 * bin + 1];
+         }
+
+         const int usableBins = std::min(bins, kFftSize / 2);
+         dsp::magnitude(destination, gFftReal.data(), gFftImag.data(), usableBins, 0.004f, 1.0f);
+         for (int bin = usableBins; bin < bins; ++bin)
+            destination[bin] = 0.0f;
+      }
+   }
+
    void computeSpectrum(float* destination, int bins)
    {
       if (!destination || bins <= 0)
          return;
       ensureFftTables();
       ++gCpuSpectrumCount;
+      copyLatest(gFft->timeBuffer(), kFftSize);
+      spectrumOfTimeBuffer(destination, std::min(bins, kSpectrumBins));
+   }
 
-      bins = std::min(bins, kSpectrumBins);
-      float* time = gFft->timeBuffer();
-      copyLatest(time, kFftSize);
-      dsp::multiply(time, gHannWindow.data(), kFftSize);
-      gFft->forward();
-
-      // Ordered real layout: [DC, Nyquist, re1, im1, ...]; bin 0 is the DC term.
-      const float* spectrum = gFft->spectrumBuffer();
-      gFftReal[0] = spectrum[0];
-      gFftImag[0] = 0.0f;
-      for (int bin = 1; bin < kFftSize / 2; ++bin)
-      {
-         gFftReal[static_cast<size_t>(bin)] = spectrum[2 * bin];
-         gFftImag[static_cast<size_t>(bin)] = spectrum[2 * bin + 1];
-      }
-
-      const int usableBins = std::min(bins, kFftSize / 2);
-      dsp::magnitude(destination, gFftReal.data(), gFftImag.data(), usableBins, 0.004f, 1.0f);
-      for (int bin = usableBins; bin < bins; ++bin)
-         destination[bin] = 0.0f;
+   void computeSpectrumOf(const float* window, float* destination, int bins)
+   {
+      if (!window || !destination || bins <= 0)
+         return;
+      ensureFftTables();
+      std::copy(window, window + kFftSize, gFft->timeBuffer());
+      spectrumOfTimeBuffer(destination, std::min(bins, kSpectrumBins));
    }
 
    unsigned int cpuSpectrumCount()

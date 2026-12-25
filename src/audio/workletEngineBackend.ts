@@ -54,6 +54,7 @@ import {
   createSabRing,
   createScriptChannel,
   createStatusBlock,
+  createTapShare,
   readAnalysisRing,
   ringDrainWords,
   EventRingWriter,
@@ -62,6 +63,7 @@ import {
   type SabRing,
   type ScriptEngineLink,
   type StatusBlock,
+  type TapShare,
 } from './engineShared';
 import type { WorkletRingStats } from './workletRingBackend';
 
@@ -180,6 +182,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let midiOut: SabRing | null = null;
   let analysis: AnalysisRing | null = null;
   let status: StatusBlock | null = null;
+  let taps: TapShare | null = null;
+  let tapSeq = 0;
   let flushScheduled = false;
   let pendingReset = false;
   /** Generation of each sample id the engine holds (index = id; 0 or absent = none). */
@@ -360,6 +364,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       midiOut = createSabRing(MIDI_OUT_RING_WORDS);
       analysis = createAnalysisRing();
       status = createStatusBlock();
+      taps = createTapShare(module._bespoke_tap_bus_bytes());
+      tapSeq = 0;
       sentGenerations = [];
       sampleTransfers.clear();
       analysisTotal = 0;
@@ -378,6 +384,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
             midiOut: midiOut.sab,
             analysis: analysis.sab,
             status: status.sab,
+            taps: taps.sab,
           },
         });
         node.onprocessorerror = () => {
@@ -564,6 +571,13 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         const ptr = scratch(count * 4);
         module.HEAPF32.set(analysisScratch.subarray(0, count), ptr >> 2);
         module._bespoke_push_analysis_samples(ptr, count);
+      }
+      const seq = taps ? Atomics.load(taps.seq, 0) : tapSeq;
+      if (taps && seq !== tapSeq) {
+        tapSeq = seq;
+        // The first call allocates the mirror (and may grow the heap): read HEAPU8 after it.
+        const mirror = module._bespoke_tap_mirror_ptr();
+        module.HEAPU8.set(taps.bytes, mirror);
       }
     },
 

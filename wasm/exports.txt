@@ -115,6 +115,8 @@ bespoke_take_missing_samples
 bespoke_samples_restored
 bespoke_set_resource_budget_mb
 bespoke_set_remote_audio_status
+bespoke_tap_bus_bytes
+bespoke_tap_mirror_ptr
 bespoke_push_analysis_samples
 bespoke_pointer_down
 bespoke_pointer_move

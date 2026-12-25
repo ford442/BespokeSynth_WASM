@@ -6,6 +6,7 @@
  */
 
 #include "BespokeWasm/WidgetPainter.h"
+#include "BespokeWasm/AudioAnalysis.h"
 #include "BespokeWasm/Theme.h"
 #include <algorithm>
 #include <cmath>
@@ -329,6 +330,46 @@ namespace bespoke
             r.fillColor(Color(0.2f, 0.7f, 0.9f, 0.25f));
             r.fill();
          }
+      }
+
+      void WidgetPainter::drawTrace(float x, float y, float w, float h, const float* data, int count, const Color& color)
+      {
+         Renderer2D& r = mRenderer;
+         if (!data || count < 2)
+            return;
+         r.strokeColor(color);
+         r.strokeWidth(1.0f);
+         r.beginPath();
+         for (int i = 0; i < count; ++i)
+         {
+            const float px = x + (static_cast<float>(i) / static_cast<float>(count - 1)) * w;
+            const float py = y + h * 0.5f - std::max(-1.0f, std::min(1.0f, data[i])) * h * 0.45f;
+            if (i == 0)
+               r.moveTo(px, py);
+            else
+               r.lineTo(px, py);
+         }
+         r.stroke();
+      }
+
+      void WidgetPainter::drawLiveScope(float x, float y, float w, float h, const float* window, const Color& color)
+      {
+         if (mRenderer.drawLiveWaveformWindow(x, y, w, h, window, color))
+            return;
+         mRenderer.fillColor(Color(0.1f, 0.1f, 0.1f, 1.0f));
+         mRenderer.beginPath();
+         mRenderer.rect(x, y, w, h);
+         mRenderer.fill();
+         drawTrace(x, y, w, h, window, AudioAnalysis::kFftSize, color);
+      }
+
+      void WidgetPainter::drawLiveSpectrumOf(float x, float y, float w, float h, const float* window)
+      {
+         if (mRenderer.drawLiveSpectrumWindow(x, y, w, h, window))
+            return;
+         float spectrum[AudioAnalysis::kSpectrumBins] = {};
+         AudioAnalysis::computeSpectrumOf(window, spectrum, AudioAnalysis::kSpectrumBins);
+         drawSpectrum(x, y, w, h, spectrum, AudioAnalysis::kSpectrumBins);
       }
 
       void WidgetPainter::drawSpectrum(float x, float y, float w, float h, const float* data, int count)

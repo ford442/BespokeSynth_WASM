@@ -152,6 +152,15 @@ No allowance was raised: `npm run test:size` reports 684.8 KiB of the 1058.7 KiB
 
 No allowance was raised: `npm run test:size` reports 726.5 KiB of the 1058.7 KiB budget.
 
+**Size record (catalog wave 5).** Same build, before and after 23 adapters (seven sequencers, six note effects, four audio modules, six visualizers), their panels, module taps, desktop import and help ([audio.md](audio.md#catalog-wave-5-sequencers-note-fx-audio-visualizers)):
+
+| Artifact | Before: raw | After: raw | After: gzip | Delta gzip |
+| --- | --- | --- | --- | --- |
+| `BespokeSynthWASM.wasm` | 1,525,624 | 1,672,979 | 582.7 KiB | about +49 KiB |
+| `BespokeSynthWASM_audio.wasm` | 530,528 | 641,089 | 225.3 KiB | about +32 KiB |
+
+No allowance was raised: `npm run test:size` reports 808.1 KiB of the 1058.7 KiB budget.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:

@@ -14,6 +14,7 @@
 
 #include "BespokeWasm/AudioGraphTypes.h"
 #include "BespokeWasm/DspSimd.h"
+#include "BespokeWasm/ModuleTaps.h"
 #include "BespokeWasm/NoteExpression.h"
 #include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/ResourceLifetime.h"
@@ -325,6 +326,35 @@ namespace bespoke
          }
          /** NoteSource output is snapped to the graph Scale unless this returns false. */
          virtual bool quantizesNotesToScale() const { return true; }
+         /**
+          * What the engine records for this module's panel to draw (ModuleTaps.h): the Audio
+          * output of an audio module, or the notes held by a note module.
+          */
+         virtual WasmTapKind tapKind() const { return WasmTapKind::None; }
+         /**
+          * Data and Audio taps: fill `data` (kTapDataBytes) after processNotes / processAudio.
+          * Must not allocate.
+          */
+         virtual void writeTapData(const void* runtimeState, const void* params, uint8_t* data) const
+         {
+            (void)runtimeState;
+            (void)params;
+            (void)data;
+         }
+         /**
+          * Note outputs: true when the first one carries every event and each later output N
+          * only the events with outputPort N (rather than the first being outputPort 0).
+          */
+         virtual bool firstNoteOutputCarriesAll() const { return false; }
+         /**
+          * The transport stopped: forget what is sounding and start sequences over. A module
+          * that records into its state keeps the recording.
+          */
+         virtual void stopRuntimeState(void* runtimeState) const
+         {
+            destroyRuntimeState(runtimeState);
+            initRuntimeState(runtimeState);
+         }
 
          /**
           * Every control, in serialization order; ParamId is the index (WasmParams.h). Descriptors
@@ -419,6 +449,7 @@ namespace bespoke
             processAudio(runtimeState, params, channels, mono);
          }
 
+         /** `pulses` is non-null when a Pulse cable is connected, even with no pulses in the range. */
          virtual void emitNotesForBeatRange(void* runtimeState,
                                             const void* params,
                                             double beatStart,

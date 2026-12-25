@@ -79,6 +79,17 @@ namespace bespoke
             event.frameOffset = frameOffset;
          }
 
+         /** Sends an event as it is (a bend, expression, or a note held back), at the writer's time. */
+         void forward(const WasmNoteEvent& in)
+         {
+            if (!valid() || count >= max)
+               return;
+            WasmNoteEvent& event = out[count++];
+            event = in;
+            event.timeBeats = timeBeats;
+            event.frameOffset = frameOffset;
+         }
+
          void pushOff(int pitch, int channel, int noteId, int outputPort = 0)
          {
             push(pitch, 0.0f, false, channel, outputPort, 0.0f, { noteId, {} });

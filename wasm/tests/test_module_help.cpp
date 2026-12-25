@@ -180,7 +180,25 @@ void test_module_help_canvas()
          continue;
       if (info.type == "notesequencer")
          module->setControlValue("steps", 16.0f); // per-step cells exist only for the steps in use
-      const auto reachable = hoverableControls(*module);
+      auto reachable = hoverableControls(*module);
+      if (info.type == "drumsynth")
+      {
+         // One pad's sliders show at a time: visit each through its button.
+         const float buttons = module->getWidth() - 2.0f * SliderPanelModule::kSidePad;
+         for (int pad = 0; pad < 8; ++pad)
+         {
+            float x = 0.0f;
+            float y = 0.0f;
+            float w = 0.0f;
+            float h = 0.0f;
+            if (!module->controlRect("vol", x, y, w, h))
+               break;
+            module->handleMouseDown(module->getX() + SliderPanelModule::kSidePad + (pad + 0.5f) * buttons / 8.0f,
+                                    y - 14.0f);
+            module->handleMouseUp();
+            reachable.merge(hoverableControls(*module));
+         }
+      }
       for (const ParamDescriptor& param : adapter->paramTable())
       {
          const bool ok = reachable.count(param.name) &&

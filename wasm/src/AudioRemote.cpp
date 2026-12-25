@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstring>
 #include <emscripten.h>
+#include <memory>
 
 // The host installs Module.bespokeAudioRemote while the worklet engine is live
 // (src/audio/workletEngineBackend.ts); without it these are no-ops. Host-defined
@@ -49,6 +50,8 @@ namespace bespoke
          {
             return bespoke_js_remote_audio_event(static_cast<int>(type), a, b, c) != 0;
          }
+
+         std::unique_ptr<TapBus> sRemoteTaps;
 
          bool sendExpression(const AudioGraphEngine::NoteMessage& note, int32_t flags, int frame)
          {
@@ -155,6 +158,21 @@ namespace bespoke
          if (state.remoteAudioActive)
             return state.remoteBeat;
          return state.audioGraphEngine ? state.audioGraphEngine->beatPosition() : 0.0;
+      }
+
+      const TapBus* playingTapBus()
+      {
+         const auto& state = runtimeState();
+         if (state.remoteAudioActive)
+            return sRemoteTaps.get();
+         return state.audioGraphEngine ? state.audioGraphEngine->tapBus() : nullptr;
+      }
+
+      TapBus& remoteTapMirror()
+      {
+         if (!sRemoteTaps)
+            sRemoteTaps = std::make_unique<TapBus>();
+         return *sRemoteTaps;
       }
 
       float takePlayingOutputPeak(int channel)

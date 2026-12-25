@@ -326,6 +326,11 @@ namespace bespoke
 
          /** Per-channel pre-limit peaks for the Output VU (UI thread, once per frame). */
          void setOutputMeter(float peakLeft, float peakRight);
+         /**
+          * Hands each watched module its tap (UI thread, once per host frame; `bus` may be null).
+          * A panel that changed controls from one has them sent to the engine; not undoable.
+          */
+         void feedTaps(const TapBus* bus);
 
          void clearUserModules();
          void setViewTransform(float offsetX, float offsetY, float scale);

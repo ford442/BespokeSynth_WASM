@@ -223,6 +223,13 @@ namespace
       state.redraw.noteDrawn(emscripten_get_now());
    }
 
+   // Every host frame, drawn or not: a panel may keep (and save) what it reads from its tap.
+   void feedModuleTaps()
+   {
+      if (auto* canvas = runtimeState().canvas.get())
+         canvas->feedTaps(playingTapBus());
+   }
+
    // The three facts RedrawGovernor decides from; the canvas owns them.
    bool wantsFrame(double nowMs)
    {
@@ -237,6 +244,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
 {
    if (!canDrawFrame())
       return;
+   feedModuleTaps();
    drawFrame();
 }
 
@@ -245,6 +253,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_render_if_needed(void)
    if (!canDrawFrame())
       return 0;
    auto& state = runtimeState();
+   feedModuleTaps();
    if (!wantsFrame(emscripten_get_now()))
    {
       state.redraw.noteSkipped();

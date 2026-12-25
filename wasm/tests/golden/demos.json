@@ -7,5 +7,6 @@
   "robot-vocoder": { "hash": "ff3085abd9f28617", "rmsDb": -18.83 },
   "send-bus": { "hash": "a37b1b92100653cd", "rmsDb": -30.41 },
   "modulated-bass": { "hash": "013d8f5bea577e7f", "rmsDb": -15.76 },
-  "feedback-loop": { "hash": "2772cabb6ff85697", "rmsDb": -15.81 }
+  "feedback-loop": { "hash": "2772cabb6ff85697", "rmsDb": -15.81 },
+  "generative": { "hash": "d172b48843635974", "rmsDb": -27.12 }
 }

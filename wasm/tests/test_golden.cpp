@@ -335,3 +335,142 @@ void test_golden_demos()
       printf("  recorded wasm/tests/golden/demos.json\n");
    }
 }
+
+// --- Catalog wave 5 (#168): one golden per module ---
+//
+// Each module renders in a short chain built here; tests/golden/wave5.json keeps a hash of the
+// 16-bit render and its loudness, as for the demos.
+namespace
+{
+   struct Wave5Step
+   {
+      const char* type;
+      const char* controls = ""; // the body of the module's "controls" object
+   };
+
+   struct Wave5Golden
+   {
+      const char* id; // the module under test
+      std::vector<Wave5Step> chain; // cabled output 0 -> input 0, then into the output
+      int swept = -1; // a chain step whose first control an LFO sweeps
+   };
+
+   std::vector<Wave5Golden> wave5Goldens()
+   {
+      const Wave5Step beat{ "euclideansequencer" };
+      const Wave5Step fm{ "fmsynth" };
+      const Wave5Step pluck{ "karplusstrong" };
+      // Kick, snare, closed hat and clap, by pad number.
+      const Wave5Step drumBeat{ "euclideansequencer", R"("note0": 0, "note1": 1, "note2": 2, "note3": 6)" };
+      // A chord every beat, for the note effects.
+      const Wave5Step chords{ "chorder", R"("chord": 0)" };
+      return {
+         { "euclideansequencer", { beat, fm } },
+         { "circlesequencer", { { "circlesequencer", R"("ring0a": 4369, "ring1a": 1028, "ring2a": 585)" }, fm } },
+         { "polyrhythms", { { "polyrhythms", R"("row0a": 15, "row1a": 5, "row2a": 1)" }, fm } },
+         { "notelooper", { beat, { "notelooper", R"("bars": 1, "write": 1)" }, fm } },
+         { "m185sequencer", { { "m185sequencer" }, fm } },
+         { "slidersequencer", { { "slidersequencer" }, fm } },
+         { "playsequencer", { drumBeat, { "playsequencer", R"("write": 1, "measures": 1)" }, { "drumsynth" } } },
+         { "notehumanizer", { beat, { "notehumanizer", R"("time": 80, "velocity": 0.5)" }, fm } },
+         { "notedelayer", { beat, { "notedelayer", R"("delay": 0.15)" }, fm } },
+         { "notelatch", { beat, { "notelatch" }, fm } },
+         { "notestrummer", { beat, chords, { "notestrummer", R"("strum": 0.5)" }, pluck }, 2 },
+         { "velocityscaler", { beat, { "velocityscaler", R"("scale": 0.5)" }, fm } },
+         { "unstablepitch", { beat, { "unstablepitch", R"("amount": 0.5, "warble": 0.6, "noise": 0.2)" }, fm } },
+         { "multitapdelay", { beat, pluck, { "multitapdelay", R"("feedback2": 0.4, "pan2": 0.5)" } } },
+         { "multibandcompressor", { beat, pluck, { "multibandcompressor" } } },
+         { "drumsynth", { drumBeat, { "drumsynth" } } },
+         { "singleoscillator", { beat, { "singleoscillator", R"("unison": 3, "detune": 0.01, "fmax": 3000, "fdecay": 200, "fsustain": 0.2)" } } },
+         { "audiometer", { beat, fm, { "audiometer" } } },
+         { "waveformviewer", { beat, fm, { "waveformviewer" } } },
+         { "spectraldisplay", { beat, fm, { "spectraldisplay" } } },
+         { "lissajous", { beat, fm, { "lissajous" } } },
+         { "keyboarddisplay", { beat, { "keyboarddisplay" }, fm } },
+         { "chorddisplayer", { beat, chords, { "chorddisplayer" }, pluck } },
+      };
+   }
+
+   std::string wave5Patch(const Wave5Golden& golden)
+   {
+      std::string modules = R"({ "id": 1, "type": "transport", "position": { "x": 0, "y": 0 }, "controls": { "bpm": 120 } },)"
+                            R"({ "id": 2, "type": "output", "position": { "x": 0, "y": 0 }, "controls": {} })";
+      std::string connections;
+      for (size_t i = 0; i < golden.chain.size(); ++i)
+      {
+         const int id = static_cast<int>(i) + 3;
+         modules += R"(,{ "id": )" + std::to_string(id) + R"(, "type": ")" + golden.chain[i].type +
+                    R"(", "position": { "x": 0, "y": 0 }, "controls": {)" + golden.chain[i].controls + "} }";
+         const int to = i + 1 < golden.chain.size() ? id + 1 : 2;
+         connections += std::string(i ? "," : "") + R"({ "source": { "module": )" + std::to_string(id) +
+                        R"(, "port": 0 }, "destination": { "module": )" + std::to_string(to) + R"(, "port": 0 } })";
+      }
+      if (golden.swept >= 0)
+      {
+         modules += R"(,{ "id": 20, "type": "lfo", "position": { "x": 0, "y": 0 }, "controls": {} })";
+         connections += R"(,{ "source": { "module": 20, "port": 0 }, "destination": { "module": )" +
+                        std::to_string(golden.swept + 3) + R"(, "port": 65536 }, "depth": 0.5, "bipolar": true })";
+      }
+      return R"({ "filetype": "bespokesynth", "format": "bespokesynth-wasm-state", "version": 5,)"
+             R"( "transport": { "bpm": 120, "playing": true }, "modules": [)" +
+             modules + R"(], "connections": [)" + connections + "] }";
+   }
+}
+
+void test_golden_wave5()
+{
+   printf("\n=== Catalog Wave 5 Golden Renders ===\n");
+   using namespace bespoke::wasm::json;
+   SampleStore::instance().setDeviceSampleRate(kGoldenRate);
+
+   std::string goldenText;
+   std::string error;
+   JsonValue golden;
+   const bool update = updateRequested();
+   if (!update && readText("/golden/wave5.json", goldenText))
+   {
+      JsonParser parser(goldenText);
+      parser.parse(golden, error);
+   }
+
+   const std::vector<Wave5Golden> cases = wave5Goldens();
+   std::string recorded = "{\n";
+   for (size_t i = 0; i < cases.size(); ++i)
+   {
+      const std::string id = cases[i].id;
+      const std::string label = "Wave 5 '" + id + "'";
+      std::vector<float> rendered;
+      // Long enough for a one-bar loop to come round.
+      if (!renderPatch(wave5Patch(cases[i]), rendered, error, kDemoSeconds))
+      {
+         printf("  %s: %s\n", id.c_str(), error.c_str());
+         TEST((label + " renders").c_str(), false);
+         continue;
+      }
+      const std::vector<int16_t> pcm = toPcm16(rendered);
+      const std::string hash = hex64(fnv1a(pcm));
+      const double loudness = rmsDb(pcm);
+      printf("  %-20s %s  %6.2f dBFS\n", id.c_str(), hash.c_str(), loudness);
+      char line[160];
+      snprintf(line, sizeof(line), "  \"%s\": { \"hash\": \"%s\", \"rmsDb\": %.2f }%s\n", id.c_str(), hash.c_str(),
+               loudness, i + 1 < cases.size() ? "," : "");
+      recorded += line;
+      TEST((label + " is audible").c_str(), loudness > -55.0);
+      if (update)
+         continue;
+
+      const JsonValue* expected = golden.get(id);
+      TEST((label + " has a golden record").c_str(), expected != nullptr);
+      if (!expected)
+         continue;
+      TEST((label + " loudness within 0.5 dB of the recording").c_str(),
+           std::fabs(loudness - numberOr(expected->get("rmsDb"), -200.0)) <= kDemoLoudnessToleranceDb);
+      TEST((label + " renders identically to the recording").c_str(), stringOr(expected->get("hash"), "") == hash);
+   }
+   recorded += "}\n";
+   if (update)
+   {
+      writeHostFile("wave5.json", std::vector<uint8_t>(recorded.begin(), recorded.end()));
+      printf("  recorded wasm/tests/golden/wave5.json\n");
+   }
+}

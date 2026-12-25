@@ -31,32 +31,49 @@ namespace bespoke
          // the WASM modules: they load as placeholders.
          constexpr TypeMapping kTypeMap[] = {
             { "arpeggiator", "arpeggiator" },
+            { "audiometer", "audiometer" },
             { "biquad", "filter" },
             { "bitcrush", "bitcrush" },
             { "capo", "capo" },
+            { "chorddisplayer", "chorddisplayer" },
             { "chorder", "chorder" },
+            { "circlesequencer", "circlesequencer" },
             { "compressor", "compressor" },
             { "delay", "delay" },
             { "distortion", "distortion" },
             { "drumsequencer", "drumseq" },
+            { "drumsynth", "drumsynth" },
             { "envelope", "envelope" },
             { "eq", "eq" },
+            { "euclideansequencer", "euclideansequencer" },
             { "fftvocoder", "vocoder" },
             { "fmsynth", "fmsynth" },
             { "freeverb", "reverb" },
             { "gain", "gain" },
             { "input", "input" },
             { "karplusstrong", "karplusstrong" },
+            { "keyboarddisplay", "keyboarddisplay" },
+            { "lissajous", "lissajous" },
             { "looper", "looper" },
+            { "m185sequencer", "m185sequencer" },
             { "modwheeltocv", "slidetocv" }, // MPE slide drives a note's mod wheel there
+            { "multiband", "multibandcompressor" },
+            { "multitapdelay", "multitapdelay" },
             { "notechance", "notechance" },
+            { "notedelayer", "notedelayer" },
             { "notefilter", "notefilter" },
+            { "notehumanizer", "notehumanizer" },
+            { "notelatch", "notelatch" },
+            { "notelooper", "notelooper" },
             { "noterouter", "noterouter" },
             { "notesequencer", "notesequencer" },
-            { "oscillator", "oscillator" },
+            { "notestrummer", "notestrummer" },
+            { "oscillator", "singleoscillator" }, // the desktop's synth; the WASM oscillator is a test tone
             { "output", "output" },
             { "panner", "panner" },
             { "pitchbender", "pitchbender" },
+            { "playsequencer", "playsequencer" },
+            { "polyrhythms", "polyrhythms" },
             { "pressuretocv", "pressuretocv" },
             { "ramper", "ramper" },
             { "reverb", "reverb" },
@@ -64,8 +81,13 @@ namespace bespoke
             { "scale", "scale" },
             { "seaofgrain", "seaofgrain" },
             { "send", "send" },
+            { "slidersequencer", "slidersequencer" },
+            { "spectrum", "spectraldisplay" },
             { "transport", "transport" },
+            { "unstablepitch", "unstablepitch" },
+            { "velocityscaler", "velocityscaler" },
             { "vocoder", "vocoder" },
+            { "waveformviewer", "waveformviewer" },
             { "waveshaper", "waveshaper" },
          };
 
@@ -76,8 +98,8 @@ namespace bespoke
          enum class AliasKind
          {
             Number, // copied, clamped to the WASM range
-            VoiceLimit, // desktop -1 means "no limit": keep the WASM default
-            OscWave, // desktop OscillatorType to the WASM waveform order
+            PositiveOnly, // desktop -1 / 0 means unset: keep the WASM default
+            Waveform, // desktop OscillatorType, the single oscillator's order; anything else is ignored
          };
 
          struct ParamAlias
@@ -90,11 +112,15 @@ namespace bespoke
 
          // Layout-JSON values the desktop saves outside the module's binary state.
          constexpr ParamAlias kParamAliases[] = {
-            { "fmsynth", "voicelimit", "voices", AliasKind::VoiceLimit },
-            { "karplusstrong", "voicelimit", "voices", AliasKind::VoiceLimit },
-            { "seaofgrain", "voicelimit", "voices", AliasKind::VoiceLimit },
-            { "oscillator", "vol", "volume", AliasKind::Number },
-            { "oscillator", "osc", "waveform", AliasKind::OscWave },
+            { "fmsynth", "voicelimit", "voices", AliasKind::PositiveOnly },
+            { "karplusstrong", "voicelimit", "voices", AliasKind::PositiveOnly },
+            { "seaofgrain", "voicelimit", "voices", AliasKind::PositiveOnly },
+            { "singleoscillator", "voicelimit", "voices", AliasKind::PositiveOnly },
+            { "singleoscillator", "vol", "vol", AliasKind::Number },
+            { "singleoscillator", "osc", "osc", AliasKind::Waveform },
+            { "audiometer", "maxlevel", "maxlevel", AliasKind::Number },
+            { "keyboarddisplay", "force_num_octaves", "octaves", AliasKind::PositiveOnly },
+            { "euclideansequencer", "shortnotes", "shortnotes", AliasKind::Number },
             { "notesequencer", "gridsteps", "steps", AliasKind::Number },
             { "notesequencer", "gridrows", "rows", AliasKind::Number },
          };
@@ -168,20 +194,15 @@ namespace bespoke
          {
             switch (alias.kind)
             {
-               case AliasKind::VoiceLimit:
+               case AliasKind::PositiveOnly:
                   if (desktopValue <= 0.0)
                      return std::nullopt;
                   return json::saturateToFloat(desktopValue);
-               case AliasKind::OscWave:
-               {
-                  // kOsc_Sin, kOsc_Square, kOsc_Tri, kOsc_Saw -> sine 0, saw 1, square 2, triangle 3.
-                  constexpr float kWave[] = { 0.0f, 2.0f, 3.0f, 1.0f };
-                  // Range-check the double: casting an out-of-range one to int is undefined.
-                  if (!(desktopValue >= 0.0 && desktopValue < 4.0))
-                     return std::nullopt;
-                  return kWave[static_cast<int>(desktopValue)];
-               }
                case AliasKind::Number:
+                  return json::saturateToFloat(desktopValue);
+               case AliasKind::Waveform:
+                  if (!(desktopValue >= 0.0 && desktopValue < 6.0))
+                     return std::nullopt;
                   return json::saturateToFloat(desktopValue);
             }
             return std::nullopt;
@@ -326,9 +347,12 @@ namespace bespoke
                {
                   const JsonValue* value = desktop.get(alias.desktopKey);
                   const ParamDescriptor* param = findParam(*entry.adapter, alias.control);
-                  if (module.type != alias.wasmType || !value || value->type != JsonValue::Type::Number || !param)
+                  if (module.type != alias.wasmType || !value || !param ||
+                      (value->type != JsonValue::Type::Number && value->type != JsonValue::Type::Bool))
                      continue;
-                  if (auto mapped = aliasValue(alias, value->numberValue))
+                  const double number =
+                  value->type == JsonValue::Type::Bool ? (value->boolValue ? 1.0 : 0.0) : value->numberValue;
+                  if (auto mapped = aliasValue(alias, number))
                      module.controls[alias.control] = std::clamp(*mapped, param->minValue, param->maxValue);
                }
             }

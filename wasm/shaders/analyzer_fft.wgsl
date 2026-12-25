@@ -1,10 +1,11 @@
 // BespokeSynth WASM - Live analyzer FFT (WebGPU compute)
 // WebGPU Shading Language (WGSL)
 //
-// Embedded at build time by scripts/embed_shaders.cmake. One workgroup runs a
-// Hann-windowed radix-2 FFT of the newest FFT_SIZE samples in workgroup memory
-// and writes bin magnitudes for fs_live_spectrum (render2d.wgsl). This mirrors
-// AudioAnalysis::computeSpectrum(), which stays as the WebGL2 / CPU fallback.
+// Embedded at build time by scripts/embed_shaders.cmake. Each workgroup runs a
+// Hann-windowed radix-2 FFT of one window of FFT_SIZE samples (the docked analyzer's,
+// then one per module spectrum) in workgroup memory and writes its bin magnitudes for
+// fs_live_spectrum (render2d.wgsl). This mirrors AudioAnalysis::computeSpectrum(), which
+// stays as the WebGL2 / CPU fallback.
 //
 // FFT_SIZE must equal AudioAnalysis::kFftSize and be 2 * WORKGROUP_SIZE (each
 // invocation owns one butterfly per stage).
@@ -36,10 +37,9 @@ fn hann(i: u32) -> f32 {
 }
 
 @compute @workgroup_size(256)
-fn cs_spectrum(@builtin(local_invocation_index) tid: u32) {
+fn cs_spectrum(@builtin(local_invocation_index) tid: u32, @builtin(workgroup_id) group: vec3<u32>) {
     // Load two windowed samples per invocation into bit-reversed slots.
-    let total = arrayLength(&samples);
-    let start = total - FFT_SIZE;
+    let start = group.x * FFT_SIZE;
     for (var k = 0u; k < 2u; k = k + 1u) {
         let i = tid + k * WORKGROUP_SIZE;
         let dst = reverseBits(i) >> (32u - FFT_LOG2);
@@ -72,6 +72,6 @@ fn cs_spectrum(@builtin(local_invocation_index) tid: u32) {
     let bins = min(params.bins, FFT_SIZE / 2u);
     if (tid < bins) {
         let mag = sqrt(re[tid] * re[tid] + im[tid] * im[tid]) * MAGNITUDE_GAIN;
-        spectrum[tid] = min(mag, MAGNITUDE_CEILING);
+        spectrum[group.x * params.bins + tid] = min(mag, MAGNITUDE_CEILING);
     }
 }

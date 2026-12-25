@@ -8,7 +8,10 @@
  * Licensed under GNU GPL v3
  */
 
+#include <cstddef>
+#include <algorithm>
 #include "BespokeWasm/WebGPURenderer.h"
+#include "BespokeWasm/AudioAnalysis.h"
 #include "BespokeWasm/SdfFont.h"
 
 namespace bespoke
@@ -40,6 +43,7 @@ namespace bespoke
       void WebGPURenderer::onBeginFrame()
       {
          mAnalyzerRequested = false;
+         mModuleWindows = 0;
          mContext.beginFrame();
 
          // View size and time change per frame (atlas/analyzer fields are fixed at init).
@@ -98,6 +102,39 @@ namespace bespoke
          mAnalyzerRequested = true;
          // Same base color drawSpectrum() passes to its bar/peak shaders.
          pushQuad(BatchPipeline::LiveSpectrum, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, Color(0.0f, 1.0f, 0.0f, 1.0f));
+         return true;
+      }
+
+      int WebGPURenderer::takeWindow(BatchPipeline pipeline, const float* window)
+      {
+         if (!window || !pipelineFor(pipeline) || !mAnalyzerPipeline || mModuleWindows + 1 >= AudioAnalysis::kGpuWindows)
+            return 0;
+         const int index = ++mModuleWindows;
+         std::copy(window, window + AudioAnalysis::kFftSize,
+                   mAnalyzerUpload.begin() + static_cast<std::ptrdiff_t>(index) * AudioAnalysis::kFftSize);
+         mAnalyzerRequested = true;
+         return index;
+      }
+
+      bool WebGPURenderer::drawLiveWaveformWindow(float x, float y, float w, float h, const float* window,
+                                                  const Color& traceColor)
+      {
+         const int index = takeWindow(BatchPipeline::LiveWaveform, window);
+         if (index == 0)
+            return false;
+         const float shape[4] = { static_cast<float>(index), 0.0f, 0.0f, 0.0f };
+         pushQuad(BatchPipeline::LiveWaveform, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, traceColor, shape);
+         return true;
+      }
+
+      bool WebGPURenderer::drawLiveSpectrumWindow(float x, float y, float w, float h, const float* window)
+      {
+         const int index = takeWindow(BatchPipeline::LiveSpectrum, window);
+         if (index == 0)
+            return false;
+         const float shape[4] = { static_cast<float>(index), 0.0f, 0.0f, 0.0f };
+         pushQuad(BatchPipeline::LiveSpectrum, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, Color(0.0f, 1.0f, 0.0f, 1.0f),
+                  shape);
          return true;
       }
 

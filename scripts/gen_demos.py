@@ -258,6 +258,44 @@ def demo_feedback_loop():
     }
 
 
+def demo_generative():
+    return {
+        'title': 'Generative',
+        'description': 'Four Euclidean rings of different lengths play a single-oscillator synth through a '
+                       'humanizer and a wandering pitch, so the line keeps shifting against a synthesized beat. '
+                       'Watch the notes on the keyboard and the sound on the two scopes.',
+        'bpm': 104,
+        'modules': [
+            ('beat', 'euclideansequencer', 30, 70,
+             {'steps0': 16, 'onsets0': 4, 'note0': 0, 'steps1': 16, 'onsets1': 2, 'rotation1': 4, 'note1': 1,
+              'steps2': 16, 'onsets2': 11, 'note2': 2, 'steps3': 24, 'onsets3': 5, 'note3': 6,
+              'shortnotes': 1, 'velocity': 0.7}, {}),
+            ('rings', 'euclideansequencer', 240, 70,
+             {'steps0': 16, 'onsets0': 5, 'note0': 50, 'steps1': 13, 'onsets1': 4, 'note1': 57,
+              'steps2': 11, 'onsets2': 3, 'note2': 62, 'steps3': 9, 'onsets3': 2, 'note3': 65,
+              'shortnotes': 0, 'velocity': 0.8}, {}),
+            ('human', 'notehumanizer', 460, 70, {'time': 18, 'velocity': 0.3}, {}),
+            ('wander', 'unstablepitch', 460, 180, {'amount': 0.12, 'warble': 0.35, 'noise': 0.05}, {}),
+            ('keys', 'keyboarddisplay', 460, 310, {'root': 3, 'octaves': 3}, {}),
+            ('kit', 'drumsynth', 460, 480, {'vol': 0.6, 'vol2': 0.35}, {}),
+            ('synth', 'singleoscillator', 740, 70,
+             {'vol': 0.45, 'osc': 2, 'unison': 3, 'detune': 0.006, 'width': 0.8, 'attack': 4, 'decay': 250,
+              'sustain': 0.3, 'release': 300, 'fmax': 3200, 'fmin': 300, 'q': 1.4, 'fattack': 2, 'fdecay': 320,
+              'fsustain': 0.15, 'frelease': 300, 'vel2env': 0.6, 'voices': 8}, {}),
+            ('echo', 'multitapdelay', 950, 70,
+             {'dry': 0.9, 'delay1': 433, 'gain1': 0.45, 'feedback1': 0.35, 'pan1': -0.7,
+              'delay2': 577, 'gain2': 0.3, 'feedback2': 0.25, 'pan2': 0.7, 'gain3': 0, 'gain4': 0}, {}),
+            ('scope', 'lissajous', 950, 450, {'scale': 2.5, 'autocorrelation': 1}, {}),
+            ('wave', 'waveformviewer', 1170, 70, {'freq': 110, 'length': 1400, 'drawgain': 2.5}, {}),
+            ('out', 'output', 1170, 450, {}, {}),
+        ],
+        'cables': [('rings', 0, 'human', 0), ('human', 0, 'wander', 0), ('wander', 0, 'keys', 0),
+                   ('keys', 0, 'synth', 0), ('synth', 0, 'echo', 0), ('echo', 0, 'scope', 0),
+                   ('beat', 0, 'kit', 0), ('scope', 0, 'wave', 0), ('kit', 0, 'wave', 0),
+                   ('wave', 0, 'out', 0)],
+    }
+
+
 DEMOS = [
     ('fm-arpeggio', demo_fm_arp),
     ('fm-chord-pad', demo_fm_pad),
@@ -268,6 +306,7 @@ DEMOS = [
     ('send-bus', demo_send_bus),
     ('modulated-bass', demo_mod_sweep),
     ('feedback-loop', demo_feedback_loop),
+    ('generative', demo_generative),
 ]
 
 # Param ids (ParamDescriptor::id, stable) of the controls the demos modulate. A modulation cable's

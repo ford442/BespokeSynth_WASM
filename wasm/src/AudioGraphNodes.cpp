@@ -397,6 +397,14 @@ namespace bespoke
          }
          if (mStemCount > 0)
             captureStem(piece, node.id, channels, numChannels);
+         if (adapter && adapter->tapKind() == WasmTapKind::Audio)
+         {
+            if (ModuleTap* tap = tapFor(step.nodeIndex, node.id))
+            {
+               writeTap(*tap, channels[0], numChannels > 1 ? channels[1] : channels[0], numSamples);
+               adapter->writeTapData(state, params, tap->data);
+            }
+         }
          sampleHeldRoutes(piece, step);
       }
 
