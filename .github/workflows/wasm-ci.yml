@@ -239,6 +239,10 @@ jobs:
           path: dist
       - name: Install the browser for Playwright
         run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: TEMPORARY WebGPU launch diagnostics
+        if: matrix.project == 'chromium-webgpu'
+        continue-on-error: true
+        run: xvfb-run -a node scripts/diag-webgpu-tmp.mjs
       - name: Run end-to-end tests
         env:
           PERF_E2E_OUT: ${{ github.workspace }}/perf/perf-e2e.json
