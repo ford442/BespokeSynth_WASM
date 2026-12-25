@@ -3,6 +3,7 @@
 #include "BespokeWasm/AudioGraphSnapshotCodec.h"
 #include "BespokeWasm/AudioWorkletEngine.h"
 #include "BespokeWasm/LooperArena.h"
+#include "BespokeWasm/MidiOutWire.h"
 #include <cstddef>
 #include <string>
 
@@ -544,16 +545,16 @@ void test_audio_worklet_engine_abi()
 
       // A Script module without Note cables plays like a keyboard, echoed to the MIDI output.
       bespoke_audio_set_midi_out_capture(1);
-      int midi[16];
-      (void)bespoke_audio_drain_midi_out(midi, 16);
+      int midi[4 * kMidiOutWords];
+      (void)bespoke_audio_drain_midi_out(midi, 4);
       directNote(5, 62, true, -1);
       render(1);
-      int got = bespoke_audio_drain_midi_out(midi, 16);
+      int got = bespoke_audio_drain_midi_out(midi, 4);
       TEST("Uncabled direct Script note plays like a keyboard and is echoed to MIDI out",
            onset() == base && got == 1 && (midi[0] & 0x7F) == 62 && ((midi[0] >> 20) & 1) == 1);
       bespoke_audio_apply_events(scriptClear, 1);
       render(2);
-      got = bespoke_audio_drain_midi_out(midi, 16);
+      got = bespoke_audio_drain_midi_out(midi, 4);
       TEST("ScriptClear releases what the script still holds",
            lastBlockSilent() && got == 1 && (midi[0] & 0x7F) == 62 && ((midi[0] >> 20) & 1) == 0);
       bespoke_audio_set_midi_out_capture(0);

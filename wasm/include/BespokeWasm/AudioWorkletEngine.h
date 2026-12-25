@@ -22,8 +22,10 @@ namespace bespoke
    {
       /**
        * Event records the main thread writes into the SharedArrayBuffer event ring and
-       * the worklet copies into bespoke_audio_apply_events, four int32 words each.
-       * Floats travel as their IEEE bits. Mirrors src/audio/engineShared.ts (EVENT_*).
+       * the worklet copies into bespoke_audio_apply_events, four int32 words each: a head (the
+       * type in its low bits; for notes and expression also a note id and flags, see
+       * audioEngineNoteHead) and the words a, b, c below. Floats travel as their IEEE bits.
+       * Mirrors src/audio/engineShared.ts (EVENT_*).
        */
       enum class AudioEngineEventType : int32_t
       {
@@ -56,12 +58,29 @@ namespace bespoke
           * cables when it has any, else played like a keyboard (and echoed to MIDI out).
           */
          ScriptDirectNote = 5,
+         /**
+          * Per-note expression (NoteExpression.h) for the gesture whose id is in the head.
+          * a = pitch bend bits, b = packPressureSlide, c = with kAudioEngineExpressionTimed: the
+          * low 32 bits of the frame it applies on. With kAudioEngineExpressionPrelude it is what
+          * the gesture's next Note record starts at, not a change of its own.
+          */
+         Expression = 6,
       };
 
       constexpr int kAudioEngineEventWords = 4;
       /** Note records: the start frame in word 3 is valid. */
       constexpr int32_t kAudioEngineNoteTimed = 1 << 13;
       constexpr int32_t kAudioEngineScriptDirectTimed = 1 << 28;
+      /** Head word: type in bits 0-5, flags in 6-7, the note id (kMaxNoteId, 23 bits) above. */
+      constexpr int32_t kAudioEngineEventTypeMask = 0x3f;
+      constexpr int32_t kAudioEngineExpressionTimed = 1 << 6;
+      constexpr int32_t kAudioEngineExpressionPrelude = 1 << 7;
+      constexpr int kAudioEngineNoteIdShift = 8;
+
+      constexpr int32_t audioEngineNoteHead(AudioEngineEventType type, int noteId, int32_t flags = 0)
+      {
+         return static_cast<int32_t>(type) | flags | (noteId << kAudioEngineNoteIdShift);
+      }
 
       /** Slots of bespoke_audio_read_status, mirrored by src/audio/engineShared.ts. */
       enum AudioEngineStatusSlot

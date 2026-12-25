@@ -48,6 +48,7 @@ namespace bespoke
             { "input", "input" },
             { "karplusstrong", "karplusstrong" },
             { "looper", "looper" },
+            { "modwheeltocv", "slidetocv" }, // MPE slide drives a note's mod wheel there
             { "notechance", "notechance" },
             { "notefilter", "notefilter" },
             { "noterouter", "noterouter" },
@@ -56,6 +57,7 @@ namespace bespoke
             { "output", "output" },
             { "panner", "panner" },
             { "pitchbender", "pitchbender" },
+            { "pressuretocv", "pressuretocv" },
             { "ramper", "ramper" },
             { "reverb", "reverb" },
             { "sampler", "sampler" },

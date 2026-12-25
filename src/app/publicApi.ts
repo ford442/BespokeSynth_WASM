@@ -15,6 +15,8 @@ import {
   switchRendererPreference,
   type RendererBackend,
 } from '../rendererMode';
+import { getMpeInputZones } from '../midi';
+import type { MpeSettings } from '../mpe/mpeSettings';
 import { switchAudioPreference, type AudioBackendId } from '../audio/audioMode';
 import { readEngineStats } from '../audio/engineStats';
 import { readGpuPassTimings } from '../gpuProfile';
@@ -216,6 +218,9 @@ export function createPublicApi(app: BespokeSynthApp) {
     selectMidiOutput: (id: string | null) => app.live.midiOut.selectOutput(id),
     getMidiOutLog: () => app.live.midiOut.getLog(),
     clearMidiOutLog: () => app.live.midiOut.clearLog(),
+    getMpeSettings: () => app.live.getMpeSettings(),
+    setMpeSettings: (change: Partial<MpeSettings>) => app.live.setMpeSettings(change),
+    getMpeInputZones: () => getMpeInputZones(),
     setQwertyPiano: (enabled: boolean) => app.live.piano.setEnabled(enabled),
     getQwertyPiano: () => app.live.piano.getState(),
     loadTuning: (kind: TuningKind, text: string, name = '') => {

@@ -13,21 +13,23 @@ namespace bespoke
 {
    namespace wasm
    {
+      // A voice plays one (pitch, note id): two fingers on the same pitch are two voices, and a
+      // note without expression (id 0) is found by its pitch alone.
       template <typename Voice>
-      Voice* findGatedVoiceByPitch(Voice* voices, int count, int pitch)
+      Voice* findGatedVoice(Voice* voices, int count, int pitch, int noteId)
       {
          for (int i = 0; i < count; ++i)
          {
-            if (voices[i].gated && voices[i].pitch == pitch)
+            if (voices[i].gated && voices[i].pitch == pitch && voices[i].expression.noteId() == noteId)
                return &voices[i];
          }
          return nullptr;
       }
 
       template <typename Voice>
-      Voice* allocateVoice(Voice* voices, int count, uint32_t& ageCounter, int pitch)
+      Voice* allocateVoice(Voice* voices, int count, uint32_t& ageCounter, int pitch, int noteId)
       {
-         if (Voice* existing = findGatedVoiceByPitch(voices, count, pitch))
+         if (Voice* existing = findGatedVoice(voices, count, pitch, noteId))
          {
             existing->age = ++ageCounter;
             return existing;
@@ -50,12 +52,6 @@ namespace bespoke
          voice->age = ++ageCounter;
          voice->pitch = pitch;
          return voice;
-      }
-
-      template <typename Voice>
-      Voice* releaseVoice(Voice* voices, int count, int pitch)
-      {
-         return findGatedVoiceByPitch(voices, count, pitch);
       }
    } // namespace wasm
 } // namespace bespoke

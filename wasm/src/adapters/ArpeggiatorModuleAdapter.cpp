@@ -33,6 +33,7 @@ namespace bespoke
             int pitch = 60;
             int channel = 0;
             float velocity = 0.0f;
+            NoteGesture gesture;
          };
 
          /** The held notes expanded over `octaves`, in the order the mode walks them. */
@@ -57,7 +58,7 @@ namespace bespoke
                   const int pitch = base[i].pitch + 12 * octave;
                   if (pitch > 127)
                      continue;
-                  out[count++] = { pitch, base[i].channel, base[i].velocity };
+                  out[count++] = { pitch, base[i].channel, base[i].velocity, base[i].gesture };
                }
             }
             return count;
@@ -122,7 +123,7 @@ namespace bespoke
             if (!state.sounding)
                return;
             // At the time the caller set on the writer (a step, the gate end, the last key up).
-            writer.push(state.soundingPitch, 0.0f, false, state.soundingChannel);
+            writer.pushOff(state.soundingPitch, state.soundingChannel, state.soundingNoteId);
             state.sounding = false;
             state.noteOffBeat = -1.0;
          };
@@ -132,6 +133,18 @@ namespace bespoke
          for (int n = 0; n < block.noteCount; ++n)
          {
             const WasmNoteEvent& in = block.notes[n];
+            if (isExpressionEvent(in))
+            {
+               // The held key's next step starts at its expression; the step sounding now follows it.
+               for (int i = 0; i < state.heldCount; ++i)
+               {
+                  if (state.held[i].gesture.noteId == in.noteId)
+                     state.held[i].gesture.expression = in.expression;
+               }
+               writer.at(in);
+               writer.pushExpression(in);
+               continue;
+            }
             lastInput = &in;
             // A bend belongs to one held key; the arp replays keys as new notes, so it does not follow.
             if (in.pitch < 0 || in.pitch > 127 || isPitchBendEvent(in))
@@ -151,14 +164,16 @@ namespace bespoke
                {
                   state.held[found].velocity = in.velocity;
                   state.held[found].channel = static_cast<uint8_t>(in.channel & 0x0f);
+                  state.held[found].gesture = gestureOf(in);
                }
                else if (state.heldCount < kArpMaxHeld)
                {
                   state.held[state.heldCount++] = { static_cast<uint8_t>(in.pitch),
-                                                    static_cast<uint8_t>(in.channel & 0x0f), in.velocity };
+                                                    static_cast<uint8_t>(in.channel & 0x0f), in.velocity,
+                                                    gestureOf(in) };
                }
             }
-            else if (found >= 0)
+            else if (found >= 0 && state.held[found].gesture.noteId == in.noteId)
             {
                for (int i = found; i + 1 < state.heldCount; ++i)
                   state.held[i] = state.held[i + 1];
@@ -229,10 +244,11 @@ namespace bespoke
             state.position = (state.position + 1) & 0xFFFFF;
 
             const PatternNote& note = pattern[index];
-            writer.push(note.pitch, note.velocity, true, note.channel);
+            writer.push(note.pitch, note.velocity, true, note.channel, 0, 0.0f, note.gesture);
             state.sounding = true;
             state.soundingPitch = note.pitch;
             state.soundingChannel = note.channel;
+            state.soundingNoteId = note.gesture.noteId;
             state.noteOffBeat = stepBeat + gateBeats;
          }
 

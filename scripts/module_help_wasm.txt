@@ -101,6 +101,10 @@ fmsynth~polyphonic fm synthesis, up to eight voices (the oldest note is stolen p
 ~modSustain~modulation index held while the note is down, as a fraction of mod
 ~voices~maximum number of notes that sound at once
 ~oversample~run the operators at 2x or 4x the sample rate so bright, high notes alias less (costs CPU, adds a few samples of latency)
+~pressureTarget~what the pressure of each note controls: volume, filter cutoff or fm index (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
+~pressureAmount~how far full pressure moves its target
+~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume, filter cutoff or fm index (off: nothing)
+~slideAmount~how far a full slide moves its target
 
 filter~resonant filter. the CV input sweeps the cutoff up to two octaves either way
 ~cutoff~cutoff frequency, in Hz
@@ -115,6 +119,10 @@ karplusstrong~polyphonic plucked string physical modeling synth
 ~source~audio to use for excitation: sine, noise, a pitch-dependent mix, or saw
 ~release~how quickly the string is damped after the note-off, in milliseconds
 ~voices~maximum number of strings that sound at once
+~pressureTarget~what the pressure of each note controls: volume or filter cutoff (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
+~pressureAmount~how far full pressure moves its target
+~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume or filter cutoff (off: nothing)
+~slideAmount~how far a full slide moves its target
 
 lfo~low-frequency oscillator as a modulation output. cable it to a CV, Mod or Drive input
 ~rate~speed of the oscillation, in Hz
@@ -166,6 +174,10 @@ oscillator~enveloped oscillator, played by notes (it drones on its own frequency
 ~frequency~pitch when no notes are playing it, in Hz
 ~volume~output volume
 ~waveform~waveform: sine, saw, square or triangle
+~pressureTarget~what the pressure of each note controls: volume or filter cutoff (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
+~pressureAmount~how far full pressure moves its target
+~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume or filter cutoff (off: nothing)
+~slideAmount~how far a full slide moves its target
 
 output~route audio in here to send it to your speakers
 ~level~master volume
@@ -185,6 +197,10 @@ pingpongdelay~stereo delay whose echoes alternate left and right, synced to the 
 
 pitchbender~add pitch bend to notes
 ~range~semitones of bend at full deflection
+
+pressuretocv~how hard the newest note is pressed, as a modulation output. a note without expression reads half
+~min~output for no pressure
+~max~output for full pressure
 
 pulsetonote~turns pulses into notes
 ~pitch~note to play on each pulse
@@ -209,6 +225,10 @@ sampler~polyphonic sample player. drop an audio file on the canvas to load it
 ~loopEnd~loop end point, in loop mode
 ~mode~one-shot, loop, or gate (plays while the note is held)
 ~root~the note that plays the sample at its original pitch
+~pressureTarget~what the pressure of each note controls: volume or filter cutoff (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
+~pressureAmount~how far full pressure moves its target
+~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume or filter cutoff (off: nothing)
+~slideAmount~how far a full slide moves its target
 
 scale~controls the global scale used by various modules
 ~type~scale type: major, minor, dorian, mixolydian, pentatonic, blues or chromatic
@@ -231,10 +251,18 @@ seaofgrain~granular synth: each note sprays grains of the sample. drop an audio 
 ~speed~grain playback speed
 ~keyboardBasePitch~in position mode, the key that maps to the position slider
 ~keyboardNumPitches~in position mode, how many keys span the whole sample
+~pressureTarget~what the pressure of each note controls: volume, filter cutoff or grain position (off: nothing). for notes with expression: an MPE controller or the on-screen keyboard
+~pressureAmount~how far full pressure moves its target
+~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume, filter cutoff or grain position (off: nothing)
+~slideAmount~how far a full slide moves its target
 
 send~duplicate a signal and send it to a second destination
 ~amount~level of the signal sent to the Send output
 ~crossfade~fade the main output down as the send goes up
+
+slidetocv~the newest note's slide (MPE timbre, CC74, or how far up its key a finger is on the on-screen keyboard) as a modulation output
+~min~output with the finger at the bottom of the key
+~max~output with the finger at the top of the key
 
 stepsequencer~sixteen-step gate sequencer that plays one note
 ~pattern~the steps that play (click the grid)

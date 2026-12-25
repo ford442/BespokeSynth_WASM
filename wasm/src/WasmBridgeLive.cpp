@@ -10,6 +10,7 @@
 #include "BespokeWasm/WasmBridgeInternal.h"
 #include "BespokeWasm/AudioAnalysis.h"
 #include "BespokeWasm/AudioRemote.h"
+#include "BespokeWasm/MidiOutWire.h"
 #include "BespokeWasm/WasmInputRouter.h"
 #include "BespokeWasm/ScriptNoteQueue.h"
 #include "BespokeWasm/TuningTable.h"
@@ -433,24 +434,15 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_graph_note_capture(int enabled)
 }
 
 /**
- * Pops up to `maxEvents` captured graph notes into `out`, one int each:
- * pitch | velocity(0-127) << 8 | channel << 16 | isNoteOn << 20. Returns the count.
+ * Pops up to `maxEvents` captured graph notes (and their expression) into `out`, kMidiOutWords
+ * ints each (MidiOutWire.h). Returns the number of events.
  */
 EMSCRIPTEN_KEEPALIVE int bespoke_drain_graph_notes(int* out, int maxEvents)
 {
    auto& state = runtimeState();
    if (!out || maxEvents <= 0 || !state.audioGraphEngine)
       return 0;
-   AudioGraphEngine::MidiOutNote notes[64];
-   const int want = std::min(maxEvents, 64);
-   const int got = state.audioGraphEngine->drainMidiOut(notes, want);
-   for (int i = 0; i < got; ++i)
-   {
-      const int velocity = std::max(0, std::min(127, static_cast<int>(notes[i].velocity * 127.0f + 0.5f)));
-      out[i] = (notes[i].pitch & 0x7F) | (velocity << 8) | ((notes[i].channel & 0xF) << 16) |
-               ((notes[i].isNoteOn ? 1 : 0) << 20);
-   }
-   return got;
+   return drainMidiOutPacked(*state.audioGraphEngine, out, maxEvents);
 }
 
 /**

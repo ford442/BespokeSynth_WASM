@@ -46,6 +46,10 @@ namespace bespoke
             { .id = 0, .name = "frequency", .minValue = 20.0f, .maxValue = 20000.0f, .defaultValue = 440.0f, .offset = offsetof(OscillatorParams, frequency) },
             { .id = 1, .name = "volume", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(OscillatorParams, volume), .smoothingMs = kParamSmoothingMs },
             { .id = 2, .name = "waveform", .minValue = 0.0f, .maxValue = 3.0f, .defaultValue = 0.0f, .kind = ParamKind::Int, .offset = offsetof(OscillatorParams, waveform) },
+            { .id = 3, .name = "pressureTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(OscillatorParams, expression.pressureTarget), .flags = kParamClamp, .label = "Pressure to", .choices = dsp::kExpressionTargets },
+            { .id = 4, .name = "pressureAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(OscillatorParams, expression.pressureAmount), .flags = kParamClamp, .label = "Pressure amt" },
+            { .id = 5, .name = "slideTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(OscillatorParams, expression.slideTarget), .flags = kParamClamp, .label = "Slide to", .choices = dsp::kExpressionTargets },
+            { .id = 6, .name = "slideAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(OscillatorParams, expression.slideAmount), .flags = kParamClamp, .label = "Slide amt" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -86,24 +90,37 @@ namespace bespoke
             for (int noteIndex = 0; noteIndex < context.noteCount; ++noteIndex)
             {
                const auto& note = context.notes[noteIndex];
-               if (isPitchBendEvent(note))
+               if (isExpressionEvent(note))
                {
-                  if (OscillatorVoice* voice = findGatedVoiceByPitch(state.voices, kOscillatorVoiceCount, note.pitch))
-                     voice->frequency = noteFrequency(context.noteFrequencies, note.pitch) * pitchBendRatio(note.pitchBend);
+                  for (OscillatorVoice& voice : state.voices)
+                  {
+                     if (voice.gated && voice.expression.noteId() == note.noteId)
+                        voice.expression.moveTo(note.expression, context.sampleRate);
+                  }
+               }
+               else if (isPitchBendEvent(note))
+               {
+                  for (OscillatorVoice& voice : state.voices)
+                  {
+                     if (voice.gated && voice.pitch == note.pitch)
+                        voice.frequency = noteFrequency(context.noteFrequencies, note.pitch) * pitchBendRatio(note.pitchBend);
+                  }
                }
                else if (note.isNoteOn)
                {
                   OscillatorVoice* voice =
-                  allocateVoice(state.voices, kOscillatorVoiceCount, state.ageCounter, note.pitch);
+                  allocateVoice(state.voices, kOscillatorVoiceCount, state.ageCounter, note.pitch, note.noteId);
                   voice->fresh = !voice->gated;
                   voice->gated = true;
                   voice->pitch = note.pitch;
                   voice->velocity = clampFloat(note.velocity, 0.0f, 1.0f);
                   voice->frequency = noteFrequency(context.noteFrequencies, note.pitch) * pitchBendRatio(note.pitchBend);
+                  voice->expression.start(gestureOf(note));
+                  voice->tone.reset();
                   state.hasReceivedNote = true;
                }
                else if (OscillatorVoice* voice =
-                        releaseVoice(state.voices, kOscillatorVoiceCount, note.pitch))
+                        findGatedVoice(state.voices, kOscillatorVoiceCount, note.pitch, note.noteId))
                {
                   voice->gated = false;
                   state.hasReceivedNote = true;
@@ -159,8 +176,23 @@ namespace bespoke
             for (int start = 0; start < context.numSamples; start += kVoiceChunk)
             {
                const int count = std::min(kVoiceChunk, context.numSamples - start);
-               for (int i = 0; i < count; ++i)
-                  scratch[i] = renderSample(waveform, voice.phase, voice.fresh, voice.frequency * modRatio(start + i), context.sampleRate);
+               if (voice.expression.active())
+               {
+                  voice.expression.advance(count);
+                  // Frequency ramps per sample to where the gesture's bend is at the chunk's end.
+                  const float from = voice.frequency * pitchBendRatio(voice.expression.from().pitchBend);
+                  const float to = voice.frequency * pitchBendRatio(voice.expression.value().pitchBend);
+                  const float step = (to - from) / static_cast<float>(count);
+                  for (int i = 0; i < count; ++i)
+                     scratch[i] = renderSample(waveform, voice.phase, voice.fresh, (from + step * static_cast<float>(i + 1)) * modRatio(start + i), context.sampleRate);
+                  float* channel[1] = { scratch };
+                  dsp::applyExpression(params.expression, voice.expression, voice.tone, channel, 1, count, context.sampleRate);
+               }
+               else
+               {
+                  for (int i = 0; i < count; ++i)
+                     scratch[i] = renderSample(waveform, voice.phase, voice.fresh, voice.frequency * modRatio(start + i), context.sampleRate);
+               }
                dsp::accumulateScaled(buffer + start, scratch, count, level);
             }
          }

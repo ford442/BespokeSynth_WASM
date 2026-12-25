@@ -42,6 +42,7 @@ namespace bespoke
          uint8_t channel[128]{};
          float velocity[128]{};
          float inputBend[128]{};
+         NoteGesture gesture[128]{};
 
          NoteTransformHeld() { std::fill(out, out + 128, static_cast<int8_t>(-1)); }
 
@@ -108,6 +109,16 @@ namespace bespoke
             {
                const WasmNoteEvent& in = block.notes[n];
                writer.at(in);
+               if (isExpressionEvent(in))
+               {
+                  held.forEachSounding([&](int key, int)
+                                       {
+                                          if (held.gesture[key].noteId == in.noteId)
+                                             held.gesture[key].expression = in.expression;
+                                       });
+                  writer.pushExpression(in);
+                  continue;
+               }
                if (in.pitch < 0 || in.pitch > 127)
                   continue;
                int8_t& sounding = held.out[in.pitch];
@@ -118,10 +129,13 @@ namespace bespoke
                      writer.pushBend(sounding, bendOf(state.extra, params, in.pitchBend), held.channel[in.pitch]);
                   continue;
                }
+               // The late note-off of a gesture another one took this key over from.
+               if (!in.isNoteOn && sounding >= 0 && held.gesture[in.pitch].noteId != in.noteId)
+                  continue;
                // A repeated note-on retriggers: end what this key held first.
                if (sounding >= 0)
                {
-                  writer.push(sounding, 0.0f, false, held.channel[in.pitch]);
+                  writer.pushOff(sounding, held.channel[in.pitch], held.gesture[in.pitch].noteId);
                   sounding = -1;
                }
                if (!in.isNoteOn)
@@ -136,7 +150,8 @@ namespace bespoke
                held.channel[in.pitch] = static_cast<uint8_t>(in.channel & 0x0f);
                held.velocity[in.pitch] = in.velocity;
                held.inputBend[in.pitch] = in.pitchBend;
-               writer.push(pitch, velocity, true, in.channel, 0, bendOf(state.extra, params, in.pitchBend));
+               held.gesture[in.pitch] = gestureOf(in);
+               writer.push(pitch, velocity, true, in.channel, 0, bendOf(state.extra, params, in.pitchBend), gestureOf(in));
             }
          }
 

@@ -82,10 +82,14 @@ namespace bespoke
          mNoteReadIndex.store(0, std::memory_order_relaxed);
          mPendingCount = 0;
          mBlockNoteCount = 0;
+         mPendingExpressionCount = 0;
+         mBlockExpressionCount = 0;
+         mStoppedGestureCount = 0;
          // The MIDI-out ring is not cleared: it carries the note-offs for whatever is still sounding
          // on the external port, which the host drains after the reset.
          flushMidiOutHeld();
          mScratch->midiOutHeld.fill(0);
+         mMidiOutGestureCount = 0;
          mScratch->stoppedTouched.fill(0);
          mScratch->stoppedHeld.fill(0);
          mStoppedTouchedCount = 0;
@@ -221,6 +225,8 @@ namespace bespoke
          stats.timedNotes = mTimedNotes.load(std::memory_order_relaxed);
          stats.lateNotes = mLateNotes.load(std::memory_order_relaxed);
          stats.splitBlocks = mSplitBlocks.load(std::memory_order_relaxed);
+         stats.expressionsApplied = mExpressionsApplied.load(std::memory_order_relaxed);
+         stats.expressionsDropped = mExpressionsDropped.load(std::memory_order_relaxed);
          stats.runtimeStateBytes = mRuntimeStateBytes;
          stats.runtimeStates = mSlotIndexByModuleId.size();
          return stats;

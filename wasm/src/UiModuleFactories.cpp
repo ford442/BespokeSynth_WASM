@@ -154,6 +154,10 @@ namespace bespoke
             { "modSustain", "Mod sustain", SliderFormat::Percent },
             { "voices", "Voices", SliderFormat::Integer },
             { "oversample", "Oversample", SliderFormat::Choice, { "off", "2x", "4x" } },
+            { "pressureTarget", "Pressure to", SliderFormat::Choice, { "Off", "Volume", "Cutoff", "FM index" } },
+            { "pressureAmount", "Pressure amt", SliderFormat::Percent },
+            { "slideTarget", "Slide to", SliderFormat::Choice, { "Off", "Volume", "Cutoff", "FM index" } },
+            { "slideAmount", "Slide amt", SliderFormat::Percent },
             });
             return specs;
          }
@@ -175,6 +179,10 @@ namespace bespoke
                               { "pitchtone", "Pitch tone", SliderFormat::Decimal },
                               { "release", "Release", SliderFormat::Millis, {}, true },
                               { "voices", "Voices", SliderFormat::Integer },
+                              { "pressureTarget", "Pressure to", SliderFormat::Choice, { "Off", "Volume", "Cutoff" } },
+                              { "pressureAmount", "Pressure amt", SliderFormat::Percent },
+                              { "slideTarget", "Slide to", SliderFormat::Choice, { "Off", "Volume", "Cutoff" } },
+                              { "slideAmount", "Slide amt", SliderFormat::Percent },
                               });
             return specs;
          }
@@ -301,6 +309,10 @@ namespace bespoke
                               { "attack", "Attack", SliderFormat::Millis, {}, true },
                               { "release", "Release", SliderFormat::Millis, {}, true },
                               { "voices", "Voices", SliderFormat::Integer },
+                              { "pressureTarget", "Pressure to", SliderFormat::Choice, { "Off", "Volume", "Cutoff", "Position" } },
+                              { "pressureAmount", "Pressure amt", SliderFormat::Percent },
+                              { "slideTarget", "Slide to", SliderFormat::Choice, { "Off", "Volume", "Cutoff", "Position" } },
+                              { "slideAmount", "Slide amt", SliderFormat::Percent },
                               });
             return specs;
          }

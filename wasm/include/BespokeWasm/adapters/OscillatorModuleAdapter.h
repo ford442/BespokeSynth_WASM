@@ -8,6 +8,7 @@
 #pragma once
 
 #include "BespokeWasm/AdapterStorage.h"
+#include "BespokeWasm/dsp/VoiceExpression.h"
 
 namespace bespoke
 {
@@ -20,14 +21,17 @@ namespace bespoke
          float frequency = 440.0f;
          float volume = 0.7f;
          int waveform = 0;
+         dsp::ExpressionRouting expression;
       };
 
       struct OscillatorVoice
       {
          float phase = 0.0f;
-         float frequency = 440.0f;
+         float frequency = 440.0f; // tuned pitch with the graph's bend, before the gesture's
          float velocity = 1.0f;
          int pitch = 60;
+         dsp::VoiceExpression expression;
+         dsp::VoiceToneFilter tone;
          bool gated = false;
          bool fresh = false; // started from silence: the first sample has no jump to smooth
          uint32_t age = 0;

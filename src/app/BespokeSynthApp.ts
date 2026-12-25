@@ -43,6 +43,7 @@ import { setupScriptPanel, type ScriptPanelHandle } from '../ui/scriptPanel';
 import { TakeRecorder } from '../recording/takeRecorder';
 import { installTakeDropTarget } from '../recording/takeSampler';
 import { setupTakesPanel, type TakesPanelHandle } from '../ui/takesPanel';
+import { setupTouchKeyboard } from '../ui/touchKeyboard';
 
 /** How often the session notices edits, auto-saves and refreshes the recovery snapshot. */
 const BACKGROUND_TICK_MS = 1500;
@@ -201,6 +202,7 @@ export class BespokeSynthApp {
     const { rendererBackend } = this.canvasHost;
     const confirmLeave = (reason: string): boolean => this.patches.confirmLeave(reason);
 
+    const canvasContainer = document.getElementById('canvas-container');
     setupRendererPanel({
       rendererBackend,
       audioBackendChoice: this.audio.choice,
@@ -228,6 +230,7 @@ export class BespokeSynthApp {
       },
       confirmLeave,
       live: this.live,
+      touchKeyboard: canvasContainer ? setupTouchKeyboard(canvasContainer, this.live) : undefined,
     });
 
     const controls = document.querySelector('#header .controls');

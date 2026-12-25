@@ -20,10 +20,10 @@
 // (src/audio/workletEngineBackend.ts); without it these are no-ops. Host-defined
 // names use bracket access: Closure (Release) renames dotted properties.
 // clang-format off
-EM_JS(int, bespoke_js_remote_audio_event, (int type, int a, int b, int c), {
+EM_JS(int, bespoke_js_remote_audio_event, (int head, int a, int b, int c), {
    var remote = Module['bespokeAudioRemote'];
    if (!remote) return 0;
-   return remote['event'](type, a, b, c) === false ? 0 : 1;
+   return remote['event'](head, a, b, c) === false ? 0 : 1;
 });
 
 EM_JS(void, bespoke_js_remote_audio_graph, (int reset), {
@@ -49,6 +49,13 @@ namespace bespoke
          {
             return bespoke_js_remote_audio_event(static_cast<int>(type), a, b, c) != 0;
          }
+
+         bool sendExpression(const AudioGraphEngine::NoteMessage& note, int32_t flags, int frame)
+         {
+            return bespoke_js_remote_audio_event(audioEngineNoteHead(AudioEngineEventType::Expression, note.noteId, flags),
+                                                 floatBits(note.expression.pitchBend),
+                                                 static_cast<int>(packPressureSlide(note.expression)), frame) != 0;
+         }
       }
 
       bool audioRemoteActive()
@@ -64,13 +71,22 @@ namespace bespoke
             int packed = (note.pitch & 0x7f) | ((note.channel & 0x0f) << 8) | ((note.isNoteOn ? 1 : 0) << 12);
             int frame = 0;
             const float rate = state.externalSampleRate;
-            if (note.timestamp > 0.0 && rate > 0.0f)
+            const bool timed = note.timestamp > 0.0 && rate > 0.0f;
+            if (timed)
             {
                // The record carries the low 32 bits of the start frame; the engine unwraps them.
                packed |= kAudioEngineNoteTimed;
                frame = static_cast<int>(static_cast<uint32_t>(std::llround(note.timestamp * rate)));
             }
-            sendEvent(AudioEngineEventType::Note, packed, floatBits(note.velocity), frame);
+            if (note.isExpression)
+            {
+               sendExpression(note, timed ? kAudioEngineExpressionTimed : 0, frame);
+               return;
+            }
+            if (note.noteId != 0 && note.isNoteOn)
+               sendExpression(note, kAudioEngineExpressionPrelude, 0);
+            bespoke_js_remote_audio_event(audioEngineNoteHead(AudioEngineEventType::Note, note.noteId), packed,
+                                          floatBits(note.velocity), frame);
             return;
          }
          if (!state.audioGraphEngine)

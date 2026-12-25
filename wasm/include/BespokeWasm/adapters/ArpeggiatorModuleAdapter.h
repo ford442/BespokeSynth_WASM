@@ -46,6 +46,7 @@ namespace bespoke
             uint8_t pitch = 0;
             uint8_t channel = 0;
             float velocity = 0.0f;
+            NoteGesture gesture; // follows the key's expression between steps
          };
          Held held[kArpMaxHeld]{}; // press order
          int heldCount = 0;
@@ -54,6 +55,7 @@ namespace bespoke
          bool sounding = false;
          int soundingPitch = 0;
          int soundingChannel = 0;
+         int soundingNoteId = 0;
          double noteOffBeat = -1.0;
          uint32_t rng = 0x2545F491u;
       };

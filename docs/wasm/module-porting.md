@@ -143,6 +143,15 @@ The worklet engine no longer links `Module.cpp`, the 16 module canvas classes, `
 
 No allowance was raised: `npm run test:size` reports 684.8 KiB of the 1058.7 KiB budget.
 
+**Size record (#159, per-note expression).** Same build, before and after the issue (note ids and expression through the engine, processors and five synths, `pressuretocv`, `slidetocv`, the expression cells on the oscillator and sampler panels):
+
+| Artifact | Before: gzip | Now: raw | Now: gzip | Delta gzip |
+| --- | --- | --- | --- | --- |
+| `BespokeSynthWASM.wasm` | 530,013 | 1,525,624 | 546,256 | +16,243 (+15.9 KiB) |
+| `BespokeSynthWASM_audio.wasm` | 183,891 | 530,528 | 198,026 | +14,135 (+13.8 KiB) |
+
+No allowance was raised: `npm run test:size` reports 726.5 KiB of the 1058.7 KiB budget.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:
@@ -213,7 +222,7 @@ The issue calls this "catalogue wave 3"; the code calls it wave 4, after the Inp
 - The `.data` items are billed outside the `.wasm` budget: the granular pad `samples/tonal/pad.wav` (70,604 B, 69 KB gzipped: mono 16-bit **22.05 kHz**, since its 14 harmonics of C4 top out near 3.7 kHz), the font atlas with Latin-1, Turkish and Cyrillic for translated tooltips (89,272 → 204,408 B, 35.6 → 74.9 KB gzipped), `help/module_help.json` (57,557 B, 17 KB gzipped) and `demos/` (26,855 B, 3.6 KB gzipped).
 - **CI.** `npm run test:size` (`scripts/check_wasm_size.py`) gzips both `.wasm` files and writes the table to the job summary. It warns over baseline + allowance and fails more than `failOverBudgetPercent` (10%) over. A PR that needs more raises `allowance` in `wasm/size-budget.json` and records why here. The resource pack is not budgeted; the bullet above is its record.
 
-Retained modules: the wave-3 list plus **fmsynth, karplusstrong, seaofgrain, notechance, capo, pitchbender, notesequencer, bitcrush, distortion, stereowidth, pingpongdelay, vocoder, send, envelope, ramper**.
+Retained modules: the wave-3 list plus **fmsynth, karplusstrong, seaofgrain, notechance, capo, pitchbender, notesequencer, bitcrush, distortion, stereowidth, pingpongdelay, vocoder, send, envelope, ramper** (wave 4) and **pressuretocv, slidetocv** (#159).
 
 ## Issue Comment Summary
 

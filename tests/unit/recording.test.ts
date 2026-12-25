@@ -64,6 +64,29 @@ assert.equal(secondsToTicks(-1, 120), 0);
   ]);
 }
 
+// An MPE performance keeps its bends and channel pressure, which is a two-byte message.
+{
+  const capture = new MidiCapture(() => 0);
+  capture.start(0);
+  capture.add('performance', [0xe1, 0, 96], 0);
+  capture.add('performance', [0x91, 60, 100], 0);
+  capture.add('performance', [0xd1, 90], 0);
+  capture.add('performance', [0x81, 60, 0], 500);
+  const tracks = capture.stop(1000);
+  assert.deepEqual(
+    tracks[0].events.map((event) => event.bytes),
+    [
+      [0xe1, 0, 96],
+      [0x91, 60, 100],
+      [0xd1, 90, 0],
+      [0x81, 60, 0],
+    ],
+  );
+  const file = Array.from(encodeMidiFile(tracks, { bpm: 120 }));
+  const body = [0x00, 0xe1, 0, 96, 0x00, 0x91, 60, 100, 0x00, 0xd1, 90, 0x83, 0x60, 0x81, 60, 0, 0x00, 0xff, 0x2f, 0x00];
+  assert.deepEqual(file.slice(-body.length), body);
+}
+
 // Capture: times from the start, releases without a press dropped, held notes closed at Stop.
 {
   let now = 1000;

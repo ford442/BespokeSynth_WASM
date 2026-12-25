@@ -79,13 +79,23 @@ export function ringDrainWords(ring: SabRing, out: Int32Array): number {
   return count;
 }
 
-/** AudioEngineEventType (wasm/include/BespokeWasm/AudioWorkletEngine.h). */
+/**
+ * AudioEngineEventType (wasm/include/BespokeWasm/AudioWorkletEngine.h). A record's first word, the
+ * head, is one of these; for notes and expression a note id (above EVENT_NOTE_ID_SHIFT) and flags
+ * are packed in as well, so compare eventType(head).
+ */
 export const EVENT_NOTE = 1;
 export const EVENT_SCRIPT_NOTE = 2;
 export const EVENT_SCRIPT_CLEAR = 3;
 export const EVENT_PARAM_CHANGE = 4;
 /** Written by the engine processor from a Script channel record, never by the main thread. */
 export const EVENT_SCRIPT_DIRECT_NOTE = 5;
+/** Per-note expression: a = pitch bend bits, b = pressure | slide << 16 (16-bit fractions), c = frame. */
+export const EVENT_EXPRESSION = 6;
+export const EVENT_TYPE_MASK = 0x3f;
+/** Head flag of an expression record: it is what the gesture's next note-on starts at. */
+export const EVENT_EXPRESSION_PRELUDE = 1 << 7;
+export const EVENT_NOTE_ID_SHIFT = 8;
 export const EVENT_WORDS = 4;
 /** EVENT_NOTE word a: word c holds the low 32 bits of the AudioContext frame it starts on. */
 export const EVENT_NOTE_TIMED = 1 << 13;
@@ -94,12 +104,17 @@ export const EVENT_NOTE_ON_BIT = 1 << 12;
 /** EVENT_SCRIPT_NOTE b: set while the note starts. */
 export const EVENT_SCRIPT_NOTE_ON_BIT = 1 << 8;
 
+export function eventType(head: number): number {
+  return head & EVENT_TYPE_MASK;
+}
+
 /**
  * Events that end something: a dropped one leaves a voice held in the worklet until the next
  * panic. They are never dropped (EventRingWriter queues them); note starts and control changes
  * can be lost without a lasting effect.
  */
-export function isReleaseEvent(type: number, a: number, b: number): boolean {
+export function isReleaseEvent(head: number, a: number, b: number): boolean {
+  const type = eventType(head);
   if (type === EVENT_NOTE) return (a & EVENT_NOTE_ON_BIT) === 0;
   if (type === EVENT_SCRIPT_NOTE) return (b & EVENT_SCRIPT_NOTE_ON_BIT) === 0;
   return type === EVENT_SCRIPT_CLEAR;
@@ -107,18 +122,25 @@ export function isReleaseEvent(type: number, a: number, b: number): boolean {
 
 /** Most queued events kept while the ring is full; releases ignore it (a few bytes each). */
 export const EVENT_PENDING_SOFT_LIMIT = 512;
+/** Gestures whose latest expression is kept while the ring is busy: more than ten fingers and two pens. */
+export const EVENT_PENDING_GESTURES = 64;
 
 /**
  * Producer side of the engine's event ring. A full ring drops note starts and control changes
  * (counted, as before) but never a release: it waits in a small queue that is written, in order,
  * as soon as the worklet has made room. Everything after a queued release joins the queue (a new
  * note-on must not overtake the note-off of the same key); control changes still go straight in.
+ *
+ * Expression is a stream of values that replace each other, so it only gets the half of the ring
+ * that notes can spare: past that, the latest value of each gesture waits here instead.
  */
 export class EventRingWriter {
   private readonly ring: SabRing;
   private readonly schedule: () => void;
   private pending: number[] = [];
   private head = 0;
+  /** Latest expression per gesture (by head word) that is waiting for a quieter ring. */
+  private readonly expressions = new Map<number, [number, number, number]>();
   private scheduled = false;
 
   /** `schedule` asks the host to call flush() soon (a timer); optional in tests. */
@@ -132,23 +154,53 @@ export class EventRingWriter {
     return (this.pending.length - this.head) / EVENT_WORDS;
   }
 
+  /** Gestures whose expression waits for a quieter ring. */
+  get pendingExpressionCount(): number {
+    return this.expressions.size;
+  }
+
   /** false only when the event was dropped (ring full; never for a release). */
-  push(type: number, a: number, b: number, c: number): boolean {
+  push(head: number, a: number, b: number, c: number): boolean {
     this.flush();
-    const release = isReleaseEvent(type, a, b);
-    if (type === EVENT_PARAM_CHANGE) return ringPushRecord(this.ring, type, a, b, c);
-    if (this.pendingCount === 0 && ringPushRecordRaw(this.ring, type, a, b, c)) return true;
-    if (!release && this.pendingCount >= EVENT_PENDING_SOFT_LIMIT) {
+    const type = eventType(head);
+    if (type === EVENT_PARAM_CHANGE) return ringPushRecord(this.ring, head, a, b, c);
+    if (type === EVENT_EXPRESSION && (head & EVENT_EXPRESSION_PRELUDE) === 0) return this.pushExpression(head, a, b, c);
+    if (this.pendingCount === 0 && ringPushRecordRaw(this.ring, head, a, b, c)) return true;
+    if (!isReleaseEvent(head, a, b) && this.pendingCount >= EVENT_PENDING_SOFT_LIMIT) {
       Atomics.add(this.ring.header, RING_DROPPED, 1);
       return false;
     }
-    this.pending.push(type, a, b, c);
+    this.pending.push(head, a, b, c);
     this.requestFlush();
     return true;
   }
 
-  /** Writes queued records while the ring has room; true when the queue is empty afterwards. */
+  private pushExpression(head: number, a: number, b: number, c: number): boolean {
+    if (this.pendingCount === 0 && this.expressions.size === 0 && this.expressionFits()) {
+      return ringPushRecordRaw(this.ring, head, a, b, c);
+    }
+    if (!this.expressions.has(head) && this.expressions.size >= EVENT_PENDING_GESTURES) return false;
+    this.expressions.set(head, [a, b, c]);
+    this.requestFlush();
+    return true;
+  }
+
+  private expressionFits(): boolean {
+    return ringFreeWords(this.ring, EVENT_WORDS) * 2 > this.ring.words.length;
+  }
+
+  /** Writes what waits while the ring has room; true when nothing is left. */
   flush(): boolean {
+    if (!this.flushNotes()) return false;
+    for (const [head, [a, b, c]] of this.expressions) {
+      if (!this.expressionFits()) return false;
+      ringPushRecordRaw(this.ring, head, a, b, c);
+      this.expressions.delete(head);
+    }
+    return true;
+  }
+
+  private flushNotes(): boolean {
     while (this.head < this.pending.length) {
       const p = this.pending;
       if (!ringPushRecordRaw(this.ring, p[this.head], p[this.head + 1], p[this.head + 2], p[this.head + 3])) break;
@@ -182,8 +234,10 @@ export class EventRingWriter {
 /** 1024 records: a full second of dense QWERTY + script traffic between quanta. */
 export const EVENT_RING_WORDS = 1024 * EVENT_WORDS;
 
-/** Graph notes for the MIDI output, packed like _bespoke_drain_graph_notes. */
-export const MIDI_OUT_RING_WORDS = 1024;
+/** Words per graph note for the MIDI output: the _bespoke_drain_graph_notes record (MidiOutWire.h). */
+export const MIDI_OUT_WORDS = 4;
+/** 1024 records: an MPE performance of ten fingers through a chorder, between two 8 ms polls. */
+export const MIDI_OUT_RING_WORDS = 1024 * MIDI_OUT_WORDS;
 /** ~0.3 s of mono microphone at 48 kHz. */
 export const INPUT_RING_WORDS = 16384;
 
@@ -299,6 +353,11 @@ export function takePeak(status: StatusBlock, index: number): number {
 export function floatBits(value: number): number {
   bitsF[0] = value;
   return bitsI[0];
+}
+
+export function floatFromBits(bits: number): number {
+  bitsI[0] = bits;
+  return bitsF[0];
 }
 
 /**

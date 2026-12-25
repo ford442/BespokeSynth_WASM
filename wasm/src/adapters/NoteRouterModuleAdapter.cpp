@@ -74,6 +74,12 @@ namespace bespoke
          {
             const WasmNoteEvent& in = block.notes[n];
             writer.at(in);
+            if (isExpressionEvent(in))
+            {
+               // Leaves through every output (mergeNotes): only the note with this id takes it.
+               writer.pushExpression(in);
+               continue;
+            }
             if (in.pitch < 0 || in.pitch > 127)
                continue;
             int8_t& route = state.route[in.pitch];
@@ -86,7 +92,7 @@ namespace bespoke
             if (in.isNoteOn)
             {
                if (route >= 0) // retrigger: end the old note where it went
-                  writer.push(in.pitch, 0.0f, false, in.channel, route);
+                  writer.pushOff(in.pitch, in.channel, state.noteId[in.pitch], route);
                int target = 0;
                if (params.mode == 1)
                {
@@ -98,11 +104,12 @@ namespace bespoke
                   state.next = (target + 1) % outputs;
                }
                route = static_cast<int8_t>(target);
-               writer.push(in.pitch, in.velocity, true, in.channel, target, in.pitchBend);
+               state.noteId[in.pitch] = in.noteId;
+               writer.push(in.pitch, in.velocity, true, in.channel, target, in.pitchBend, gestureOf(in));
             }
-            else if (route >= 0)
+            else if (route >= 0 && state.noteId[in.pitch] == in.noteId)
             {
-               writer.push(in.pitch, 0.0f, false, in.channel, route);
+               writer.pushOff(in.pitch, in.channel, in.noteId, route);
                route = -1;
             }
          }

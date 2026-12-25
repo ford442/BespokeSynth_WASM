@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  EVENT_EXPRESSION,
+  EVENT_EXPRESSION_PRELUDE,
   EVENT_NOTE,
+  EVENT_NOTE_ID_SHIFT,
   EVENT_NOTE_ON_BIT,
   EVENT_PARAM_CHANGE,
+  EVENT_PENDING_GESTURES,
   EVENT_PENDING_SOFT_LIMIT,
   EVENT_RING_WORDS,
   EVENT_SCRIPT_CLEAR,
@@ -15,6 +19,7 @@ import {
   RING_DROPPED,
   RING_READ,
   createSabRing,
+  eventType,
   isReleaseEvent,
   ringDrainWords,
   type SabRing,
@@ -32,7 +37,7 @@ function drainRecords(ring: SabRing, count: number): number[][] {
 const noteOn = (pitch: number) => [EVENT_NOTE, pitch | EVENT_NOTE_ON_BIT, 0, 0] as const;
 const noteOff = (pitch: number) => [EVENT_NOTE, pitch, 0, 0] as const;
 
-test('releases are told apart from starts', () => {
+void test('releases are told apart from starts', () => {
   assert.equal(isReleaseEvent(...noteOff(60).slice(0, 3) as [number, number, number]), true);
   assert.equal(isReleaseEvent(EVENT_NOTE, 60 | EVENT_NOTE_ON_BIT, 0), false);
   assert.equal(isReleaseEvent(EVENT_SCRIPT_NOTE, 1, 60), true);
@@ -41,7 +46,7 @@ test('releases are told apart from starts', () => {
   assert.equal(isReleaseEvent(EVENT_PARAM_CHANGE, 0, 0), false);
 });
 
-test('a full ring never loses a note-off, and keeps the order', () => {
+void test('a full ring never loses a note-off, and keeps the order', () => {
   const ring = createSabRing(EVENT_RING_WORDS);
   const writer = new EventRingWriter(ring);
   const records = EVENT_RING_WORDS / EVENT_WORDS - 1; // one record stays empty
@@ -61,7 +66,7 @@ test('a full ring never loses a note-off, and keeps the order', () => {
   assert.deepEqual(drainRecords(ring, 8), [Array.from(noteOff(10)), Array.from(noteOn(10)), Array.from(noteOff(10))]);
 });
 
-test('note-ons are dropped (and counted) past the soft limit, releases are not', () => {
+void test('note-ons are dropped (and counted) past the soft limit, releases are not', () => {
   const ring = createSabRing(EVENT_RING_WORDS);
   const writer = new EventRingWriter(ring);
   const records = EVENT_RING_WORDS / EVENT_WORDS - 1;
@@ -76,7 +81,7 @@ test('note-ons are dropped (and counted) past the soft limit, releases are not',
   assert.equal(writer.pendingCount, 1 + (EVENT_PENDING_SOFT_LIMIT - 1) + 100);
 });
 
-test('control changes bypass the queue and report a full ring', () => {
+void test('control changes bypass the queue and report a full ring', () => {
   const ring = createSabRing(EVENT_RING_WORDS);
   const writer = new EventRingWriter(ring);
   const records = EVENT_RING_WORDS / EVENT_WORDS - 1;
@@ -90,7 +95,7 @@ test('control changes bypass the queue and report a full ring', () => {
   assert.deepEqual(drainRecords(ring, 4).map((r) => r[0]), [EVENT_NOTE, EVENT_PARAM_CHANGE]);
 });
 
-test('tick asks for another pass while records wait', () => {
+void test('tick asks for another pass while records wait', () => {
   const ring = createSabRing(EVENT_RING_WORDS);
   let requests = 0;
   const writer = new EventRingWriter(ring, () => {
@@ -108,4 +113,60 @@ test('tick asks for another pass while records wait', () => {
   writer.tick();
   assert.equal(requests, 2, 'queue empty: no more timers');
   assert.equal(drainRecords(ring, 4).length, 2);
+});
+
+const gesture = (noteId: number, value: number, flags = 0) =>
+  [EVENT_EXPRESSION | flags | (noteId << EVENT_NOTE_ID_SHIFT), value, 0, 0] as const;
+
+void test('a note id in the head changes neither the type nor what counts as a release', () => {
+  const head = EVENT_NOTE | (0x7fffff << EVENT_NOTE_ID_SHIFT);
+  assert.ok(head > 0, 'the largest id still fits a positive int32');
+  assert.equal(eventType(head), EVENT_NOTE);
+  assert.equal(isReleaseEvent(head, 60, 0), true);
+  assert.equal(isReleaseEvent(head, 60 | EVENT_NOTE_ON_BIT, 0), false);
+  assert.equal(isReleaseEvent(gesture(3, 0)[0], 0, 0), false);
+});
+
+void test('expression leaves half the ring to notes and keeps the latest value of each gesture', () => {
+  const ring = createSabRing(EVENT_RING_WORDS);
+  const writer = new EventRingWriter(ring);
+  const records = EVENT_RING_WORDS / EVENT_WORDS;
+  // The worklet is not reading (a suspended context): two fingers stream far more than fits.
+  for (let i = 0; i < records * 2; i += 1) {
+    assert.ok(writer.push(...gesture(1, i)));
+    assert.ok(writer.push(...gesture(2, i)));
+  }
+  assert.equal(writer.pendingExpressionCount, 2);
+  for (let i = 0; i < records / 2 - 1; i += 1) assert.ok(writer.push(...noteOn(i % 128)));
+  assert.equal(writer.pendingCount, 0, 'notes still went straight in');
+  assert.ok(writer.push(...noteOff(1)));
+  assert.equal(Atomics.load(ring.header, RING_DROPPED), 0);
+
+  assert.deepEqual(drainRecords(ring, records).at(-1), Array.from(noteOff(1)), 'and the release after them');
+  assert.equal(writer.flush(), true);
+  assert.deepEqual(
+    drainRecords(ring, 8).sort(([a], [b]) => a - b),
+    [Array.from(gesture(1, records * 2 - 1)), Array.from(gesture(2, records * 2 - 1))],
+    'then where each finger is now',
+  );
+  assert.ok(writer.push(...gesture(1, 5)));
+  assert.deepEqual(drainRecords(ring, 8), [Array.from(gesture(1, 5))], 'and back to going straight in');
+});
+
+void test('expression waiting for room is bounded, and a prelude stays with its note-on', () => {
+  const ring = createSabRing(EVENT_RING_WORDS);
+  const writer = new EventRingWriter(ring);
+  const records = EVENT_RING_WORDS / EVENT_WORDS - 1;
+  for (let i = 0; i < records; i += 1) writer.push(...noteOn(6));
+  for (let id = 1; id <= EVENT_PENDING_GESTURES; id += 1) assert.equal(writer.push(...gesture(id, id)), true);
+  assert.equal(writer.push(...gesture(EVENT_PENDING_GESTURES + 1, 1)), false);
+  writer.push(...gesture(9, 1, EVENT_EXPRESSION_PRELUDE));
+  writer.push(...noteOn(7));
+  drainRecords(ring, records);
+  writer.flush();
+  assert.deepEqual(drainRecords(ring, 3), [
+    Array.from(gesture(9, 1, EVENT_EXPRESSION_PRELUDE)),
+    Array.from(noteOn(7)),
+    Array.from(gesture(1, 1)),
+  ]);
 });

@@ -76,7 +76,7 @@ namespace bespoke
          for (int n = 0; n < context.noteCount; ++n)
          {
             const WasmNoteEvent& note = context.notes[n];
-            if (isPitchBendEvent(note) || note.pitch < 0 || note.pitch > 127)
+            if (!isNoteEvent(note) || note.pitch < 0 || note.pitch > 127)
                continue;
             bool& held = state.held[note.pitch];
             if (note.isNoteOn && note.velocity > 0.0f)

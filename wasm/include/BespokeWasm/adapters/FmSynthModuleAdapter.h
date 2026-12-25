@@ -39,6 +39,7 @@ namespace bespoke
          float modSustain = 0.3f;
          int voices = 8;
          int oversample = 0; // 0 off, 1 2x, 2 4x
+         dsp::ExpressionRouting expression;
       };
 
       struct FmVoice

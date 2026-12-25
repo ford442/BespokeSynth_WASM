@@ -113,7 +113,7 @@ export class QwertyPiano {
     return [...this.held.values()];
   }
 
-  private shiftOctave(delta: number): void {
+  shiftOctave(delta: number): void {
     // Held notes keep their pitch; their note-off uses the stored value.
     this.octave = Math.min(7, Math.max(0, this.octave + delta));
     this.onChange?.(this.getState());

@@ -49,8 +49,18 @@ namespace bespoke
             frameOffset = 0;
          }
 
-         /** A note on / off; a note-on starts at `pitchBend` semitones. */
-         void push(int pitch, float velocity, bool isNoteOn, int channel = 0, int outputPort = 0, float pitchBend = 0.0f)
+         /**
+          * A note on / off; a note-on starts at `pitchBend` semitones. `gesture` is the input note it
+          * was made from (gestureOf), so expression for that note reaches this one; a note-off needs
+          * the id its note-on had.
+          */
+         void push(int pitch,
+                   float velocity,
+                   bool isNoteOn,
+                   int channel = 0,
+                   int outputPort = 0,
+                   float pitchBend = 0.0f,
+                   const NoteGesture& gesture = {})
          {
             if (!valid() || count >= max)
                return;
@@ -63,8 +73,25 @@ namespace bespoke
             event.channel = channel;
             event.outputPort = outputPort;
             event.pitchBend = pitchBend;
+            event.noteId = gesture.noteId;
+            event.expression = gesture.expression;
             event.timeBeats = timeBeats;
             event.frameOffset = frameOffset;
+         }
+
+         void pushOff(int pitch, int channel, int noteId, int outputPort = 0)
+         {
+            push(pitch, 0.0f, false, channel, outputPort, 0.0f, { noteId, {} });
+         }
+
+         /** Passes an input Expression event on: its id reaches every note made from that gesture. */
+         void pushExpression(const WasmNoteEvent& in)
+         {
+            if (!valid() || count >= max)
+               return;
+            WasmNoteEvent& event = out[count++];
+            event = in;
+            event.outputPort = 0;
          }
 
          /** A new bend for the note sounding at `pitch` (NoteEventKind::PitchBend). */

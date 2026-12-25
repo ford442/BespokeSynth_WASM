@@ -14,6 +14,7 @@
 
 #include "BespokeWasm/AudioGraphTypes.h"
 #include "BespokeWasm/DspSimd.h"
+#include "BespokeWasm/NoteExpression.h"
 #include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/ResourceLifetime.h"
 #include "BespokeWasm/WasmParams.h"
@@ -64,6 +65,8 @@ namespace bespoke
          Note = 0, // note on / off
          /** New bend for the sounding note at `pitch` (pitchBend; velocity and isNoteOn unused). */
          PitchBend = 1,
+         /** New expression for every note of gesture `noteId` (pitch and velocity unused). */
+         Expression = 2,
       };
 
       struct WasmNoteEvent
@@ -88,6 +91,13 @@ namespace bespoke
           * starting at frame 0 of its call.
           */
          int frameOffset = 0;
+         /**
+          * The gesture this event belongs to (NoteExpression.h), 0 for a note without expression. A
+          * processor copies it to the notes it generates, and gives a note-off the id of its note-on.
+          */
+         int noteId = 0;
+         /** What a note-on with an id starts at, or the new values of an Expression event. */
+         NoteExpression expression{};
       };
 
       /** A note on / off at `beat` (the engine places it on its frame). */
@@ -115,6 +125,22 @@ namespace bespoke
       inline bool isPitchBendEvent(const WasmNoteEvent& event)
       {
          return event.kind == NoteEventKind::PitchBend;
+      }
+
+      inline NoteGesture gestureOf(const WasmNoteEvent& event)
+      {
+         return { event.noteId, event.expression };
+      }
+
+      inline bool isExpressionEvent(const WasmNoteEvent& event)
+      {
+         return event.kind == NoteEventKind::Expression;
+      }
+
+      /** A note on or off: the only events isNoteOn and velocity mean anything for. */
+      inline bool isNoteEvent(const WasmNoteEvent& event)
+      {
+         return event.kind == NoteEventKind::Note;
       }
 
       struct WasmPulseEvent

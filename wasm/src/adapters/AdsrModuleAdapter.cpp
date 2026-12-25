@@ -63,7 +63,7 @@ namespace bespoke
          for (int n = 0; n < context.noteCount; ++n)
          {
             const WasmNoteEvent& note = context.notes[n];
-            if (isPitchBendEvent(note))
+            if (!isNoteEvent(note))
                continue;
             if (note.isNoteOn)
             {

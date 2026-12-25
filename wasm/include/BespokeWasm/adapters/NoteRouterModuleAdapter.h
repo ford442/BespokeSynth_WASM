@@ -35,6 +35,7 @@ namespace bespoke
       {
          int8_t route[128]; // output a sounding pitch went to, -1 = not sounding
          int next = 0; // round-robin cursor
+         int noteId[128]{}; // gesture of the sounding note
          NoteRouterRuntimeState()
          {
             for (int8_t& r : route)
