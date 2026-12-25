@@ -15,7 +15,11 @@
 #include "BespokeWasm/SdfFont.h"
 #include "BespokeWasm/generated/WgslSources.inc"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <utility>
 
 namespace bespoke
 {
@@ -61,10 +65,54 @@ namespace bespoke
             return wgpuDeviceCreateBuffer(device, &desc);
          }
 
+         // What a frame of the canvas cannot do without: background, cables, module panels and text.
+         // These are compiled first and the app starts drawing when they are there; meters, sliders
+         // and the analyzer follow within a few frames.
+         constexpr BatchPipeline kBasicPipelines[] = {
+            BatchPipeline::Solid,
+            BatchPipeline::SdfShape,
+            BatchPipeline::SdfText,
+            BatchPipeline::PixelText,
+            BatchPipeline::AaStroke,
+            BatchPipeline::DotGrid,
+            BatchPipeline::CableGlow,
+            BatchPipeline::CableCore,
+         };
+
+         bool isBasic(BatchPipeline pipeline)
+         {
+            return std::find(std::begin(kBasicPipelines), std::end(kBasicPipelines), pipeline) != std::end(kBasicPipelines);
+         }
+
+         /** render2d.wgsl for this canvas: the output colour mode is a constant, not a branch per pixel. */
+         std::string render2dSource(CanvasColorMode mode)
+         {
+            std::string source = kRender2DWgsl;
+            constexpr const char* kDefault = "const OUTPUT_COLOR_MODE: u32 = 0u;";
+            const size_t at = source.find(kDefault);
+            if (at == std::string::npos)
+               printf("WebGPURenderer: render2d.wgsl has no OUTPUT_COLOR_MODE; drawing sRGB\n");
+            else
+               source.replace(at, strlen(kDefault),
+                              "const OUTPUT_COLOR_MODE: u32 = " + std::to_string(static_cast<int>(mode)) + "u;");
+            return source;
+         }
+
+         std::string pipelineError(WGPUCreatePipelineAsyncStatus status, WGPUStringView message)
+         {
+            if (status == WGPUCreatePipelineAsyncStatus_Success)
+               return {};
+            if (message.data && message.length > 0)
+               return std::string(message.data, message.length);
+            return "pipeline creation failed (status " + std::to_string(static_cast<int>(status)) + ")";
+         }
+
       } // namespace
 
       WebGPURenderer::~WebGPURenderer()
       {
+         if (mPipelineOwner)
+            mPipelineOwner->owner = nullptr;
          if (mBindGroup)
             wgpuBindGroupRelease(mBindGroup);
          if (mBindGroupLayout)
@@ -102,17 +150,102 @@ namespace bespoke
          if (!mContext.isInitialized())
             return false;
 
+         mPipelineOwner = std::make_shared<PipelineOwner>();
+         mPipelineOwner->owner = this;
          createPipelines();
          createTextAtlas();
-         createAnalyzer();
+         if (mContext.gpuAnalyzerSupported())
+            createAnalyzer();
          createBuffers();
-         return pipelineFor(BatchPipeline::Solid) != nullptr;
+         return true;
+      }
+
+      void WebGPURenderer::whenReady(std::function<void(bool, const std::string&)> onReady, std::function<void()> onProgress)
+      {
+         mOnReady = std::move(onReady);
+         mOnProgress = std::move(onProgress);
+         if (mPendingBasicPipelines == 0)
+            reportReady();
+      }
+
+      void WebGPURenderer::reportReady()
+      {
+         if (!mOnReady)
+            return;
+         // The callback may destroy this renderer: nothing of it is touched afterwards.
+         const auto onReady = std::move(mOnReady);
+         mOnReady = nullptr;
+         const std::string error = mPipelineError;
+         onReady(error.empty(), error);
+      }
+
+      void WebGPURenderer::renderPipelineCallback(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline,
+                                                  WGPUStringView message, void* userdata1, void* userdata2)
+      {
+         (void)userdata2;
+         const std::unique_ptr<PipelineRequest> request(static_cast<PipelineRequest*>(userdata1));
+         if (WebGPURenderer* owner = request->target->owner)
+            owner->onRenderPipeline(request->which, pipeline, pipelineError(status, message));
+         else if (pipeline)
+            wgpuRenderPipelineRelease(pipeline);
+      }
+
+      void WebGPURenderer::analyzerPipelineCallback(WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline,
+                                                    WGPUStringView message, void* userdata1, void* userdata2)
+      {
+         (void)userdata2;
+         const std::unique_ptr<PipelineRequest> request(static_cast<PipelineRequest*>(userdata1));
+         if (WebGPURenderer* owner = request->target->owner)
+            owner->onAnalyzerPipeline(pipeline, pipelineError(status, message));
+         else if (pipeline)
+            wgpuComputePipelineRelease(pipeline);
+      }
+
+      void WebGPURenderer::onRenderPipeline(BatchPipeline which, WGPURenderPipeline pipeline, const std::string& error)
+      {
+         const size_t index = static_cast<size_t>(which);
+         const bool ok = pipeline != nullptr && error.empty();
+         mPipelines[index] = pipeline;
+         mPipelineStates[index] = ok ? PipelineState::Ready : PipelineState::Unavailable;
+         --mPendingPipelines;
+         if (!ok)
+         {
+            printf("WebGPURenderer: %s failed to compile: %s\n", batchPipelineEntryPoint(which), error.c_str());
+            // Visible in getGpuHealth(): the app runs on, drawing this widget as a plain rect.
+            GpuErrorCounter::record(mContext.getErrorCallbackToken());
+         }
+         if (isBasic(which))
+         {
+            if (!ok && mPipelineError.empty())
+               mPipelineError = std::string(batchPipelineEntryPoint(which)) + ": " + error;
+            if (--mPendingBasicPipelines == 0)
+            {
+               reportReady();
+               return;
+            }
+         }
+         if (mOnProgress)
+            mOnProgress();
+      }
+
+      void WebGPURenderer::onAnalyzerPipeline(WGPUComputePipeline pipeline, const std::string& error)
+      {
+         mAnalyzerPipeline = pipeline;
+         --mPendingPipelines;
+         if (!error.empty())
+         {
+            printf("WebGPURenderer: the analyzer FFT failed to compile, using the CPU: %s\n", error.c_str());
+            GpuErrorCounter::record(mContext.getErrorCallbackToken());
+         }
+         if (mOnProgress)
+            mOnProgress();
       }
 
       void WebGPURenderer::createPipelines()
       {
          WGPUDevice device = mContext.getDevice();
-         WGPUShaderModule shaderModule = createWgslModule(device, kRender2DWgsl, "render2d.wgsl");
+         const std::string source = render2dSource(mContext.colorMode());
+         WGPUShaderModule shaderModule = createWgslModule(device, source.c_str(), "render2d.wgsl");
 
          WGPUVertexAttribute attributes[4] = {};
          attributes[0].format = WGPUVertexFormat_Float32x2; // position
@@ -136,10 +269,16 @@ namespace bespoke
 
          // One bind group shared by every render pipeline; its rows are kRender2DBindings, the table
          // WebGL2Renderer binds the generated GLSL through.
+         // Without the analyzer (a compatibility device) nothing reads the storage buffers, and the
+         // fragment stage may not allow any.
+         const bool analyzer = mContext.gpuAnalyzerSupported();
          WGPUBindGroupLayoutEntry entries[kRender2DBindingCount] = {};
-         for (size_t i = 0; i < kRender2DBindingCount; ++i)
+         size_t entryCount = 0;
+         for (const ShaderBindingSlot& slot : kRender2DBindings)
          {
-            const ShaderBindingSlot& slot = kRender2DBindings[i];
+            if (slot.kind == ShaderResourceKind::ReadOnlyStorage && !analyzer)
+               continue;
+            const size_t i = entryCount++;
             entries[i].binding = slot.binding;
             entries[i].visibility = toWgpuStages(slot.stages);
             switch (slot.kind)
@@ -162,7 +301,7 @@ namespace bespoke
          }
 
          WGPUBindGroupLayoutDescriptor bindGroupLayoutDesc = {};
-         bindGroupLayoutDesc.entryCount = kRender2DBindingCount;
+         bindGroupLayoutDesc.entryCount = entryCount;
          bindGroupLayoutDesc.entries = entries;
          mBindGroupLayout = wgpuDeviceCreateBindGroupLayout(device, &bindGroupLayoutDesc);
 
@@ -203,10 +342,28 @@ namespace bespoke
          pipelineDesc.multisample.count = 1;
          pipelineDesc.multisample.mask = ~0u;
 
+         const auto compile = [&](BatchPipeline which)
+         {
+            const char* entryPoint = batchPipelineEntryPoint(which);
+            pipelineDesc.label = s(entryPoint);
+            fragmentState.entryPoint = s(entryPoint);
+            mPipelineStates[static_cast<size_t>(which)] = PipelineState::Compiling;
+            ++mPendingPipelines;
+            WGPUCreateRenderPipelineAsyncCallbackInfo callback = WGPU_CREATE_RENDER_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
+            callback.mode = WGPUCallbackMode_AllowSpontaneous;
+            callback.callback = renderPipelineCallback;
+            callback.userdata1 = new PipelineRequest{ mPipelineOwner, which };
+            wgpuDeviceCreateRenderPipelineAsync(device, &pipelineDesc, callback);
+         };
+         mPendingBasicPipelines = static_cast<int>(std::size(kBasicPipelines));
+         for (const BatchPipeline which : kBasicPipelines)
+            compile(which);
          for (size_t i = 0; i < mPipelines.size(); ++i)
          {
-            fragmentState.entryPoint = s(batchPipelineEntryPoint(static_cast<BatchPipeline>(i)));
-            mPipelines[i] = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
+            const BatchPipeline which = static_cast<BatchPipeline>(i);
+            const bool live = which == BatchPipeline::LiveWaveform || which == BatchPipeline::LiveSpectrum;
+            if (!isBasic(which) && (analyzer || !live))
+               compile(which);
          }
 
          wgpuShaderModuleRelease(shaderModule);
@@ -304,7 +461,12 @@ namespace bespoke
          pipelineDesc.layout = pipelineLayout;
          pipelineDesc.compute.module = module;
          pipelineDesc.compute.entryPoint = s("cs_spectrum");
-         mAnalyzerPipeline = wgpuDeviceCreateComputePipeline(device, &pipelineDesc);
+         ++mPendingPipelines;
+         WGPUCreateComputePipelineAsyncCallbackInfo callback = WGPU_CREATE_COMPUTE_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
+         callback.mode = WGPUCallbackMode_AllowSpontaneous;
+         callback.callback = analyzerPipelineCallback;
+         callback.userdata1 = new PipelineRequest{ mPipelineOwner, BatchPipeline::Count };
+         wgpuDeviceCreateComputePipelineAsync(device, &pipelineDesc, callback);
 
          WGPUBindGroupEntry groupEntries[3] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                                 WGPU_BIND_GROUP_ENTRY_INIT };
@@ -337,9 +499,12 @@ namespace bespoke
 
          // The resource behind each kRender2DBindings row, by its WGSL name.
          WGPUBindGroupEntry entries[kRender2DBindingCount];
-         for (size_t i = 0; i < kRender2DBindingCount; ++i)
+         size_t entryCount = 0;
+         for (const ShaderBindingSlot& slot : kRender2DBindings)
          {
-            const ShaderBindingSlot& slot = kRender2DBindings[i];
+            if (slot.kind == ShaderResourceKind::ReadOnlyStorage && !mContext.gpuAnalyzerSupported())
+               continue;
+            const size_t i = entryCount++;
             entries[i] = WGPU_BIND_GROUP_ENTRY_INIT;
             entries[i].binding = slot.binding;
             if (std::strcmp(slot.name, "uniforms") == 0)
@@ -356,7 +521,7 @@ namespace bespoke
 
          WGPUBindGroupDescriptor bindGroupDesc = {};
          bindGroupDesc.layout = mBindGroupLayout;
-         bindGroupDesc.entryCount = kRender2DBindingCount;
+         bindGroupDesc.entryCount = entryCount;
          bindGroupDesc.entries = entries;
          mBindGroup = wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
       }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <webgpu/webgpu.h>
+#include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/GpuErrorCounter.h"
 #include "BespokeWasm/GpuPassTimer.h"
 #include <cstdint>
@@ -43,10 +44,25 @@ public:
    void assignDevice(WGPUDevice device);
    void notifyComplete(bool success);
 
-   // width/height are logical (CSS) pixels; the backing surface is configured
-   // at width*devicePixelRatio x height*devicePixelRatio so rendering is sharp
-   // on HiDPI displays while all layout/hit-testing math stays in CSS pixels.
-   void resize(int width, int height);
+   // The size of the backing store in physical pixels, as the host set it on the canvas.
+   // Configures the surface (before the device exists it is only remembered).
+   void resize(int pixelWidth, int pixelHeight);
+   int width() const { return mWidth; }
+   int height() const { return mHeight; }
+   /** Largest canvas side the device can present (0 before the device exists). */
+   int maxCanvasSize() const { return mMaxTextureDimension; }
+
+   // Canvas colour space (?color=p3|hdr). Set before initializeAsync.
+   void setColorMode(bespoke::wasm::CanvasColorMode mode) { mColorMode = mode; }
+   bespoke::wasm::CanvasColorMode colorMode() const { return mColorMode; }
+
+   // Where no core adapter exists (older GPUs through OpenGL ES or D3D11), a compatibility one is
+   // asked for once; false when that has been tried.
+   bool requestCompatibilityAdapter();
+   bool usesCompatibilityAdapter() const { return mCompatibilityAdapter; }
+   // Whether the device can run the analyzer FFT and read its buffers in fragment shaders.
+   void setGpuAnalyzerSupported(bool supported) { mGpuAnalyzerSupported = supported; }
+   bool gpuAnalyzerSupported() const { return mGpuAnalyzerSupported; }
 
    // Render Pass Management. Screenshots read the canvas itself (toDataURL in the
    // same task as the frame), so there is no GPU readback here.
@@ -97,8 +113,9 @@ private:
 
    // Release helpers
    void releaseGpuResources();
-   // Configure the surface again at the canvas's current CSS size and devicePixelRatio.
-   void reconfigureSurface();
+   void requestAdapter(WGPUFeatureLevel featureLevel);
+   // Configure the surface at the size last passed to resize(), within the device's limit.
+   void configureSurface();
 
    WGPUInstance mInstance = nullptr;
    WGPUAdapter mAdapter = nullptr;
@@ -106,6 +123,9 @@ private:
    WGPUQueue mQueue = nullptr;
    WGPUSurface mSurface = nullptr;
    WGPUTextureFormat mFormat = WGPUTextureFormat_BGRA8Unorm;
+   bespoke::wasm::CanvasColorMode mColorMode = bespoke::wasm::CanvasColorMode::Srgb;
+   bool mCompatibilityAdapter = false;
+   bool mGpuAnalyzerSupported = true;
    bool mDeviceLost = false;
    bool mTearingDown = false;
    GpuErrorCounter mUncapturedErrorCount;
@@ -123,11 +143,10 @@ private:
    WGPUTextureView mCurrentView = nullptr;
    WGPURenderPassEncoder mCurrentPass = nullptr;
 
-   // Physical (device) pixel dimensions of the configured surface — this is
-   // width/height passed to resize() multiplied by devicePixelRatio.
+   // The configured surface, in physical pixels.
    int mWidth = 0;
    int mHeight = 0;
-   // Logical size last passed to resize(), the fallback when the canvas has no CSS size.
-   int mLogicalWidth = 0;
-   int mLogicalHeight = 0;
+   int mRequestedWidth = 800;
+   int mRequestedHeight = 600;
+   int mMaxTextureDimension = 0;
 };

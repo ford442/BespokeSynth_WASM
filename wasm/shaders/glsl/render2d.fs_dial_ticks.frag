@@ -10,31 +10,67 @@ struct VertexOutput {
     vec4 color;
     vec4 shape;
 };
-const float PI = 3.1415927;
-const float TWO_PI = 6.2831855;
-
 smooth in vec2 _vs2fs_location0;
 smooth in vec4 _vs2fs_location1;
 smooth in vec4 _vs2fs_location2;
 layout(location = 0) out vec4 _fs2p_location0;
 
+vec3 srgb_to_linear(vec3 c) {
+    return mix(pow(((c + vec3(0.055)) / vec3(1.055)), vec3(2.4)), (c / vec3(12.92)), lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 linear_to_srgb(vec3 c_1) {
+    return mix(((1.055 * pow(c_1, vec3(0.41666666))) - vec3(0.055)), (c_1 * 12.92), lessThanEqual(c_1, vec3(0.0031308)));
+}
+
+vec4 present(vec4 color) {
+    if (true) {
+        return color;
+    }
+    vec3 _e8 = srgb_to_linear(clamp(color.xyz, vec3(0.0), vec3(1.0)));
+    vec3 p3_ = vec3(dot(_e8, vec3(0.8224621, 0.177538, 0.0)), dot(_e8, vec3(0.0331941, 0.9668058, 0.0)), dot(_e8, vec3(0.0170827, 0.0723974, 0.9105199)));
+    vec3 _e30 = linear_to_srgb(clamp(p3_, vec3(0.0), vec3(1.0)));
+    return vec4(_e30, color.w);
+}
+
+float pixel_size(float v) {
+    float _e1 = dFdx(v);
+    float _e2 = dFdy(v);
+    return max(length(vec2(_e1, _e2)), 0.0001);
+}
+
+float edge_coverage(float d, float pixel) {
+    return clamp((0.5 - (d / pixel)), 0.0, 1.0);
+}
+
+float rounded_box_coverage(vec2 p, vec2 half_size, float radius, float pixel_1) {
+    vec2 q = ((abs(p) - half_size) + vec2(radius));
+    float d_1 = ((length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0)) - radius);
+    float _e19 = edge_coverage(d_1, pixel_1);
+    return _e19;
+}
+
+vec2 widget_offset(VertexOutput input_1) {
+    return ((input_1.texcoord - vec2(0.5)) * input_1.shape.xy);
+}
+
 void main() {
     VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
-    vec4 color = vec4(0.0);
-    vec2 center = vec2(0.5, 0.5);
-    vec2 toCenter = (input_.texcoord - center);
-    float dist = length(toCenter);
-    float angle = atan(toCenter.y, toCenter.x);
-    float tickAngle = (TWO_PI / 11.0);
-    float validRange = (step(2.3561945, (angle + PI)) * step((angle + PI), 7.0685835));
-    float tickPos = fract(((angle + PI) / tickAngle));
-    float tick = smoothstep(0.05, 0.0, ((abs((tickPos - 0.5)) * 2.0) - (1.0 - 0.05)));
-    float inRing = (step(0.42, dist) * step(dist, 0.48));
-    color = input_.color;
-    float _e46 = color.w;
-    color.w = ((_e46 * tick) * inRing);
-    vec4 _e49 = color;
-    _fs2p_location0 = _e49;
+    vec2 _e1 = widget_offset(input_);
+    float size = min(input_.shape.x, input_.shape.y);
+    float _e8 = pixel_size(_e1.x);
+    float angle = atan(_e1.x, -(_e1.y));
+    float nearest = (clamp(roundEven((angle / 0.4712389)), -5.0, 5.0) * 0.4712389);
+    vec2 direction = vec2(sin(nearest), -(cos(nearest)));
+    float along = dot(_e1, direction);
+    float across = ((_e1.x * direction.y) - (_e1.y * direction.x));
+    vec2 half_size_1 = vec2((size * 0.03), max((size * 0.01), (_e8 * 0.5)));
+    float _e45 = rounded_box_coverage(vec2((along - (size * 0.45)), across), half_size_1, 0.0, _e8);
+    if ((_e45 <= 0.0)) {
+        discard;
+    }
+    vec4 _e54 = present(vec4(input_.color.xyz, (input_.color.w * _e45)));
+    _fs2p_location0 = _e54;
     return;
 }
 

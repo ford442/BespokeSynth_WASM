@@ -48,6 +48,14 @@ EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void);
 // 0 = low power (default), 1 = high performance. Read when the renderer is created.
 EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_power_preference(int preference);
 EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_power_preference(void);
+// Canvas colour space on WebGPU (?color=): 0 = sRGB (default), 1 = display-p3, 2 = display-p3 with
+// extended tone mapping. Set before bespoke_init; the getter answers 0 on WebGL2.
+EMSCRIPTEN_KEEPALIVE void bespoke_set_color_mode(int mode);
+EMSCRIPTEN_KEEPALIVE int bespoke_get_color_mode(void);
+// Shader pipelines still compiling: init completes with the basic ones, the rest follow.
+EMSCRIPTEN_KEEPALIVE int bespoke_get_pending_pipeline_count(void);
+// 1 when no core WebGPU adapter was found and a compatibility one is drawing.
+EMSCRIPTEN_KEEPALIVE int bespoke_uses_compatibility_adapter(void);
 // ?gpuProfile=1: 1 requests timestamp-query at the next WebGPU init (only if the adapter has it).
 EMSCRIPTEN_KEEPALIVE void bespoke_set_gpu_profiling(int enabled);
 // 0 = off, 1 = asked for but unavailable (no timestamp-query, or WebGL2), 2 = timing passes.
@@ -55,7 +63,11 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_gpu_profiling_state(void);
 // One stat of a timed pass (GpuPass: 0 main 2D render pass, 1 analyzer FFT compute pass).
 // field: 0 last ms, 1 average ms, 2 max ms, 3 sample count. -1 for an unknown pass or field.
 EMSCRIPTEN_KEEPALIVE double bespoke_get_gpu_pass_timing(int pass, int field);
-EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height);
+// The only way the canvas size gets here: layout size in CSS pixels, the exact backing store the
+// host gave the canvas, and backing pixels per CSS pixel. Call it before bespoke_init too.
+EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height, int pixelWidth, int pixelHeight, float pixelRatio);
+// Largest canvas side the GPU can draw to (maxTextureDimension2D / GL_MAX_TEXTURE_SIZE); 0 until known.
+EMSCRIPTEN_KEEPALIVE int bespoke_get_max_canvas_size(void);
 
 // Host-layer diagnostics (single input/render path verification)
 EMSCRIPTEN_KEEPALIVE void bespoke_reset_host_counters(void);

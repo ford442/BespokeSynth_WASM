@@ -15,6 +15,7 @@ import { PatchSessionController, missingSamplesNotice } from '../patch/patchSess
 import { recoveryEnabled } from '../patch/startup';
 import { bespokeWindow } from './browserWindow';
 import { CanvasHost } from './canvasHost';
+import type { CanvasSize } from './canvasSize';
 import {
   InitProgressController,
   WEBGL2_INIT_STEPS,
@@ -194,6 +195,10 @@ export class BespokeSynthApp {
     });
   }
 
+  getCanvasSize(): CanvasSize {
+    return this.canvasHost.size;
+  }
+
   /** The header (transport, patch name, File menu, Settings) and the audio status chip. */
   private setupPanels(): void {
     const { rendererBackend } = this.canvasHost;
@@ -209,6 +214,8 @@ export class BespokeSynthApp {
       rendererBackend,
       audioBackendChoice: this.audio.choice,
       getModule: () => this.module,
+      renderScale: this.canvasHost.renderScale,
+      onRenderScale: (scale) => this.canvasHost.setRenderScale(scale),
       onScreenshot: () => void this.captureScreenshot(),
       confirmLeave,
       live: this.live,

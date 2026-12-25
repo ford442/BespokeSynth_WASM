@@ -1,13 +1,10 @@
 #include "BespokeWasm/WebGPUContext.h"
 #include "BespokeWasm/GpuContextUtils.h"
-#include "CanvasSize.h"
 #include <iostream>
 #include <cstdio>
-#include <cmath>
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #include <cstring>
-#include <cassert>
 #include <algorithm>
 
 // --- WebGPU Callbacks ---
@@ -153,10 +150,30 @@ static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatu
          constexpr uint32_t kDefaultMaxTextureDimension2D = 8192;
          WGPULimits requiredLimits = WGPU_LIMITS_INIT;
          WGPULimits adapterLimits = WGPU_LIMITS_INIT;
-         if (wgpuAdapterGetLimits(adapter, &adapterLimits) == WGPUStatus_Success &&
-             adapterLimits.maxTextureDimension2D > kDefaultMaxTextureDimension2D)
-         {
+         WGPUCompatibilityModeLimits adapterStageLimits = WGPU_COMPATIBILITY_MODE_LIMITS_INIT;
+         WGPUCompatibilityModeLimits requiredStageLimits = WGPU_COMPATIBILITY_MODE_LIMITS_INIT;
+         adapterLimits.nextInChain = &adapterStageLimits.chain;
+         const bool limitsKnown = wgpuAdapterGetLimits(adapter, &adapterLimits) == WGPUStatus_Success;
+         if (limitsKnown && adapterLimits.maxTextureDimension2D > kDefaultMaxTextureDimension2D)
             requiredLimits.maxTextureDimension2D = adapterLimits.maxTextureDimension2D;
+
+         // A compatibility device starts from lower defaults (128 compute invocations, possibly no
+         // storage buffers in fragment shaders), so what the GPU analyzer uses is asked for by name.
+         // An adapter that cannot give it draws the analyzer from CPU data, as WebGL2 does.
+         if (context->usesCompatibilityAdapter())
+         {
+            const bool analyzer = limitsKnown &&
+                                  bespoke::wasm::analyzerFitsLimits(adapterStageLimits.maxStorageBuffersInFragmentStage,
+                                                                    adapterLimits.maxComputeInvocationsPerWorkgroup,
+                                                                    adapterLimits.maxComputeWorkgroupSizeX);
+            context->setGpuAnalyzerSupported(analyzer);
+            if (analyzer)
+            {
+               requiredLimits.nextInChain = &requiredStageLimits.chain;
+               requiredStageLimits.maxStorageBuffersInFragmentStage = bespoke::wasm::kAnalyzerFragmentStorageBuffers;
+               requiredLimits.maxComputeInvocationsPerWorkgroup = bespoke::wasm::kAnalyzerWorkgroupSize;
+               requiredLimits.maxComputeWorkgroupSizeX = bespoke::wasm::kAnalyzerWorkgroupSize;
+            }
          }
 
          // No features are required. timestamp-query is requested only for ?gpuProfile=1 and
@@ -199,6 +216,10 @@ static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatu
 
          wgpuAdapterRequestDevice(adapter, &deviceDesc, deviceCallbackInfo);
       }
+   }
+   else if (context && context->requestCompatibilityAdapter())
+   {
+      printf("WebGPUContext: no core adapter; asking for a compatibility one\n");
    }
    else
    {
@@ -325,7 +346,24 @@ bool WebGPUContext::initializeAsync(const char* selector, std::function<void(boo
    printf("WebGPUContext: Surface created for selector: %s\n", selector);
 
    // 3. Adapter request (asynchronous)
-   WGPURequestAdapterOptions adapterOpts = {};
+   requestAdapter(WGPUFeatureLevel_Core);
+   printf("WebGPUContext: Adapter request submitted (async)\n");
+   return true;
+}
+
+bool WebGPUContext::requestCompatibilityAdapter()
+{
+   if (mCompatibilityAdapter || !mInstance || mTearingDown)
+      return false;
+   mCompatibilityAdapter = true;
+   requestAdapter(WGPUFeatureLevel_Compatibility);
+   return true;
+}
+
+void WebGPUContext::requestAdapter(WGPUFeatureLevel featureLevel)
+{
+   WGPURequestAdapterOptions adapterOpts = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
+   adapterOpts.featureLevel = featureLevel;
    adapterOpts.compatibleSurface = mSurface;
    // The canvas only redraws when something changes (bespoke_render_if_needed), so the low-power
    // adapter is the default; high performance is opt-in (see setHighPerformance).
@@ -342,9 +380,6 @@ bool WebGPUContext::initializeAsync(const char* selector, std::function<void(boo
    callbackInfo.userdata2 = nullptr;
 
    wgpuInstanceRequestAdapter(mInstance, &adapterOpts, callbackInfo);
-
-   printf("WebGPUContext: Adapter request submitted (async)\n");
-   return true;
 }
 
 void WebGPUContext::pushErrorScopes()
@@ -425,18 +460,19 @@ void WebGPUContext::onDeviceReady()
    if (!capsOk)
       printf("WebGPUContext: WARNING - wgpuSurfaceGetCapabilities failed, keeping format %d\n", (int)mFormat);
    mFormat = bespoke::wasm::chooseSurfaceFormat(capsOk, caps.formats, caps.formatCount, mFormat);
-   printf("WebGPUContext: Selected preferred surface format: %d\n", (int)mFormat);
+   // Every device can present rgba16float; extended tone mapping needs its range above 1.0.
+   if (mColorMode == bespoke::wasm::CanvasColorMode::ExtendedP3)
+      mFormat = WGPUTextureFormat_RGBA16Float;
+   printf("WebGPUContext: Surface format: %d\n", (int)mFormat);
    if (capsOk)
       wgpuSurfaceCapabilitiesFreeMembers(caps);
 
-   // Get current canvas size and configure surface
+   WGPULimits limits = WGPU_LIMITS_INIT;
+   if (wgpuDeviceGetLimits(mDevice, &limits) == WGPUStatus_Success)
+      mMaxTextureDimension = static_cast<int>(limits.maxTextureDimension2D);
+
    printf("WebGPUContext: Configuring surface...\n");
-   const auto size = bespoke::wasm::currentCanvasCssSize(mCanvasSelector.c_str(),
-                                                         mLogicalWidth > 0 ? mLogicalWidth : 800,
-                                                         mLogicalHeight > 0 ? mLogicalHeight : 600);
-   if (size.usedFallback)
-      printf("WebGPUContext: WARNING - Invalid canvas size, using defaults\n");
-   resize(size.width, size.height);
+   configureSurface();
 
    printf("WebGPUContext: Device ready, initialization complete\n");
    if (mOnComplete)
@@ -485,22 +521,24 @@ void WebGPUContext::notifyDeviceLost(const char* reason)
    (void)reason;
 }
 
-void WebGPUContext::resize(int width, int height)
+void WebGPUContext::resize(int pixelWidth, int pixelHeight)
 {
-   mLogicalWidth = width;
-   mLogicalHeight = height;
+   mRequestedWidth = pixelWidth;
+   mRequestedHeight = pixelHeight;
+   configureSurface();
+}
+
+void WebGPUContext::configureSurface()
+{
    if (!mDevice || !mSurface)
       return;
 
-   // width/height are logical (CSS) pixels; configure the surface at the
-   // physical (device) pixel size so the canvas backing store matches the
-   // display's actual resolution instead of blurring on HiDPI screens.
-   const double dpr = bespoke::wasm::currentDevicePixelRatio();
-   mWidth = bespoke::wasm::physicalPixels(width, dpr);
-   mHeight = bespoke::wasm::physicalPixels(height, dpr);
+   mWidth = bespoke::wasm::clampToTextureLimit(mRequestedWidth, mMaxTextureDimension);
+   mHeight = bespoke::wasm::clampToTextureLimit(mRequestedHeight, mMaxTextureDimension);
 
    // Screenshots read the canvas (toDataURL in the rendering task), so the surface needs
    // no CopySrc. Opaque matches WebGL2 (alpha:false): the page never shows through.
+   // Configuring also writes canvas.width/height, which are already this size.
    WGPUSurfaceConfiguration config = {};
    config.device = mDevice;
    config.format = mFormat;
@@ -510,14 +548,16 @@ void WebGPUContext::resize(int width, int height)
    config.presentMode = WGPUPresentMode_Fifo;
    config.alphaMode = WGPUCompositeAlphaMode_Opaque;
 
-   wgpuSurfaceConfigure(mSurface, &config);
-}
+   WGPUSurfaceColorManagement color = WGPU_SURFACE_COLOR_MANAGEMENT_INIT;
+   if (mColorMode != bespoke::wasm::CanvasColorMode::Srgb)
+   {
+      color.colorSpace = WGPUPredefinedColorSpace_DisplayP3;
+      color.toneMappingMode = mColorMode == bespoke::wasm::CanvasColorMode::ExtendedP3 ? WGPUToneMappingMode_Extended
+                                                                                       : WGPUToneMappingMode_Standard;
+      config.nextInChain = &color.chain;
+   }
 
-void WebGPUContext::reconfigureSurface()
-{
-   const auto size = bespoke::wasm::currentCanvasCssSize(mCanvasSelector.c_str(), mLogicalWidth, mLogicalHeight);
-   if (size.width > 0 && size.height > 0)
-      resize(size.width, size.height);
+   wgpuSurfaceConfigure(mSurface, &config);
 }
 
 WGPURenderPassEncoder WebGPUContext::beginFrame()
@@ -540,11 +580,10 @@ WGPURenderPassEncoder WebGPUContext::beginFrame()
 
    if (mNeedsReconfigure)
    {
-      // A prior frame reported SuccessSuboptimal (canvas resized, DPR changed,
-      // etc.); reconfigure against the current CSS size before requesting a
-      // new surface texture, per the WebGPU spec's suboptimal-surface guidance.
+      // A prior frame reported SuccessSuboptimal; configure the surface again
+      // before requesting a new texture, per the WebGPU spec's guidance.
       mNeedsReconfigure = false;
-      reconfigureSurface();
+      configureSurface();
    }
 
    WGPUSurfaceTexture surfaceTexture = WGPU_SURFACE_TEXTURE_INIT;
@@ -555,7 +594,7 @@ WGPURenderPassEncoder WebGPUContext::beginFrame()
       // A stale swapchain does not heal by itself: configure it again and retry once.
       if (surfaceTexture.texture)
          wgpuTextureRelease(surfaceTexture.texture);
-      reconfigureSurface();
+      configureSurface();
       surfaceTexture = WGPU_SURFACE_TEXTURE_INIT;
       wgpuSurfaceGetCurrentTexture(mSurface, &surfaceTexture);
    }
@@ -611,7 +650,8 @@ WGPURenderPassEncoder WebGPUContext::beginFrame()
    colorAttachment.view = mCurrentView;
    colorAttachment.loadOp = WGPULoadOp_Clear;
    colorAttachment.storeOp = WGPUStoreOp_Store;
-   colorAttachment.clearValue = { 0.1, 0.1, 0.1, 1.0 };
+   using bespoke::wasm::kCanvasClearColor;
+   colorAttachment.clearValue = { kCanvasClearColor[0], kCanvasClearColor[1], kCanvasClearColor[2], kCanvasClearColor[3] };
    colorAttachment.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
 
    WGPURenderPassDescriptor passDesc = {};

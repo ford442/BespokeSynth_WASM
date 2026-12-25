@@ -26,7 +26,8 @@ import { testRenderer, waitForBespokeReady } from './helpers';
 import { comparePngs, pixelAt, type PixelDiff } from './pixelDiff';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
-const SCENES = [1, 2] as const;
+/** 1: synth voice, 2: drum bus, 3: every widget at three sizes, cables and clip rects. */
+const SCENES = [1, 2, 3] as const;
 
 // Same baseline on any host: fixed CSS size, 1x DPR.
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
@@ -77,6 +78,8 @@ for (const scene of SCENES) {
     const baseline = browserName === 'chromium' ? renderer : `${browserName}-${renderer}`;
     const fixture = path.join(FIXTURES_DIR, `render-baseline-${baseline}-scene${scene}.png`);
 
+    // The way to a baseline for a browser that is not installed: take it from the CI report.
+    await test.info().attach('actual.png', { body: png, contentType: 'image/png' });
     if (process.env.UPDATE_RENDER_BASELINES === '1' || !fs.existsSync(fixture)) {
       fs.mkdirSync(FIXTURES_DIR, { recursive: true });
       fs.writeFileSync(fixture, png);
@@ -87,7 +90,6 @@ for (const scene of SCENES) {
     const diff = await comparePngs(page, png, fs.readFileSync(fixture), {
       channelThreshold: BASELINE_LIMITS.channelThreshold,
     });
-    await test.info().attach('actual.png', { body: png, contentType: 'image/png' });
     await attachDiff('baseline', diff);
     const stats = describeDiff(diff);
     expect(diff.actualSize, `frame size vs ${path.basename(fixture)}`).toEqual(diff.expectedSize);
@@ -108,8 +110,10 @@ for (const scene of SCENES) {
       // Both write shader colours to an 8-bit target without conversion: the canvas title bar's
       // Color(0.1, 0.1, 0.12) is (26, 26, 31). An sRGB render target (WebGPU *-srgb format or an
       // sRGB framebuffer) would encode it to about (89, 89, 97) and fail here on one backend.
-      for (const [name, frame] of [['WebGPU', webgpu], ['WebGL2', webgl]] as const) {
-        expect(await pixelAt(page, frame, 600, 20), `${name} title bar colour`).toEqual([26, 26, 31, 255]);
+      if (scene !== 3) {
+        for (const [name, frame] of [['WebGPU', webgpu], ['WebGL2', webgl]] as const) {
+          expect(await pixelAt(page, frame, 600, 20), `${name} title bar colour`).toEqual([26, 26, 31, 255]);
+        }
       }
       expect(diff.differingFraction, stats).toBeLessThanOrEqual(CROSS_BACKEND_LIMITS.maxFraction);
       expect(diff.meanAbsDiff, stats).toBeLessThanOrEqual(CROSS_BACKEND_LIMITS.maxMean);

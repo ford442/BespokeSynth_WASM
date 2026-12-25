@@ -15,6 +15,13 @@ import { startRenderLoop, type RenderLoopHandle } from './renderLoop';
 import { FrameTimeMonitor, type FrameTimeStats } from './frameTime';
 import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
 import { installStrayDropGuard } from './dropGuard';
+import { computeCanvasSize, type CanvasSize, type PixelSize } from './canvasSize';
+import {
+  resolveRenderScale,
+  resolveRenderScalePreference,
+  setStoredRenderScale,
+  type RenderScale,
+} from '../renderScale';
 
 export interface CanvasHostOptions {
   getModule: () => BespokeSynthModule | null;
@@ -33,16 +40,17 @@ export class CanvasHost {
   canvas: HTMLCanvasElement | null = null;
   rendererBackend: RendererBackend = resolveRendererBackend();
   rendererFallbackReason: string | null = null;
-  // Logical (CSS) canvas size in step with canvas.width/height, which is
-  // sized in physical (devicePixelRatio-scaled) pixels for HiDPI sharpness.
-  // The WASM side does all layout/hit-testing math in logical pixels.
-  cssWidth = 800;
-  cssHeight = 600;
+  // The WASM side lays out and hit-tests in CSS pixels; canvas.width/height are physical pixels.
+  size: CanvasSize = { cssWidth: 800, cssHeight: 600, pixelWidth: 800, pixelHeight: 600, pixelRatio: 1 };
+  renderScale: RenderScale = resolveRenderScalePreference();
 
   private readonly options: CanvasHostOptions;
   private renderLoop: RenderLoopHandle | null = null;
   private readonly frameTimes = new FrameTimeMonitor();
   private initialized = false;
+  private sizeObserver: ResizeObserver | null = null;
+  /** The canvas box in physical pixels, and the layout it was measured in. */
+  private deviceBox: (PixelSize & { ratio: number; cssWidth: number; cssHeight: number }) | null = null;
   // A context lost before init completes: bespoke_reinit_renderer needs a finished init.
   private pendingContextLoss: RendererBackend | null = null;
   private recovering = false;
@@ -59,15 +67,8 @@ export class CanvasHost {
     this.canvas = canvas;
 
     this.resize();
-    const onResize = () => this.resize();
-    window.addEventListener('resize', onResize);
-    this.disposers.push(() => window.removeEventListener('resize', onResize));
-    // The header wraps when controls overflow, which resizes the canvas area without a window resize.
-    if (typeof ResizeObserver === 'function' && canvas.parentElement) {
-      const observer = new ResizeObserver(onResize);
-      observer.observe(canvas.parentElement);
-      this.disposers.push(() => observer.disconnect());
-    }
+    this.observeCanvasSize(canvas);
+    this.disposers.push(() => this.sizeObserver?.disconnect());
     this.watchDevicePixelRatio();
 
     this.disposers.push(
@@ -79,25 +80,81 @@ export class CanvasHost {
     return canvas;
   }
 
+  /**
+   * Gives the canvas its backing size and tells the module, once per change: assigning
+   * canvas.width or height clears the canvas even when the value is the same.
+   */
   resize(): void {
-    if (!this.canvas) return;
+    const canvas = this.canvas;
+    const container = canvas?.parentElement;
+    if (!canvas || !container) return;
 
-    const container = this.canvas.parentElement;
-    if (container) {
-      this.cssWidth = container.clientWidth || 1;
-      this.cssHeight = container.clientHeight || 1;
+    const module = this.options.getModule();
+    const ratio = window.devicePixelRatio || 1;
+    const cssWidth = container.clientWidth || 1;
+    const cssHeight = container.clientHeight || 1;
+    // The observed box is stale between a layout or ratio change and the next observer callback.
+    const box = this.deviceBox;
+    const boxIsCurrent = box?.ratio === ratio && box.cssWidth === cssWidth && box.cssHeight === cssHeight;
+    const size = computeCanvasSize({
+      cssWidth,
+      cssHeight,
+      devicePixelRatio: ratio,
+      deviceBox: boxIsCurrent ? box : null,
+      scale: resolveRenderScale(this.renderScale, ratio, isCoarsePointer()),
+      maxDimension: module?._bespoke_get_max_canvas_size() ?? 0,
+    });
 
-      // Size the backing store in physical pixels so rendering is sharp on
-      // HiDPI displays; #canvas is styled at width/height:100% so the on-page
-      // display size tracks the container regardless of this attribute.
-      const dpr = window.devicePixelRatio || 1;
-      this.canvas.width = Math.max(1, Math.round(this.cssWidth * dpr));
-      this.canvas.height = Math.max(1, Math.round(this.cssHeight * dpr));
+    if (canvas.width !== size.pixelWidth) canvas.width = size.pixelWidth;
+    if (canvas.height !== size.pixelHeight) canvas.height = size.pixelHeight;
+    const previous = this.size;
+    this.size = size;
+    const changed = (Object.keys(size) as Array<keyof CanvasSize>).some((key) => size[key] !== previous[key]);
+    if (changed && this.initialized && module) this.sendSize(module);
+  }
 
-      const module = this.options.getModule();
-      if (this.initialized && module) {
-        module._bespoke_resize(this.cssWidth, this.cssHeight);
+  /** The one call that tells C++ the size: layout in CSS pixels, and the exact backing store. */
+  sendSize(module: BespokeSynthModule): void {
+    const { cssWidth, cssHeight, pixelWidth, pixelHeight, pixelRatio } = this.size;
+    module._bespoke_resize(cssWidth, cssHeight, pixelWidth, pixelHeight, pixelRatio);
+  }
+
+  /** Applies at once and is remembered; `?scale=` still wins on the next load. */
+  setRenderScale(scale: RenderScale): void {
+    this.renderScale = scale;
+    setStoredRenderScale(scale);
+    this.resize();
+  }
+
+  /**
+   * The canvas area changes with the window, but also when the wrapping header grows, so the canvas
+   * itself is watched. `device-pixel-content-box` (Chromium, Firefox) also reports the box in
+   * physical pixels as the browser snapped it; elsewhere (Safari) CSS size times ratio has to do.
+   */
+  private observeCanvasSize(canvas: HTMLCanvasElement): void {
+    this.sizeObserver?.disconnect();
+    this.deviceBox = null;
+    if (typeof ResizeObserver !== 'function') return;
+    this.sizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const container = canvas.parentElement;
+      // Absent at runtime where the box is not supported, whatever the DOM typings say.
+      const boxes = entry.devicePixelContentBoxSize as readonly ResizeObserverSize[] | undefined;
+      if (boxes?.length && container) {
+        this.deviceBox = {
+          width: boxes[0].inlineSize,
+          height: boxes[0].blockSize,
+          ratio: window.devicePixelRatio || 1,
+          cssWidth: container.clientWidth || 1,
+          cssHeight: container.clientHeight || 1,
+        };
       }
+      this.resize();
+    });
+    try {
+      this.sizeObserver.observe(canvas, { box: 'device-pixel-content-box' });
+    } catch {
+      this.sizeObserver.observe(canvas);
     }
   }
 
@@ -130,6 +187,10 @@ export class CanvasHost {
   /** Init finished: resizes now reach the module, and a context lost during init can be handled. */
   markInitialized(): void {
     this.initialized = true;
+    // The GPU's size limit is known only now, and the window may have changed during init.
+    this.resize();
+    const module = this.options.getModule();
+    if (module) this.sendSize(module);
   }
 
   /** Handles a context lost while init was still running (call once the host loop is up). */
@@ -231,6 +292,7 @@ export class CanvasHost {
     replacement.height = this.canvas.height;
     parent.replaceChild(replacement, this.canvas);
     this.canvas = replacement;
+    this.observeCanvasSize(replacement);
 
     const moduleWithCanvas = this.options.getModule() as (BespokeSynthModule & { canvas?: HTMLCanvasElement }) | null;
     if (moduleWithCanvas) {
@@ -268,12 +330,14 @@ export class CanvasHost {
       if (!module || !this.canvas) break;
       this.replaceCanvasElement();
       this.resize();
+      this.sendSize(module);
       if (module._bespoke_reinit_renderer(1) !== 0) continue;
 
       const canvas = this.canvas;
       installCanvasInput(canvas, module);
       this.installExtras(canvas);
-      module._bespoke_resize(this.cssWidth, this.cssHeight);
+      // Again with the new context's size limit.
+      this.resize();
       this.rendererBackend = 'webgl';
       this.rendererFallbackReason =
         lost === 'webgpu' ? 'WebGPU device lost; switched to WebGL2' : 'WebGL2 context lost; restored on a new context';
@@ -334,4 +398,8 @@ export class CanvasHost {
     this.stopRenderLoop();
     this.initialized = false;
   }
+}
+
+function isCoarsePointer(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 }

@@ -15,30 +15,65 @@ smooth in vec4 _vs2fs_location1;
 smooth in vec4 _vs2fs_location2;
 layout(location = 0) out vec4 _fs2p_location0;
 
+vec3 srgb_to_linear(vec3 c) {
+    return mix(pow(((c + vec3(0.055)) / vec3(1.055)), vec3(2.4)), (c / vec3(12.92)), lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 linear_to_srgb(vec3 c_1) {
+    return mix(((1.055 * pow(c_1, vec3(0.41666666))) - vec3(0.055)), (c_1 * 12.92), lessThanEqual(c_1, vec3(0.0031308)));
+}
+
+vec4 present(vec4 color) {
+    if (true) {
+        return color;
+    }
+    vec3 _e8 = srgb_to_linear(clamp(color.xyz, vec3(0.0), vec3(1.0)));
+    vec3 p3_ = vec3(dot(_e8, vec3(0.8224621, 0.177538, 0.0)), dot(_e8, vec3(0.0331941, 0.9668058, 0.0)), dot(_e8, vec3(0.0170827, 0.0723974, 0.9105199)));
+    vec3 _e30 = linear_to_srgb(clamp(p3_, vec3(0.0), vec3(1.0)));
+    return vec4(_e30, color.w);
+}
+
+float pixel_size(float v) {
+    float _e1 = dFdx(v);
+    float _e2 = dFdy(v);
+    return max(length(vec2(_e1, _e2)), 0.0001);
+}
+
+float span_coverage(float p, float half_size, float pixel) {
+    float overlap = (min((p + (pixel * 0.5)), half_size) - max((p - (pixel * 0.5)), -(half_size)));
+    return clamp((overlap / pixel), 0.0, 1.0);
+}
+
+vec2 widget_uv(VertexOutput input_1) {
+    return clamp(input_1.texcoord, vec2(0.0), vec2(1.0));
+}
+
+vec2 widget_offset(VertexOutput input_2) {
+    return ((input_2.texcoord - vec2(0.5)) * input_2.shape.xy);
+}
+
+float widget_box_coverage(VertexOutput input_3) {
+    vec2 _e1 = widget_offset(input_3);
+    vec2 half_size_1 = (input_3.shape.xy * 0.5);
+    float _e9 = pixel_size(_e1.x);
+    float _e10 = span_coverage(_e1.x, half_size_1.x, _e9);
+    float _e14 = pixel_size(_e1.y);
+    float _e15 = span_coverage(_e1.y, half_size_1.y, _e14);
+    return (_e10 * _e15);
+}
+
 void main() {
     VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
-    vec4 color = vec4(0.0);
-    float topShadow = smoothstep(0.0, 0.15, input_.texcoord.y);
-    float bottomHighlight = smoothstep(1.0, 0.85, input_.texcoord.y);
-    float leftShadow = smoothstep(0.0, 0.1, input_.texcoord.x);
-    float rightHighlight = smoothstep(1.0, 0.9, input_.texcoord.x);
-    color = input_.color;
-    float shadowAmount = (((1.0 - topShadow) * 0.3) + ((1.0 - leftShadow) * 0.2));
-    float _e34 = color.x;
-    color.x = (_e34 * (1.0 - shadowAmount));
-    float _e40 = color.y;
-    color.y = (_e40 * (1.0 - shadowAmount));
-    float _e46 = color.z;
-    color.z = (_e46 * (1.0 - shadowAmount));
-    float highlightAmount = (((1.0 - bottomHighlight) * 0.15) + ((1.0 - rightHighlight) * 0.1));
-    float _e61 = color.x;
-    color.x = min(1.0, (_e61 + highlightAmount));
-    float _e67 = color.y;
-    color.y = min(1.0, (_e67 + highlightAmount));
-    float _e73 = color.z;
-    color.z = min(1.0, (_e73 + highlightAmount));
-    vec4 _e77 = color;
-    _fs2p_location0 = _e77;
+    vec2 _e1 = widget_uv(input_);
+    float depth = max((0.15 * min(input_.shape.x, input_.shape.y)), 1.0);
+    vec2 from_start = clamp(((_e1 * input_.shape.xy) / vec2(depth)), vec2(0.0), vec2(1.0));
+    vec2 from_end = clamp((((vec2(1.0) - _e1) * input_.shape.xy) / vec2(depth)), vec2(0.0), vec2(1.0));
+    float shadow = (((1.0 - from_start.y) * 0.3) + ((1.0 - from_start.x) * 0.2));
+    float highlight = (((1.0 - from_end.y) * 0.15) + ((1.0 - from_end.x) * 0.1));
+    vec3 rgb = min(vec3(1.0), ((input_.color.xyz * (1.0 - shadow)) + vec3(highlight)));
+    float _e68 = widget_box_coverage(input_);
+    vec4 _e71 = present(vec4(rgb, (input_.color.w * _e68)));
+    _fs2p_location0 = _e71;
     return;
 }
 

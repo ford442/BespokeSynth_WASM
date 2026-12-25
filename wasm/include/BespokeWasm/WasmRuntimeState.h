@@ -67,8 +67,8 @@ namespace bespoke::wasm
       float remoteOutputPeak[2]{ 0.0f, 0.0f };
       int oscillatorModuleId = -1;
       int gainModuleId = -1;
-      int width = 800;
-      int height = 600;
+      /** The canvas as the host last measured it (bespoke_resize): layout size and backing store. */
+      CanvasMetrics surface;
       InitPhase initPhase = InitPhase::NotStarted;
       float renderTime = 0.0f;
       /** The system asks for less motion: shader animation holds still. */
@@ -77,6 +77,8 @@ namespace bespoke::wasm
       RedrawGovernor redraw;
       /** Adapter preference for the next WebGPU init: 0 = low power (default), 1 = high performance. */
       int gpuPowerPreference = 0;
+      /** ?color=p3|hdr, for the next WebGPU init. */
+      CanvasColorMode colorMode = CanvasColorMode::Srgb;
       /** ?gpuProfile=1: request timestamp-query at the next WebGPU init and time the frame's passes. */
       bool gpuProfiling = false;
       bool initialized = false;

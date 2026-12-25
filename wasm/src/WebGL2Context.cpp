@@ -7,7 +7,6 @@
 
 #include "BespokeWasm/WebGL2Context.h"
 #include "BespokeWasm/GpuContextUtils.h"
-#include "CanvasSize.h"
 
 #include <emscripten.h>
 #include <algorithm>
@@ -74,7 +73,8 @@ namespace
       attrs.antialias = EM_FALSE;
       attrs.premultipliedAlpha = EM_TRUE;
       attrs.preserveDrawingBuffer = gPreserveDrawingBuffer ? EM_TRUE : EM_FALSE;
-      attrs.enableExtensionsByDefault = EM_TRUE;
+      // WebGL2 core is all the renderer uses; built with GL_SUPPORT_AUTOMATIC_ENABLE_EXTENSIONS=0.
+      attrs.enableExtensionsByDefault = EM_FALSE;
       attrs.explicitSwapControl = EM_FALSE;
       attrs.renderViaOffscreenBackBuffer = EM_FALSE;
       attrs.failIfMajorPerformanceCaveat = EM_FALSE;
@@ -208,13 +208,7 @@ bool WebGL2Context::initialize(const char* canvasSelector)
       return false;
    }
 
-   const auto size = bespoke::wasm::currentCanvasCssSize(canvasSelector, 800, 600);
-   if (size.usedFallback)
-      printf("WebGL2Context: WARNING - invalid canvas size, using 800x600 defaults\n");
-   resize(size.width, size.height);
-
-   printf("WebGL2Context: context ready (%dx%d, maxTexture=%d)\n",
-          mWidth, mHeight, mCapabilities.maxTextureSize);
+   printf("WebGL2Context: context ready (maxTexture=%d)\n", mCapabilities.maxTextureSize);
    return true;
 }
 
@@ -280,21 +274,19 @@ void WebGL2Context::makeCurrent()
    }
 }
 
-void WebGL2Context::resize(int width, int height)
+int WebGL2Context::maxCanvasSize() const
 {
-   // width/height are logical (CSS) pixels; the canvas backing store (and the
-   // GL viewport) use the physical pixel size so rendering is sharp on HiDPI
-   // displays. The JS shell is responsible for setting canvas.width/height to
-   // this same physical size (see BespokeSynthApp.resizeCanvas()).
-   const double dpr = bespoke::wasm::currentDevicePixelRatio();
-   mWidth = bespoke::wasm::physicalPixels(width, dpr);
-   mHeight = bespoke::wasm::physicalPixels(height, dpr);
+   // The browser allocates the drawing buffer as a renderbuffer or a texture.
+   return mCapabilities.maxRenderbufferSize > 0
+          ? std::min(mCapabilities.maxTextureSize, mCapabilities.maxRenderbufferSize)
+          : mCapabilities.maxTextureSize;
+}
 
-   if (!mContext)
-      return;
-
-   makeCurrent();
-   glViewport(0, 0, mWidth, mHeight);
+void WebGL2Context::resize(int pixelWidth, int pixelHeight)
+{
+   // The host has already given canvas.width/height this size.
+   mWidth = bespoke::wasm::clampToTextureLimit(pixelWidth, maxCanvasSize());
+   mHeight = bespoke::wasm::clampToTextureLimit(pixelHeight, maxCanvasSize());
 }
 
 void WebGL2Context::beginFrame()
@@ -304,7 +296,8 @@ void WebGL2Context::beginFrame()
 
    makeCurrent();
    glViewport(0, 0, mWidth, mHeight);
-   glClearColor(0.12f, 0.12f, 0.14f, 1.0f);
+   using bespoke::wasm::kCanvasClearColor;
+   glClearColor(kCanvasClearColor[0], kCanvasClearColor[1], kCanvasClearColor[2], kCanvasClearColor[3]);
    glClear(GL_COLOR_BUFFER_BIT);
    glEnable(GL_BLEND);
    // Same blend state as the WebGPU pipelines: straight-alpha colour, premultiplied alpha.

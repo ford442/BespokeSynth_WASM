@@ -32,7 +32,8 @@ namespace bespoke
 
       bool WebGPURenderer::hasPipeline(BatchPipeline pipeline) const
       {
-         return pipelineFor(pipeline) != nullptr;
+         // One still compiling counts: its draws are recorded and skipped until it arrives.
+         return mPipelineStates[static_cast<size_t>(pipeline)] != PipelineState::Unavailable;
       }
 
       bool WebGPURenderer::sdfTextAvailable() const
@@ -47,8 +48,8 @@ namespace bespoke
          mContext.beginFrame();
 
          // View size and time change per frame (atlas/analyzer fields are fixed at init).
-         mUniforms.viewSize[0] = static_cast<float>(mWidth);
-         mUniforms.viewSize[1] = static_cast<float>(mHeight);
+         mUniforms.viewSize[0] = static_cast<float>(mContext.width()) / mPixelRatio;
+         mUniforms.viewSize[1] = static_cast<float>(mContext.height()) / mPixelRatio;
          mUniforms.time = mTime;
          wgpuQueueWriteBuffer(mContext.getQueue(), mUniformBuffer, 0, &mUniforms, sizeof(mUniforms));
       }
@@ -71,11 +72,23 @@ namespace bespoke
             {
                wgpuRenderPassEncoderSetBindGroup(pass, 0, mBindGroup, 0, nullptr);
                wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mVertexBuffer, 0, bytes);
+               const PixelRect full{ 0, 0, mContext.width(), mContext.height() };
+               bool clipped = false;
                for (const BatchDrawCall& dc : frameDrawCalls())
                {
                   WGPURenderPipeline pipeline = pipelineFor(dc.pipeline);
                   if (dc.vertexCount == 0 || !pipeline)
                      continue;
+                  if (dc.hasScissor || clipped)
+                  {
+                     const PixelRect clip = dc.hasScissor ? scissorToPixels(dc.scissor, mPixelRatio, full.width, full.height)
+                                                          : full;
+                     if (clip.empty())
+                        continue;
+                     wgpuRenderPassEncoderSetScissorRect(pass, static_cast<uint32_t>(clip.x), static_cast<uint32_t>(clip.y),
+                                                         static_cast<uint32_t>(clip.width), static_cast<uint32_t>(clip.height));
+                     clipped = dc.hasScissor;
+                  }
                   wgpuRenderPassEncoderSetPipeline(pass, pipeline);
                   wgpuRenderPassEncoderDraw(pass, dc.vertexCount, 1, dc.firstVertex, 0);
                }

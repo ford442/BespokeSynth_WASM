@@ -38,13 +38,23 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_edit_generation(): number;
     _bespoke_set_gpu_power_preference(preference: number): void;
     _bespoke_get_gpu_power_preference(): number;
+    /** Canvas colour space on WebGPU: 0 sRGB, 1 display-p3, 2 display-p3 HDR. Call before bespoke_init. */
+    _bespoke_set_color_mode(mode: number): void;
+    _bespoke_get_color_mode(): number;
+    /** Shader pipelines still compiling; init completes with the basic ones. */
+    _bespoke_get_pending_pipeline_count(): number;
+    /** 1 when a WebGPU compatibility adapter draws because there is no core one. */
+    _bespoke_uses_compatibility_adapter(): number;
     /** ?gpuProfile=1: request timestamp-query at the next WebGPU init. */
     _bespoke_set_gpu_profiling(enabled: number): void;
     /** 0 off, 1 asked for but unavailable, 2 timing passes. */
     _bespoke_get_gpu_profiling_state(): number;
     /** pass: 0 main 2D, 1 analyzer FFT; field: 0 last ms, 1 avg ms, 2 max ms, 3 samples. */
     _bespoke_get_gpu_pass_timing(pass: number, field: number): number;
-    _bespoke_resize(width: number, height: number): void;
+    /** Layout size in CSS pixels, exact backing store, backing pixels per CSS pixel. Also before bespoke_init. */
+    _bespoke_resize(width: number, height: number, pixelWidth: number, pixelHeight: number, pixelRatio: number): void;
+    /** Largest canvas side the GPU can draw to; 0 until known. */
+    _bespoke_get_max_canvas_size(): number;
     _bespoke_reset_host_counters(): void;
     _bespoke_get_host_render_count(): number;
     _bespoke_get_host_mouse_down_count(): number;

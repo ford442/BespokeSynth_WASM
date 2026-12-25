@@ -9,6 +9,7 @@ import {
   type AudioBackendId,
 } from '../audio/audioMode';
 import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
+import type { RenderScale } from '../renderScale';
 
 /** Asks before a deliberate reload throws away unsaved work; true means go ahead. */
 export type ConfirmLeave = (reason: string) => boolean;
@@ -17,6 +18,9 @@ export interface AdvancedSettingsOptions {
   rendererBackend: RendererBackend;
   audioBackendChoice: AudioBackendChoice;
   getModule: () => BespokeSynthModule | null;
+  renderScale: RenderScale;
+  /** Applies at once, no reload. */
+  onRenderScale: (scale: RenderScale) => void;
   onScreenshot: () => void;
   /** Called before switching the renderer, audio backend or GPU (all of them reload the page). */
   confirmLeave?: ConfirmLeave;
@@ -50,6 +54,24 @@ function createRendererSelect(options: AdvancedSettingsOptions): HTMLSelectEleme
     switchRendererPreference(rendererSelect.value as RendererBackend);
   });
   return rendererSelect;
+}
+
+function createScaleSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
+  const scaleSelect = document.createElement('select');
+  scaleSelect.id = 'renderScaleSelect';
+  scaleSelect.className = 'renderer-select';
+  scaleSelect.innerHTML = `
+    <option value="auto">Scale: Auto</option>
+    <option value="1">Scale: 1x</option>
+    <option value="1.5">Scale: 1.5x</option>
+    <option value="2">Scale: 2x</option>
+    <option value="native">Scale: Native</option>
+  `;
+  scaleSelect.value = options.renderScale;
+  scaleSelect.title = 'Render scale: canvas pixels per CSS pixel. Auto is the display\'s own, at most 2x on phones.';
+  scaleSelect.setAttribute('aria-label', 'Render scale');
+  scaleSelect.addEventListener('change', () => options.onRenderScale(scaleSelect.value as RenderScale));
+  return scaleSelect;
 }
 
 function createAudioSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
@@ -151,7 +173,7 @@ function createDebugSelect(options: AdvancedSettingsOptions): HTMLSelectElement 
   return debugSelect;
 }
 
-/** The Settings panel's "Advanced" rows: renderer, audio backend, GPU, debug mode, screenshot. */
+/** The Settings panel's "Advanced" rows: rendering, audio backend, GPU, debug mode, screenshot. */
 export function createAdvancedSettings(options: AdvancedSettingsOptions): HTMLElement[] {
   const screenshotBtn = document.createElement('button');
   screenshotBtn.id = 'screenshotBtn';
@@ -163,6 +185,7 @@ export function createAdvancedSettings(options: AdvancedSettingsOptions): HTMLEl
 
   return [
     settingsRow('Renderer', createRendererSelect(options)),
+    settingsRow('Render scale', createScaleSelect(options)),
     settingsRow('Audio backend', createAudioSelect(options)),
     settingsRow('GPU power', createGpuPowerSelect(options)),
     settingsRow('WebGL2 debug mode', createDebugSelect(options)),

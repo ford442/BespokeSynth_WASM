@@ -16,6 +16,7 @@
 #include "BespokeWasm/Renderer2D.h"
 #include "BespokeWasm/UndoStack.h"
 #include "BespokeWasm/WasmParams.h"
+#include "BespokeWasm/WidgetPainter.h"
 #include <atomic>
 #include <functional>
 #include <map>
@@ -564,6 +565,7 @@ namespace bespoke
          bool mRedragActive = false;
          UndoConnection mRedragOriginal;
          RenderStats mRenderStats;
+         std::vector<Cable> mCableScratch; // this frame's cables, kept for its capacity
          int mViewHeight = 0;
 
          enum class MenuMode

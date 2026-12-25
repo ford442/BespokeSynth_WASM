@@ -163,12 +163,11 @@ The `shaders/render2d.wgsl` file contains all the WGSL shaders for rendering con
 ### Core Shaders
 - `vs_main` - Vertex shader for 2D rendering
 - `fs_solid` - Solid color fragment shader
-- `fs_textured` - Textured rendering with alpha blending
 
-### Knob & Wire Shaders
+### Knob & Cable Shaders
 - `fs_knob_highlight` - 3D radial gradient for knob controls
-- `fs_wire_glow` - Glowing cable/wire effect
-- `fs_connection_pulse` - Animated pulse along connections
+- `fs_cable_glow` - Glow around a cable
+- `fs_cable_core` - Cable body with a travelling pulse, optionally dashed
 
 ### Slider Shaders
 - `fs_slider_track` - 3D inset slider track
@@ -184,10 +183,7 @@ The `shaders/render2d.wgsl` file contains all the WGSL shaders for rendering con
 - `fs_toggle_thumb` - 3D toggle handle
 
 ### Envelope & Display Shaders
-- `fs_adsr_envelope` - ADSR envelope fill display
 - `fs_adsr_grid` - Grid background for envelope editors
-- `fs_waveform` - Waveform line with glow
-- `fs_waveform_filled` - Filled waveform visualization
 
 ### Spectrum Analyzer Shaders
 - `fs_spectrum_bar` - Frequency bar with color gradient
@@ -197,13 +193,8 @@ The `shaders/render2d.wgsl` file contains all the WGSL shaders for rendering con
 - `fs_panel_background` - Rounded corner panel with gradient
 - `fs_panel_bordered` - Panel with border highlight
 
-### Text Effect Shaders
-- `fs_text_glow` - Pulsing text glow effect
-- `fs_text_shadow` - Soft text shadow
-
 ### Additional Control Shaders
 - `fs_progress_bar` - Animated striped progress bar
-- `fs_scope_display` - CRT-style oscilloscope trace
 - `fs_scope_grid` - Oscilloscope grid overlay
 - `fs_led_indicator` - 3D LED indicator (lit state)
 - `fs_led_off` - LED indicator (off state)
@@ -258,6 +249,7 @@ synth.startRenderLoop();
 |--------|---------|-------------|
 | `BESPOKE_WASM_ASYNCIFY` | OFF | Enable Asyncify only for a future async C++ call stack |
 | `BESPOKE_WASM_SIMD` | ON | `-msimd128` + SIMD DSP kernels (`DspSimd.h`); scalar fallback when OFF |
+| `BESPOKE_WASM_UI_OS` | ON | Release: `bespoke_ui` (canvas, panels, fonts) is compiled with `-Os` |
 | `BESPOKE_WASM_LTO` | ON | `-flto` for the Release flavor; OFF shortens link time |
 | `BESPOKE_WASM_CLOSURE` | ON | `--closure=1` for the Release flavor (UI glue ~260 → ~100 KB). EM_JS code must read host hooks with bracket access (`window['__bespoke_x']`) |
 | `BESPOKE_WASM_SANITIZERS` | OFF | Instrument compile and link with address and undefined-behavior sanitizers; disables SAFE_HEAP |

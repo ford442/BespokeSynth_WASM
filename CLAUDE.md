@@ -53,7 +53,7 @@ npm run test:glsl          # generated GLSL is current
 
 Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftShader Vulkan),
 `firefox` (headed, under `xvfb-run`) and `webkit`. `render-baselines.spec.ts` compares
-`?renderTest=1/2` against `tests/fixtures/render-baseline-*.png`; refresh with
+`?renderTest=1/2/3` against `tests/fixtures/render-baseline-*.png`; refresh with
 `UPDATE_RENDER_BASELINES=1` ([gpu-testing.md](docs/wasm/gpu-testing.md#pixel-baselines)).
 
 ## Rules
@@ -96,6 +96,11 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 
 ### Build and code
 
+- `CanvasHost.resize()` owns canvas sizing and passes the exact backing size to C++; see
+  [gpu-context.md](docs/wasm/gpu-context.md#hidpi--devicepixelratio). WebGPU shaders return through
+  `present()` or `present_vivid()`; wait for pending pipelines before reading pixels.
+- Use the derivative helpers in `render2d.wgsl` for shader edges and batch cables through
+  `WidgetPainter::drawCables`; see [gpu-testing.md](docs/wasm/gpu-testing.md#anti-aliasing).
 - Pass strings to C with `withCStrings` (`stringToNewUTF8` + `_free`), allocate with `wasmMalloc`,
   and read heap views after any call that can grow the heap. Only `HEAP8`, `HEAPF32` and `HEAPU8`
   are exported.

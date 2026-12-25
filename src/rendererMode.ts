@@ -71,13 +71,14 @@ export function isRenderTestRequested(search: string = window.location.search): 
 }
 
 /**
- * Render-test scene id: 0 when absent, 2 for `?renderTest=2` (drum bus), otherwise 1
- * (canonical synth voice — also for a bare `?renderTest`).
+ * Render-test scene id: 0 when absent, 2 for `?renderTest=2` (drum bus), 3 for `?renderTest=3`
+ * (widgets, cables and clipping, drawn without a patch), otherwise 1 (canonical synth voice — also for a bare `?renderTest`).
  */
 export function getRenderTestScene(search: string = window.location.search): number {
   const params = new URLSearchParams(search);
   if (!params.has('renderTest')) return 0;
-  return params.get('renderTest') === '2' ? 2 : 1;
+  const scene = params.get('renderTest');
+  return scene === '2' || scene === '3' ? Number(scene) : 1;
 }
 
 /** `?debugFont=pixel` keeps the 5x7 bitmap font instead of the SDF atlas. */
@@ -119,13 +120,14 @@ function cropDataUrl(
   rect: ScreenshotRect,
   fullWidth: number,
   fullHeight: number,
+  redraw: boolean,
 ): Promise<string> {
   const x = rect.x ?? 0;
   const y = rect.y ?? 0;
   const width = rect.width ?? fullWidth - x;
   const height = rect.height ?? fullHeight - y;
 
-  if (x === 0 && y === 0 && width === fullWidth && height === fullHeight) {
+  if (!redraw && x === 0 && y === 0 && width === fullWidth && height === fullHeight) {
     return Promise.resolve(dataUrl);
   }
 
@@ -148,6 +150,8 @@ function cropDataUrl(
   });
 }
 
+const PIPELINE_WAIT_MS = 5000;
+
 /**
  * Renders a frame and reads the canvas in the same task, so the WebGPU current texture (or the
  * WebGL2 drawing buffer) still holds it. The crop rect is in canvas (device) pixels.
@@ -157,12 +161,19 @@ export async function captureCanvasScreenshot(
   module?: BespokeSynthModule | null,
   options: CaptureScreenshotOptions = {},
 ): Promise<string> {
+  // Widgets whose shaders still compile are missing from a frame, so wait for them (briefly).
+  const deadline = performance.now() + PIPELINE_WAIT_MS;
+  while ((module?._bespoke_get_pending_pipeline_count() ?? 0) > 0 && performance.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+  }
   if (options.renderFirst !== false) module?._bespoke_render();
   const dataUrl = canvas.toDataURL('image/png');
   const fullWidth = canvas.width;
   const fullHeight = canvas.height;
 
-  const cropped = await cropDataUrl(dataUrl, options, fullWidth, fullHeight);
+  // A display-p3 or HDR canvas is always redrawn: the 2D canvas is sRGB, and so is its PNG.
+  const isSrgb = (module?._bespoke_get_color_mode() ?? 0) === 0;
+  const cropped = await cropDataUrl(dataUrl, options, fullWidth, fullHeight, !isSrgb);
 
   const backend: RendererBackend = module?._bespoke_get_renderer_backend() === 1 ? 'webgl' : 'webgpu';
 

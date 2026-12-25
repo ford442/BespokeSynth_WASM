@@ -45,9 +45,11 @@ namespace bespoke
             GLuint program = 0;
          };
 
-         GLuint compileShader(GLenum type, const char* source, const char* entryPoint);
-         GLuint linkProgram(GLuint vertexShader, GLuint fragmentShader, const char* entryPoint);
-         bool buildProgram(BatchPipeline kind);
+         GLuint compileShader(GLenum type, const char* source);
+         /** Reports a shader that did not compile. */
+         bool checkShader(GLuint shader, const char* entryPoint);
+         /** Waits for the link and keeps the program, or reports why there is none. */
+         bool finishProgram(BatchPipeline kind, GLuint program, GLuint fragmentShader);
          /** Points the program's uniform blocks and samplers at their kRender2DBindings slots. */
          void bindProgramResources(GLuint program, const char* entryPoint);
          void createPrograms();
