@@ -2,7 +2,7 @@
  * BespokeSynth WASM - Note latch adapter
  *
  * The first press of a key starts its note and the next press of the same key ends it;
- * releasing keys does nothing. Stopping the transport forgets what was latched. Reference
+ * releasing keys does nothing. What is latched stays latched across Stop. Reference
  * only: Source/NoteLatch.cpp is a drawable module and is not compiled.
  *
  * Copyright (C) 2024

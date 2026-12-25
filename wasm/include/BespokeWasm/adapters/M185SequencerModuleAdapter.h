@@ -3,9 +3,9 @@
  *
  * Eight stages, each a pitch held for `pulses` clock ticks (0 skips it) with a gate style:
  * repeat (a note per tick), once (one tick long), hold (one note for the whole stage) or
- * rest. It runs on the transport at `interval` until a pulse reaches its Clock input; from
- * then on only pulses step it. Reference only: Source/M185Sequencer.cpp is a drawable module
- * and is not compiled.
+ * rest. It runs on the transport at `interval`; a cable at its Clock input replaces the
+ * transport, and only pulses step it. Reference only: Source/M185Sequencer.cpp is a drawable
+ * module and is not compiled.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
