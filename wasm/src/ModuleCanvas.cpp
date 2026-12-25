@@ -223,7 +223,9 @@ namespace bespoke
          ReadLock lock(mMutex);
          const Module* module = getModule(moduleId);
          float worldX = 0.0f, worldY = 0.0f, worldW = 0.0f, worldH = 0.0f;
-         if (!module || !module->controlRect(name, worldX, worldY, worldW, worldH))
+         // An empty name would match the body that has no control; a minimized module draws none.
+         if (name.empty() || !module || module->isMinimized() ||
+             !module->controlRect(name, worldX, worldY, worldW, worldH))
             return false;
          x = worldToScreenX(worldX);
          y = worldToScreenY(worldY);

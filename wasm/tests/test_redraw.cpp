@@ -193,6 +193,9 @@ void test_redraw_midi_overlay()
    TEST("A named control has a box", canvas.controlScreenRect(filter, "cutoff", x, y, w, h) && w > 0.0f && h > 0.0f);
    TEST("A control the module does not show has none", !canvas.controlScreenRect(filter, "nope", x, y, w, h));
    TEST("Looking a control up is a read", !canvas.needsRedraw() && canvas.editGeneration() == generation);
+   TEST("An empty name matches no control", !canvas.controlScreenRect(filter, "", x, y, w, h));
+   canvas.setModuleMinimized(filter, true);
+   TEST("A minimized module shows no control", !canvas.controlScreenRect(filter, "cutoff", x, y, w, h));
 }
 
 void test_redraw_tooltip_dwell()
