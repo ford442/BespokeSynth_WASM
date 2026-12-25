@@ -1,5 +1,6 @@
 #include "BespokeWasm/GpuContextUtils.h"
 #include "BespokeWasm/GpuErrorCounter.h"
+#include "BespokeWasm/InitPhase.h"
 #include "BespokeWasm/GpuPassTiming.h"
 
 #include <cassert>
@@ -23,10 +24,33 @@ int main()
    assert(cssPixels(std::numeric_limits<double>::quiet_NaN()) == 0);
    assert(cssPixels(std::numeric_limits<double>::infinity()) == 0);
    assert(cssPixels(1e100) == max);
+   const auto size = bespoke::wasm::canvasCssSize(true, 800.8, 600.9, 20, 30);
+   assert(size.width == 800 && size.height == 600 && !size.usedFallback);
+   const auto invalid = bespoke::wasm::canvasCssSize(true, 800, 0, 20, 30);
+   assert(invalid.width == 20 && invalid.height == 30 && invalid.usedFallback);
+   const auto failed = bespoke::wasm::canvasCssSize(false, 800, 600, 0, 0);
+   assert(failed.width == 0 && failed.height == 0 && failed.usedFallback);
    assert(physicalPixels(800, 2.0) == 1600);
    assert(physicalPixels(0, 2.0) == 1);
    assert(physicalPixels(100, std::numeric_limits<double>::infinity()) == 100);
    assert(physicalPixels(max, 2.0) == max);
+
+   {
+      using bespoke::wasm::InitPhase;
+      using bespoke::wasm::legacyInitState;
+      using bespoke::wasm::RendererBackendType;
+      for (const auto backend : { RendererBackendType::WebGPU, RendererBackendType::WebGL2 })
+      {
+         const bool gl = backend == RendererBackendType::WebGL2;
+         assert(legacyInitState(InitPhase::NotStarted, backend) == 0);
+         assert(legacyInitState(InitPhase::ContextRequested, backend) == (gl ? 6 : 1));
+         assert(legacyInitState(InitPhase::ContextReady, backend) == (gl ? 7 : 2));
+         assert(legacyInitState(InitPhase::RendererReady, backend) == 3);
+         assert(legacyInitState(InitPhase::AudioReady, backend) == 4);
+         assert(legacyInitState(InitPhase::FullyInitialized, backend) == 5);
+         assert(legacyInitState(InitPhase::Failed, backend) == -1);
+      }
+   }
 
    uintptr_t staleToken;
    {

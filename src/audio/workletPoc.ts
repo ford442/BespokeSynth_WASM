@@ -5,6 +5,7 @@
  */
 
 import { versionedAssetUrl } from '../app/assetUrl';
+import { sharedAudioContext } from './sharedAudioContext';
 
 export interface WorkletPocResult {
   ok: boolean;
@@ -40,11 +41,12 @@ export async function runAudioWorkletPoc(options: {
     };
   }
 
-  const ctx = new AudioContext();
   let frames = 0;
+  let node: AudioWorkletNode | undefined;
   try {
+    const ctx = sharedAudioContext.acquire();
     await ctx.audioWorklet.addModule(workletUrl());
-    const node = new AudioWorkletNode(ctx, 'bespoke-tone-poc');
+    node = new AudioWorkletNode(ctx, 'bespoke-tone-poc');
     node.port.onmessage = (ev) => {
       if (ev.data?.type === 'frames' && typeof ev.data.frames === 'number') {
         frames = ev.data.frames;
@@ -68,10 +70,6 @@ export async function runAudioWorkletPoc(options: {
     // Expect at least ~half of stall duration worth of frames at ctx.sampleRate.
     const expectedMinDelta = Math.floor((ctx.sampleRate * stallMs) / 1000 / 2);
 
-    node.port.postMessage({ type: 'stop' });
-    node.disconnect();
-    await ctx.close();
-
     return {
       ok: framesDelta >= expectedMinDelta,
       reason: framesDelta >= expectedMinDelta ? undefined : 'insufficient frames during stall',
@@ -82,11 +80,6 @@ export async function runAudioWorkletPoc(options: {
       expectedMinDelta,
     };
   } catch (err) {
-    try {
-      await ctx.close();
-    } catch {
-      // ignore
-    }
     return {
       ok: false,
       reason: err instanceof Error ? err.message : String(err),
@@ -96,5 +89,11 @@ export async function runAudioWorkletPoc(options: {
       stallMs,
       expectedMinDelta: 0,
     };
+  } finally {
+    if (node) {
+      node.port.postMessage({ type: 'stop' });
+      node.port.onmessage = null;
+      node.disconnect();
+    }
   }
 }

@@ -1,5 +1,6 @@
 #include "BespokeWasm/WebGPUContext.h"
 #include "BespokeWasm/GpuContextUtils.h"
+#include "CanvasSize.h"
 #include <iostream>
 #include <cstdio>
 #include <cmath>
@@ -16,20 +17,6 @@
 class WebGPUContext;
 static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatus status, WGPUAdapter adapter, const char* message);
 static void handleDeviceRequest(WebGPUContext* context, WGPURequestDeviceStatus status, WGPUDevice device, const char* message);
-
-namespace
-{
-
-   // The canvas backing store is sized in physical (device) pixels so rendering
-   // is sharp on HiDPI displays; all layout/hit-testing math elsewhere in the
-   // app stays in logical (CSS) pixels. See docs/webgl-fallback.md.
-   double currentDevicePixelRatio()
-   {
-      const double dpr = emscripten_get_device_pixel_ratio();
-      return dpr > 0.0 ? dpr : 1.0;
-   }
-
-} // namespace
 
 // Adapter callback - new style with WGPUStringView
 static void onAdapterRequest(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void* userdata1, void* /*userdata2*/)
@@ -444,17 +431,12 @@ void WebGPUContext::onDeviceReady()
 
    // Get current canvas size and configure surface
    printf("WebGPUContext: Configuring surface...\n");
-   double w = 0.0, h = 0.0;
-   const auto sizeResult = emscripten_get_element_css_size(mCanvasSelector.c_str(), &w, &h);
-   int logicalWidth = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(w) : 0;
-   int logicalHeight = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(h) : 0;
-   if (!logicalWidth || !logicalHeight)
-   {
-      printf("WebGPUContext: WARNING - Invalid canvas size: %.0fx%.0f, using defaults\n", w, h);
-      logicalWidth = mLogicalWidth > 0 ? mLogicalWidth : 800;
-      logicalHeight = mLogicalHeight > 0 ? mLogicalHeight : 600;
-   }
-   resize(logicalWidth, logicalHeight);
+   const auto size = bespoke::wasm::currentCanvasCssSize(mCanvasSelector.c_str(),
+                                                         mLogicalWidth > 0 ? mLogicalWidth : 800,
+                                                         mLogicalHeight > 0 ? mLogicalHeight : 600);
+   if (size.usedFallback)
+      printf("WebGPUContext: WARNING - Invalid canvas size, using defaults\n");
+   resize(size.width, size.height);
 
    printf("WebGPUContext: Device ready, initialization complete\n");
    if (mOnComplete)
@@ -513,7 +495,7 @@ void WebGPUContext::resize(int width, int height)
    // width/height are logical (CSS) pixels; configure the surface at the
    // physical (device) pixel size so the canvas backing store matches the
    // display's actual resolution instead of blurring on HiDPI screens.
-   const double dpr = currentDevicePixelRatio();
+   const double dpr = bespoke::wasm::currentDevicePixelRatio();
    mWidth = bespoke::wasm::physicalPixels(width, dpr);
    mHeight = bespoke::wasm::physicalPixels(height, dpr);
 
@@ -533,15 +515,9 @@ void WebGPUContext::resize(int width, int height)
 
 void WebGPUContext::reconfigureSurface()
 {
-   double cssW = 0.0;
-   double cssH = 0.0;
-   const auto sizeResult = emscripten_get_element_css_size(mCanvasSelector.c_str(), &cssW, &cssH);
-   const int width = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssW) : 0;
-   const int height = sizeResult == EMSCRIPTEN_RESULT_SUCCESS ? bespoke::wasm::cssPixels(cssH) : 0;
-   if (width && height)
-      resize(width, height);
-   else if (mLogicalWidth > 0 && mLogicalHeight > 0)
-      resize(mLogicalWidth, mLogicalHeight);
+   const auto size = bespoke::wasm::currentCanvasCssSize(mCanvasSelector.c_str(), mLogicalWidth, mLogicalHeight);
+   if (size.width > 0 && size.height > 0)
+      resize(size.width, size.height);
 }
 
 WGPURenderPassEncoder WebGPUContext::beginFrame()

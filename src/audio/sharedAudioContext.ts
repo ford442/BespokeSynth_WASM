@@ -17,13 +17,17 @@ export const ASSUMED_SAMPLE_RATE = 48000;
 
 export type AudioContextFactory = () => AudioContext;
 
+export function createAudioContext(): AudioContext {
+  return new AudioContext({ latencyHint: 'interactive' });
+}
+
 export class SharedAudioContext {
   private context: AudioContext | null = null;
   private readonly create: AudioContextFactory;
   private readonly listeners = new Set<(context: AudioContext) => void>();
   private created = 0;
 
-  constructor(create: AudioContextFactory = () => new AudioContext({ latencyHint: 'interactive' })) {
+  constructor(create: AudioContextFactory = createAudioContext) {
     this.create = create;
   }
 
