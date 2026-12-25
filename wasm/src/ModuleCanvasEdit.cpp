@@ -18,6 +18,7 @@
 #include <cctype>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace bespoke
 {
@@ -490,7 +491,7 @@ namespace bespoke
       bool ModuleCanvas::focusModule(int moduleId)
       {
          Lock lock(mMutex);
-         const Module* module = getModule(moduleId);
+         const Module* module = std::as_const(*this).getModule(moduleId);
          if (!module)
             return false;
          const float viewW = mViewWidth > 0 ? static_cast<float>(mViewWidth) : 1280.0f;
@@ -709,7 +710,7 @@ namespace bespoke
       void ModuleCanvas::beginRename(int moduleId)
       {
          Lock lock(mMutex);
-         const Module* module = getModule(moduleId);
+         const Module* module = std::as_const(*this).getModule(moduleId);
          if (!module)
             return;
          closeSpawnMenu();
@@ -721,7 +722,7 @@ namespace bespoke
       void ModuleCanvas::beginCommentEdit(int moduleId)
       {
          Lock lock(mMutex);
-         const Module* module = getModule(moduleId);
+         const Module* module = std::as_const(*this).getModule(moduleId);
          if (!module || module->getType() != "comment")
             return;
          closeSpawnMenu();
@@ -816,7 +817,7 @@ namespace bespoke
          }
       }
 
-      void ModuleCanvas::renderTextEdit(Renderer2D& renderer)
+      void ModuleCanvas::renderTextEdit(Renderer2D& renderer) const
       {
          if (mTextEditKind == TextEditKind::None)
             return;

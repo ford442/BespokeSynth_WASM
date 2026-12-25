@@ -87,6 +87,7 @@ int main()
    test_canvas_editor();
    test_redraw_governor();
    test_redraw_canvas_dirty_tracking();
+   test_redraw_midi_overlay();
    test_redraw_tooltip_dwell();
    test_redraw_live_content();
    test_sample_rate_follows_device();

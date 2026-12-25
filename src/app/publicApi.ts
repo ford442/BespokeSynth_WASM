@@ -30,6 +30,13 @@ import { deleteTake, listTakes, readTakeFile } from '../recording/takeStore';
 import { loadTakeIntoSampler, takeDropTarget } from '../recording/takeSampler';
 import { readArmedStems } from '../recording/takeRecorder';
 
+interface ControlRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** The `window.__bespoke` surface (console, Playwright). Its type is BespokePublicApi. */
 export function createPublicApi(app: BespokeSynthApp) {
   return {
@@ -191,6 +198,15 @@ export function createPublicApi(app: BespokeSynthApp) {
     getModuleInfo: (moduleId: number) => {
       const mod = app.getModule();
       return mod ? readJson<Record<string, number | string>>(mod, mod._bespoke_get_module_info_json(moduleId), {}) : {};
+    },
+    /** A control's box in CSS pixels relative to the canvas; null when the module shows none. */
+    getControlRect: (moduleId: number, name: string) => {
+      const mod = app.getModule();
+      if (!mod) return null;
+      const rect = withCStrings(mod, [name], (ptr) =>
+        readJson<Partial<ControlRect>>(mod, mod._bespoke_get_control_rect_json(moduleId, ptr), {}),
+      );
+      return rect.width === undefined ? null : (rect as ControlRect);
     },
     getModules: () => {
       const mod = app.getModule();

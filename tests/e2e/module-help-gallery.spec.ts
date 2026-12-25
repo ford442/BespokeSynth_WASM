@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { gotoApp, waitForBespokeReady } from './helpers';
+import { controlCenter, gotoApp, waitForBespokeReady } from './helpers';
 
 // #127: hover help, the demo gallery, and desktop savestate import.
 
@@ -20,8 +20,8 @@ test.describe('Module help', () => {
     const left = box.x + Number(info.screenX) + 30 * Number(info.scale);
     const top = box.y + Number(info.screenY);
 
-    // Same spot the MIDI-learn spec clicks: the cutoff line.
-    await page.mouse.move(left, top + (36 + 15 * 1.5) * Number(info.scale));
+    const cutoff = await controlCenter(page, filter, 'cutoff');
+    await page.mouse.move(cutoff.x, cutoff.y);
     await expect.poll(() => page.evaluate(() => window.__bespoke!.getHoverHelp())).toBe('cutoff frequency, in Hz');
 
     await page.mouse.move(left, top + 8 * Number(info.scale));
@@ -82,7 +82,7 @@ test.describe('Demo gallery', () => {
 });
 
 test.describe('Desktop savestate import', () => {
-  test('a desktop .bsk loads through Load, keeps placeholders, and saves them back', async ({ page }) => {
+  test('a desktop .bsk loads through Load, keeps its comments, and saves them back', async ({ page }) => {
     await gotoApp(page);
     await waitForBespokeReady(page);
     const chooser = page.waitForEvent('filechooser');
@@ -90,7 +90,10 @@ test.describe('Desktop savestate import', () => {
     await (await chooser).setFiles(
       path.resolve('resource/userdata_original/savestate/example__sequencing_sequencers.bsk'),
     );
-    await expect.poll(() => page.evaluate(() => window.__bespoke!.getPlaceholderCount())).toBe(2);
+    await expect
+      .poll(() => page.evaluate(() => window.__bespoke!.getModules().filter((m) => m.type === 'comment').length))
+      .toBe(2);
+    expect(await page.evaluate(() => window.__bespoke!.getPlaceholderCount())).toBe(0);
     const types = await page.evaluate(() => window.__bespoke!.getModules().map((m) => m.type));
     expect(types.filter((type) => type === 'notesequencer')).toHaveLength(2);
     expect(types).toContain('karplusstrong');
@@ -99,7 +102,10 @@ test.describe('Desktop savestate import', () => {
       modules: Array<{ type: string; extras?: Record<string, string> }>;
     });
     const comments = saved.modules.filter((m) => m.type === 'comment');
-    expect(comments.map((m) => m.extras?.label).sort()).toEqual(['comment', 'comment2']);
+    expect(comments.map((m) => m.extras?.text).sort()).toEqual([
+      '...determines which step this sequencer should play',
+      'the output pitch of this sequencer...',
+    ]);
 
     await page.locator('#playBtn').click();
     await expect

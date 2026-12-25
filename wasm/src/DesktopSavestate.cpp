@@ -38,6 +38,7 @@ namespace bespoke
             { "chorddisplayer", "chorddisplayer" },
             { "chorder", "chorder" },
             { "circlesequencer", "circlesequencer" },
+            { "comment", "comment" },
             { "compressor", "compressor" },
             { "delay", "delay" },
             { "distortion", "distortion" },
@@ -355,6 +356,9 @@ namespace bespoke
                   if (auto mapped = aliasValue(alias, number))
                      module.controls[alias.control] = std::clamp(*mapped, param->minValue, param->maxValue);
                }
+               // The desktop saves a comment's text in the layout JSON, not in its binary state.
+               if (module.type == "comment")
+                  module.extras["text"] = stringOr(desktop.get("comment"), "");
             }
             else
             {

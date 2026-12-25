@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <vector>
+#include <utility>
 
 namespace bespoke
 {
@@ -295,7 +296,7 @@ namespace bespoke
             group.kind = UndoCommand::Kind::Group;
             for (const auto& [id, start] : mGroupDragStart)
             {
-               const Module* module = getModule(id);
+               const Module* module = std::as_const(*this).getModule(id);
                if (module && (module->getX() != start.first || module->getY() != start.second))
                   group.children.push_back(UndoCommand::move(id, start.first, start.second, module->getX(), module->getY()));
             }

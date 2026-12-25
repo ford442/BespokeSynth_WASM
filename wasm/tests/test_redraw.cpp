@@ -161,6 +161,43 @@ void test_redraw_canvas_dirty_tracking()
    (void)out;
 }
 
+void test_redraw_midi_overlay()
+{
+   printf("\n=== Redraw scheduling: CC badges and MIDI learn ===\n");
+   ModuleCanvas canvas;
+   const int filter = canvas.createModule("filter", 100, 100);
+   TEST("MIDI learn arms", canvas.armMidiLearn(filter, "cutoff"));
+   TEST("The CC binds, which draws a badge", canvas.applyMidiCc(0, 74, 0.5f));
+   draw(canvas);
+   uint64_t generation = canvas.editGeneration();
+   draw(canvas);
+   TEST("Drawing CC badges asks for no further frame", !canvas.needsRedraw());
+   TEST("Drawing CC badges does not move the edit generation", canvas.editGeneration() == generation);
+
+   canvas.armMidiLearn(filter, "resonance");
+   draw(canvas);
+   generation = canvas.editGeneration();
+   draw(canvas);
+   TEST("Drawing with MIDI learn armed asks for no further frame", !canvas.needsRedraw());
+   TEST("Drawing with MIDI learn armed does not move the edit generation", canvas.editGeneration() == generation);
+   canvas.cancelMidiLearn();
+
+   canvas.beginRename(filter);
+   draw(canvas);
+   generation = canvas.editGeneration();
+   draw(canvas);
+   TEST("Drawing a text edit asks for no further frame", !canvas.needsRedraw());
+   TEST("Drawing a text edit does not move the edit generation", canvas.editGeneration() == generation);
+
+   float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+   TEST("A named control has a box", canvas.controlScreenRect(filter, "cutoff", x, y, w, h) && w > 0.0f && h > 0.0f);
+   TEST("A control the module does not show has none", !canvas.controlScreenRect(filter, "nope", x, y, w, h));
+   TEST("Looking a control up is a read", !canvas.needsRedraw() && canvas.editGeneration() == generation);
+   TEST("An empty name matches no control", !canvas.controlScreenRect(filter, "", x, y, w, h));
+   canvas.setModuleMinimized(filter, true);
+   TEST("A minimized module shows no control", !canvas.controlScreenRect(filter, "cutoff", x, y, w, h));
+}
+
 void test_redraw_tooltip_dwell()
 {
    printf("\n=== Redraw scheduling: tooltip dwell ===\n");

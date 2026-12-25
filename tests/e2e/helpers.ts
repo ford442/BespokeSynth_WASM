@@ -41,3 +41,14 @@ export async function waitForBespokeReady(page: Page, timeout = 60000): Promise<
     { timeout },
   );
 }
+/** Page coordinates of the middle of a module's control, found by name (not by pixel arithmetic). */
+export async function controlCenter(page: Page, moduleId: number, name: string): Promise<{ x: number; y: number }> {
+  const rect = await page.evaluate(([id, control]) => window.__bespoke!.getControlRect(id, control), [
+    moduleId,
+    name,
+  ] as const);
+  if (!rect) throw new Error(`module ${moduleId} shows no control "${name}"`);
+  const box = await page.locator('#canvas').boundingBox();
+  if (!box) throw new Error('canvas has no box');
+  return { x: box.x + rect.x + rect.width / 2, y: box.y + rect.y + rect.height / 2 };
+}

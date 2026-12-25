@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady } from './helpers';
+import { AUDIO_BACKENDS, controlCenter, gotoApp, waitForBespokeReady } from './helpers';
 
 const JUST_MAJOR_SCL = [
   '! just_major.scl',
@@ -73,11 +73,7 @@ test.describe('Live instrument', () => {
       const api = window.__bespoke!;
       return api.getModules().find((m) => m.type === 'filter')!.id;
     });
-    const info = await moduleInfo(page, filter);
-    const box = await canvasBox(page);
-    // Filter text lines start 18 px below its 18 px title bar; line 1 (15 px tall) is cutoff.
-    const x = box.x + Number(info.screenX) + 30 * Number(info.scale);
-    const y = box.y + Number(info.screenY) + (36 + 15 * 1.5) * Number(info.scale);
+    const { x, y } = await controlCenter(page, filter, 'cutoff');
 
     await page.keyboard.down('Shift');
     await page.mouse.click(x, y);

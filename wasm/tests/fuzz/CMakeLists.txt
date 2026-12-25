@@ -43,6 +43,7 @@ set(SOURCES
     ${CORE_SRC} ${ADAPTER_SRC} ${MODULE_SRC} ${DSP_SRC}
     "${REPO}/Source/BiquadFilter.cpp"
     "${REPO}/Source/Oscillator.cpp"
+    "${REPO}/Source/PerlinNoise.cpp"
     "${REPO}/libs/freeverb/src/allpass.cpp"
     "${REPO}/libs/freeverb/src/comb.cpp"
     "${REPO}/libs/freeverb/src/revmodel.cpp")

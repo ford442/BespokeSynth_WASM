@@ -235,6 +235,7 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_zoom_to_fit(): void;
     /** JSON {id,type,x,y,width,height,screenX,screenY,scale}; "{}" when missing. */
     _bespoke_get_module_info_json(moduleId: number): number;
+    _bespoke_get_control_rect_json(moduleId: number, controlName: number): number;
     /** JSON [{id,type}] */
     _bespoke_get_modules_json(): number;
 

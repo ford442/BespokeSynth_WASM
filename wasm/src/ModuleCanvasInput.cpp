@@ -15,6 +15,7 @@
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace bespoke
 {
@@ -253,7 +254,7 @@ namespace bespoke
                mGroupDragStart.clear();
                for (const int id : mSelection)
                {
-                  if (const Module* selected = getModule(id))
+                  if (const Module* selected = std::as_const(*this).getModule(id))
                      mGroupDragStart[id] = { selected->getX(), selected->getY() };
                }
                return;

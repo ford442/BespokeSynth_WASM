@@ -133,6 +133,7 @@ bespoke_paste_json
 bespoke_delete_selection
 bespoke_zoom_to_fit
 bespoke_get_module_info_json
+bespoke_get_control_rect_json
 bespoke_get_modules_json
 bespoke_set_module_stem_armed
 bespoke_get_stem_armed_json

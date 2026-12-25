@@ -22,6 +22,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace bespoke
 {
@@ -207,6 +208,32 @@ namespace bespoke
          return nullptr;
       }
 
+      const Module* ModuleCanvas::getModule(int moduleId) const
+      {
+         ReadLock lock(mMutex);
+         auto it = mModules.find(moduleId);
+         if (it != mModules.end())
+            return it->second.get();
+         return nullptr;
+      }
+
+      bool ModuleCanvas::controlScreenRect(int moduleId, const std::string& name, float& x, float& y, float& w,
+                                           float& h) const
+      {
+         ReadLock lock(mMutex);
+         const Module* module = getModule(moduleId);
+         float worldX = 0.0f, worldY = 0.0f, worldW = 0.0f, worldH = 0.0f;
+         // An empty name would match the body that has no control; a minimized module draws none.
+         if (name.empty() || !module || module->isMinimized() ||
+             !module->controlRect(name, worldX, worldY, worldW, worldH))
+            return false;
+         x = worldToScreenX(worldX);
+         y = worldToScreenY(worldY);
+         w = worldW * mScale;
+         h = worldH * mScale;
+         return true;
+      }
+
       int ModuleCanvas::findFirstModuleOfType(const std::string& type) const
       {
          ReadLock lock(mMutex);
@@ -389,7 +416,7 @@ namespace bespoke
          conn.modBipolar = cable.modBipolar;
 
          // Color based on port type
-         Module* srcMod = getModule(sourceId);
+         const Module* srcMod = std::as_const(*this).getModule(sourceId);
          if (srcMod && sourcePort < static_cast<int>(srcMod->getOutputs().size()))
          {
             switch (srcMod->getOutputs()[sourcePort].type)

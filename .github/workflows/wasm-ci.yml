@@ -45,10 +45,55 @@ jobs:
       - name: Check generated GLSL is up to date
         run: npm run test:glsl
 
-  wasm:
+  # Checks that need neither Emscripten nor a browser. No other job depends on this one, so a lint
+  # or formatting error never hides build, unit test or browser results.
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      # Each check still runs when an earlier one fails, so one run reports them all.
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: npm run type-check
+      - name: Type check tests
+        if: ${{ !cancelled() }}
+        run: npm run type-check:tests
+      - name: Run JavaScript unit tests
+        if: ${{ !cancelled() }}
+        run: npm run test:unit:js
+      - name: Check module help coverage
+        if: ${{ !cancelled() }}
+        run: python3 scripts/bake_module_help.py --check "$RUNNER_TEMP/module_help.json"
+      - name: Verify WASM export manifest
+        if: ${{ !cancelled() }}
+        run: npm run test:exports
+      - name: Check C/C++ formatting
+        if: ${{ !cancelled() }}
+        env:
+          CLANG_FORMAT: clang-format-18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          # Major version only: the patch release follows the (pinned) runner image's package.
+          clang-format-18 --version | grep -E 'version 18\.'
+          npm run test:clang-format
+
+  build:
     name: Build and test WASM
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      dist: ${{ steps.upload-dist.outcome == 'success' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -101,12 +146,10 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
-      - name: Install clang-format and ccache
+      - name: Install ccache
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-format-18 ccache
-          # Major version only: the patch release follows the (pinned) runner image's package.
-          clang-format-18 --version | grep -E 'version 18\.'
+          sudo apt-get install -y ccache
 
       - name: Restore compiler cache
         uses: actions/cache@v5
@@ -121,14 +164,23 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           npm run build:wasm
 
+      # Built before the checks below, so the browser jobs get dist/ even when one of them fails.
+      - name: Build web bundle
+        run: npm run build:web-only
+
+      - name: Upload web build
+        id: upload-dist
+        uses: actions/upload-artifact@v6
+        with:
+          name: dist
+          path: dist/
+          # A re-run of this job must be able to replace the earlier attempt's upload.
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Check WASM size budget
         run: npm run test:size
-
-      - name: Check module help coverage
-        run: python3 scripts/bake_module_help.py --check "$RUNNER_TEMP/module_help.json"
-
-      - name: Verify WASM export manifest
-        run: npm run test:exports
 
       - name: Run WASM unit tests
         shell: bash
@@ -143,80 +195,91 @@ jobs:
           clang++ -std=c++20 -Iwasm/include wasm/tests/test_gpu_context_utils.cpp -o wasm/build/gpu-context-test
           wasm/build/gpu-context-test
 
-      - name: Check C/C++ formatting
-        env:
-          CLANG_FORMAT: clang-format-18
-        run: npm run test:clang-format
+      - name: Upload unit test log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-test-log
+          path: perf/unit-tests.log
+          if-no-files-found: warn
+          retention-days: 7
 
-      - name: Build web bundle
-        run: npm run build:web-only
-
-      - name: Type check
-        run: npm run type-check
-
-      - name: Type check tests
-        run: npm run type-check:tests
-
-      - name: Run JavaScript unit tests
-        run: npm run test:unit:js
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Install browsers for Playwright
-        id: browsers
-        run: npx playwright install --with-deps chromium firefox webkit
-
-      - name: Run Chromium end-to-end tests
+  e2e:
+    name: E2E ${{ matrix.project }}
+    needs: build
+    # Runs whenever dist/ was built, even if a later check in the build job failed.
+    if: ${{ !cancelled() && needs.build.outputs.dist == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chromium
+            browser: chromium
+          - project: chromium-webgpu # WebGPU on SwiftShader Vulkan
+            browser: chromium
+          # Headless Firefox finds no GL driver, so it runs headed on Xvfb (Mesa llvmpipe).
+          - project: firefox
+            browser: firefox
+            wrapper: xvfb-run -a
+            flags: --headed
+          - project: webkit
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Download web build
+        uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+      - name: Install the browser for Playwright
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: TEMPORARY WebGPU launch diagnostics
+        if: matrix.project == 'chromium-webgpu'
+        continue-on-error: true
+        run: xvfb-run -a node scripts/diag-webgpu-tmp.mjs
+      - name: Run end-to-end tests
         env:
           PERF_E2E_OUT: ${{ github.workspace }}/perf/perf-e2e.json
-        run: npm run test:e2e -- --project=chromium
+        run: ${{ matrix.wrapper }} npm run test:e2e -- --project=${{ matrix.project }} ${{ matrix.flags }}
 
-      # The browser projects below still run when an earlier one fails, so one run shows them
-      # all; each writes its own report and results so a later run does not clear them.
-      - name: Run WebGPU end-to-end tests (SwiftShader Vulkan)
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/chromium-webgpu
-        run: npm run test:e2e -- --project=chromium-webgpu --output=test-results/chromium-webgpu
-
-      # Headless Firefox finds no GL driver, so it runs headed on Xvfb (Mesa llvmpipe).
-      - name: Run Firefox end-to-end tests
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/firefox
-        run: xvfb-run -a npm run test:e2e -- --project=firefox --headed --output=test-results/firefox
-
-      - name: Run WebKit end-to-end tests
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/webkit
-        run: npm run test:e2e -- --project=webkit --output=test-results/webkit
-
+      # Performance numbers come from the Chromium run plus the build job's unit test log.
+      - name: Download unit test log
+        if: ${{ !cancelled() && matrix.project == 'chromium' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: unit-test-log
+          path: perf
       - name: Collect performance numbers
-        if: always()
+        if: ${{ !cancelled() && matrix.project == 'chromium' }}
         run: |
           python3 scripts/collect_perf.py \
             --unit-log perf/unit-tests.log \
             --e2e perf/perf-e2e.json \
             --out perf/perf.json
-
       - name: Upload performance numbers
-        if: always()
-        uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() && matrix.project == 'chromium' }}
+        uses: actions/upload-artifact@v6
         with:
           name: perf
           path: perf/perf.json
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload build and Playwright artifacts
+      - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
-          name: wasm-ci-artifacts
+          name: playwright-${{ matrix.project }}
           path: |
-            dist/
             playwright-report/
             test-results/
           if-no-files-found: warn
@@ -328,7 +391,7 @@ jobs:
             wasm/build/fuzz-corpus/bsk wasm/tests/fuzz/seeds/bsk
       - name: Upload crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: fuzz-findings
           path: wasm/build/fuzz-artifacts/
