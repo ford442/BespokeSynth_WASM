@@ -132,7 +132,7 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - **Types** map through `kTypeMap` (`drumsequencer` → `drumseq`, `biquad` → `filter`, `freeverb` → `reverb`, `fftvocoder` → `vocoder`, `oscillator` → `singleoscillator`, `multiband` → `multibandcompressor`, `spectrum` → `spectraldisplay`, and same-named types). Desktop `lfo` and `script` only share a name, so they load as placeholders typed `desktop:lfo` / `desktop:script`.
 - **Placeholders** keep the desktop name as their title (`extras.label`), their position, and every cable. A save writes them back, and reloading keeps them.
 - **Cables.** `target` is output 0, `target2` output 1, and so on. Each name in the comma list lands on the first compatible input. `module~control` targets the first Mod input. A target with no such module or no compatible input is dropped and counted in the log line.
-- Tests: `test_desktop_import_*`, which use synthesized old, new and 32-bit files plus the bundled `example__sequencing_sequencers.bsk` (embedded in the test binary). That example has seven supported modules (transport and scale among them) and two `comment` placeholders, and it plays.
+- Tests: `test_desktop_import_*`, which use synthesized old, new and 32-bit files plus the bundled `example__sequencing_sequencers.bsk` (embedded in the test binary). That example's nine modules are all supported (its two comments keep their text), and it plays.
 
 ## Canvas editing
 

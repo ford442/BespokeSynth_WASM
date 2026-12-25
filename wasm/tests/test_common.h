@@ -188,6 +188,7 @@ void test_module_help_canvas();
 void test_canvas_editor();
 void test_redraw_governor();
 void test_redraw_canvas_dirty_tracking();
+void test_redraw_midi_overlay();
 void test_redraw_tooltip_dwell();
 void test_redraw_live_content();
 void test_sample_rate_follows_device();

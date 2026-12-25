@@ -86,8 +86,8 @@ test.describe('Performance', () => {
     // --- Play ------------------------------------------------------------------------------
     // Playwright's click is a user gesture, which the AudioContext needs to start.
     await page.evaluate(() => window.__bespoke!.resetHostCounters());
-    const started = await page.evaluate(() => window.__bespoke!.play());
-    expect(started).toBeTruthy();
+    await page.evaluate(() => window.__bespoke!.play());
+    await expect.poll(() => page.evaluate(() => window.__bespoke!.getAudioStatus().state)).toBe('running');
     await page.evaluate(() => new Promise((r) => setTimeout(r, 1500)));
 
     const playStart = await page.evaluate(() => {

@@ -100,7 +100,7 @@ namespace bespoke
          }
       }
 
-      void ModuleCanvas::renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop)
+      void ModuleCanvas::renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop) const
       {
          // CC badges under each mapped module, e.g. "CC74 cutoff".
          const float badgeFont = 8.0f * mScale;

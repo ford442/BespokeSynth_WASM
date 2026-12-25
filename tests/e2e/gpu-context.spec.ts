@@ -52,6 +52,8 @@ test('uncaptured WebGPU validation errors increment health', async ({ page }) =>
       testGpuDevice: { createBuffer(descriptor: { size: number; usage: number }): unknown };
     }).testGpuDevice;
     device.createBuffer({ size: 4, usage: 0 });
+    // An idle canvas submits nothing; a frame flushes the queue so the error event arrives.
+    window.__bespoke?.renderFrame();
   });
   await expect.poll(() => page.evaluate(() => window.__bespoke?.getGpuHealth().uncapturedErrorCount)).toBe(before + 1);
 });

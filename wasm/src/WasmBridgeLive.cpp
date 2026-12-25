@@ -21,6 +21,7 @@
 #include <emscripten.h>
 #include <sstream>
 #include <string>
+#include <utility>
 
 using namespace bespoke::wasm;
 
@@ -168,7 +169,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId)
 {
    runtimeState().liveJsonBuffer = "{}";
    auto* c = canvas();
-   Module* module = c ? c->getModule(moduleId) : nullptr;
+   const Module* module = c ? std::as_const(*c).getModule(moduleId) : nullptr;
    if (!module)
       return runtimeState().liveJsonBuffer.c_str();
    // Screen coordinates are CSS pixels relative to the canvas (same space as input).
@@ -181,6 +182,20 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId)
        << ",\"screenX\":" << (module->getX() + c->getOffsetX()) * scale
        << ",\"screenY\":" << (module->getY() + c->getOffsetY()) * scale + kCanvasTop
        << ",\"scale\":" << scale << "}";
+   runtimeState().liveJsonBuffer = out.str();
+   return runtimeState().liveJsonBuffer.c_str();
+}
+
+/** A control's box in canvas pixels: {"x":..,"y":..,"width":..,"height":..}, or {} when it shows none. */
+EMSCRIPTEN_KEEPALIVE const char* bespoke_get_control_rect_json(int moduleId, const char* controlName)
+{
+   runtimeState().liveJsonBuffer = "{}";
+   auto* c = canvas();
+   float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+   if (!c || !controlName || !c->controlScreenRect(moduleId, controlName, x, y, w, h))
+      return runtimeState().liveJsonBuffer.c_str();
+   std::ostringstream out;
+   out << "{\"x\":" << x << ",\"y\":" << y << ",\"width\":" << w << ",\"height\":" << h << "}";
    runtimeState().liveJsonBuffer = out.str();
    return runtimeState().liveJsonBuffer.c_str();
 }
@@ -206,7 +221,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_stem_armed_json(void)
    bool first = true;
    for (const int id : c->stemArmedModules())
    {
-      const Module* module = c->getModule(id);
+      const Module* module = std::as_const(*c).getModule(id);
       if (!module)
          continue;
       out << (first ? "" : ",") << "{\"id\":" << id << ",\"type\":\"" << escapeJson(module->getType())
@@ -254,7 +269,7 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_drop_target_json(float x, float y)
    float worldX = 0.0f, worldY = 0.0f;
    if (!c || !c->dropTarget(x, y, moduleId, worldX, worldY))
       return runtimeState().liveJsonBuffer.c_str();
-   const Module* module = moduleId >= 0 ? c->getModule(moduleId) : nullptr;
+   const Module* module = moduleId >= 0 ? std::as_const(*c).getModule(moduleId) : nullptr;
    std::ostringstream out;
    out << "{\"moduleId\":" << (module ? moduleId : -1) << ",\"type\":\""
        << escapeJson(module ? module->getType() : std::string()) << "\",\"worldX\":" << worldX
@@ -484,7 +499,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_script_note(int moduleId, int pitch, float velo
    auto* c = canvas();
    if (!c || !state.audioGraphEngine || pitch < 0 || pitch > 127)
       return 0;
-   Module* module = c->getModule(moduleId);
+   const Module* module = std::as_const(*c).getModule(moduleId);
    if (!module || module->getType() != "script")
       return 0;
    const float clamped = std::max(0.0f, std::min(1.0f, velocity));

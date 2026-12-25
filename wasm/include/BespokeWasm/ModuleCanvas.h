@@ -71,7 +71,13 @@ namespace bespoke
 
          int createModule(const std::string& type, float x, float y);
          void deleteModule(int moduleId);
+         /** For edits: takes the mutating lock, so it redraws and dirties the patch. */
          Module* getModule(int moduleId);
+         /** For lookups. From non-const code use std::as_const(canvas).getModule(id). */
+         const Module* getModule(int moduleId) const;
+         /** A control's box in canvas pixels (the pointer-input space); false when it shows none. */
+         bool controlScreenRect(int moduleId, const std::string& name, float& x, float& y, float& w,
+                                float& h) const;
          int findFirstModuleOfType(const std::string& type) const;
          int getModuleCount() const { return static_cast<int>(mModules.size()); }
          /** recordUndo=false for MIDI CC / script automation (not user edits). */
@@ -484,7 +490,7 @@ namespace bespoke
          void commitGestureLocked();
          /** After undo / redo: control-only commands sync params, anything else publishes. */
          void publishUndoChangeLocked(const UndoCommand& command);
-         void renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop);
+         void renderMidiOverlay(Renderer2D& renderer, int viewWidth, float canvasTop) const;
 
          float screenToWorldX(float screenX) const;
          float screenToWorldY(float screenY) const;
@@ -524,7 +530,7 @@ namespace bespoke
          std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY);
          void renderSelectionOverlay(Renderer2D& renderer);
          void renderContextMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
-         void renderTextEdit(Renderer2D& renderer);
+         void renderTextEdit(Renderer2D& renderer) const;
          bool handleContextMenuClickLocked(float x, float y);
          void handleContextMenuKeyLocked(int keyCode);
          void runContextMenuItemLocked(int index);

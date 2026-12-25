@@ -275,9 +275,17 @@ void test_desktop_import_bundled_example()
    printf("  %d modules, %d placeholders, %d cables, %d targets dropped\n", report.modules, report.placeholders,
           report.connections, report.droppedTargets);
    // Two comments; notesequencer2 -> notesequencer (no note input in the WASM sequencer) drops.
-   TEST("Desktop example: 9 modules, the 2 comments as placeholders", report.modules == 9 && report.placeholders == 2);
+   TEST("Desktop example: 9 modules, all supported", report.modules == 9 && report.placeholders == 0);
+   int comments = 0;
+   for (const auto& module : snapshot.modules)
+   {
+      const auto text = module.extras.find("text");
+      if (module.type == "comment" && text != module.extras.end() && text->second.find("sequencer") != std::string::npos)
+         ++comments;
+   }
+   TEST("The desktop comments load as comment modules with their text", comments == 2);
    ModuleCanvas canvas;
-   TEST("Desktop example applies", canvas.applyStateSnapshot(snapshot) && canvas.placeholderCount() == 2);
+   TEST("Desktop example applies", canvas.applyStateSnapshot(snapshot) && canvas.placeholderCount() == 0);
    const auto audio = renderCanvas(canvas, 120);
    TEST("Desktop example plays", buffer_rms(audio) > 0.002f && all_finite(audio));
 }
