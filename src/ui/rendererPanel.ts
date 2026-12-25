@@ -8,15 +8,13 @@ import {
   type AudioBackendChoice,
   type AudioBackendId,
 } from '../audio/audioMode';
+import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
 import type { RenderScale } from '../renderScale';
-import { setupMidiPanel } from './midiPanel';
-import type { TouchKeyboardHandle } from './touchKeyboard';
-import type { LiveInstrument } from '../app/liveInstrument';
 
 /** Asks before a deliberate reload throws away unsaved work; true means go ahead. */
 export type ConfirmLeave = (reason: string) => boolean;
 
-export interface RendererPanelOptions {
+export interface AdvancedSettingsOptions {
   rendererBackend: RendererBackend;
   audioBackendChoice: AudioBackendChoice;
   getModule: () => BespokeSynthModule | null;
@@ -24,23 +22,21 @@ export interface RendererPanelOptions {
   /** Applies at once, no reload. */
   onRenderScale: (scale: RenderScale) => void;
   onScreenshot: () => void;
-  onSavePatch: () => void;
-  onLoadPatch: () => void;
-  onImportSample?: () => void;
-  onExportWav?: () => void;
-  onSharePatch?: () => void;
-  onToggleInput?: () => void;
-  /** Called before switching the renderer or audio backend (both reload the page). */
+  /** Called before switching the renderer, audio backend or GPU (all of them reload the page). */
   confirmLeave?: ConfirmLeave;
-  live?: LiveInstrument;
-  /** The on-screen keyboard the MIDI popover switches on and off. */
-  touchKeyboard?: TouchKeyboardHandle;
 }
 
-export function setupRendererPanel(options: RendererPanelOptions): void {
-  const headerControls = document.querySelector('#header .controls');
-  if (!headerControls) return;
+function settingsRow(text: string, control: HTMLElement): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'settings-row';
+  const label = document.createElement('label');
+  label.htmlFor = control.id;
+  label.textContent = text;
+  row.append(label, control);
+  return row;
+}
 
+function createRendererSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
   const rendererSelect = document.createElement('select');
   rendererSelect.id = 'rendererSelect';
   rendererSelect.className = 'renderer-select';
@@ -57,10 +53,13 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
     }
     switchRendererPreference(rendererSelect.value as RendererBackend);
   });
+  return rendererSelect;
+}
 
+function createScaleSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
   const scaleSelect = document.createElement('select');
   scaleSelect.id = 'renderScaleSelect';
-  scaleSelect.className = 'render-scale-select';
+  scaleSelect.className = 'renderer-select';
   scaleSelect.innerHTML = `
     <option value="auto">Scale: Auto</option>
     <option value="1">Scale: 1x</option>
@@ -72,9 +71,10 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
   scaleSelect.title = 'Render scale: canvas pixels per CSS pixel. Auto is the display\'s own, at most 2x on phones.';
   scaleSelect.setAttribute('aria-label', 'Render scale');
   scaleSelect.addEventListener('change', () => options.onRenderScale(scaleSelect.value as RenderScale));
-  // In the footer: another header control wraps the header and takes a row from the canvas.
-  document.getElementById('footer')?.append(scaleSelect);
+  return scaleSelect;
+}
 
+function createAudioSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
   const audioSelect = document.createElement('select');
   audioSelect.id = 'audioSelect';
   audioSelect.className = 'renderer-select';
@@ -128,7 +128,33 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
     }
     switchAudioPreference(audioSelect.value as AudioBackendId);
   });
+  return audioSelect;
+}
 
+/** Reloads with the stored GPU choice; a `?gpu=` in the address would otherwise keep winning. */
+function createGpuPowerSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
+  const current = resolveGpuPowerPreference();
+  const select = document.createElement('select');
+  select.id = 'gpuPowerSelect';
+  select.className = 'renderer-select';
+  select.title = 'Which GPU draws the patch (reloads page)';
+  select.append(new Option('Low power', 'low'), new Option('High performance', 'high'));
+  select.value = current;
+  select.addEventListener('change', () => {
+    if (options.confirmLeave && !options.confirmLeave('Switching the GPU')) {
+      select.value = current;
+      return;
+    }
+    setStoredGpuPreference(select.value === 'high' ? 'high' : 'low');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('gpu');
+    window.history.replaceState(window.history.state, '', url);
+    window.location.reload();
+  });
+  return select;
+}
+
+function createDebugSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
   const debugSelect = document.createElement('select');
   debugSelect.id = 'webglDebugSelect';
   debugSelect.className = 'renderer-select';
@@ -144,89 +170,27 @@ export function setupRendererPanel(options: RendererPanelOptions): void {
     const mode = Number(debugSelect.value);
     options.getModule()?._bespoke_set_webgl_debug_mode(mode);
   });
+  return debugSelect;
+}
 
+/** The Settings panel's "Advanced" rows: rendering, audio backend, GPU, debug mode, screenshot. */
+export function createAdvancedSettings(options: AdvancedSettingsOptions): HTMLElement[] {
   const screenshotBtn = document.createElement('button');
   screenshotBtn.id = 'screenshotBtn';
+  screenshotBtn.type = 'button';
   screenshotBtn.className = 'btn';
   screenshotBtn.textContent = 'Screenshot';
   screenshotBtn.title = 'Capture canvas PNG (Ctrl+Shift+S)';
   screenshotBtn.addEventListener('click', () => options.onScreenshot());
 
-  setupMidiPanel(headerControls, options.getModule, options.live, options.touchKeyboard);
-
-  // Undo/redo mirror Ctrl+Z / Ctrl+Shift+Z for touch and mouse users.
-  const undoBtn = document.createElement('button');
-  undoBtn.id = 'undoBtn';
-  undoBtn.className = 'btn';
-  undoBtn.textContent = '↶';
-  undoBtn.title = 'Undo (Ctrl+Z)';
-  undoBtn.setAttribute('aria-label', 'Undo');
-  undoBtn.addEventListener('click', () => options.getModule()?._bespoke_undo());
-
-  const redoBtn = document.createElement('button');
-  redoBtn.id = 'redoBtn';
-  redoBtn.className = 'btn';
-  redoBtn.textContent = '↷';
-  redoBtn.title = 'Redo (Ctrl+Shift+Z)';
-  redoBtn.setAttribute('aria-label', 'Redo');
-  redoBtn.addEventListener('click', () => options.getModule()?._bespoke_redo());
-
-  const saveBtn = document.createElement('button');
-  saveBtn.id = 'savePatchBtn';
-  saveBtn.className = 'btn';
-  saveBtn.textContent = 'Save';
-  saveBtn.title = 'Save patch JSON';
-  saveBtn.addEventListener('click', () => options.onSavePatch());
-
-  const loadBtn = document.createElement('button');
-  loadBtn.id = 'loadPatchBtn';
-  loadBtn.className = 'btn';
-  loadBtn.textContent = 'Load';
-  loadBtn.title = 'Load patch JSON';
-  loadBtn.addEventListener('click', () => options.onLoadPatch());
-
-  const sampleBtn = document.createElement('button');
-  sampleBtn.id = 'sampleBtn';
-  sampleBtn.className = 'btn';
-  sampleBtn.textContent = 'Sample';
-  sampleBtn.title = 'Import WAV/FLAC/MP3, or a .scl/.kbm tuning for the Scale module';
-  sampleBtn.addEventListener('click', () => options.onImportSample?.());
-
-  const exportBtn = document.createElement('button');
-  exportBtn.id = 'exportWavBtn';
-  exportBtn.className = 'btn';
-  exportBtn.textContent = 'Export WAV';
-  exportBtn.title = 'Offline-render the patch to a WAV file';
-  exportBtn.addEventListener('click', () => options.onExportWav?.());
-
-  const shareBtn = document.createElement('button');
-  shareBtn.id = 'sharePatchBtn';
-  shareBtn.className = 'btn';
-  shareBtn.textContent = 'Share';
-  shareBtn.title = 'Copy a URL that reloads this patch';
-  shareBtn.addEventListener('click', () => options.onSharePatch?.());
-
-  const inputBtn = document.createElement('button');
-  inputBtn.id = 'inputCaptureBtn';
-  inputBtn.className = 'btn';
-  inputBtn.textContent = 'Mic';
-  inputBtn.title = 'Capture microphone input for the looper';
-  inputBtn.addEventListener('click', () => options.onToggleInput?.());
-
-  headerControls.append(
-    undoBtn,
-    redoBtn,
-    rendererSelect,
-    audioSelect,
-    debugSelect,
+  return [
+    settingsRow('Renderer', createRendererSelect(options)),
+    settingsRow('Render scale', createScaleSelect(options)),
+    settingsRow('Audio backend', createAudioSelect(options)),
+    settingsRow('GPU power', createGpuPowerSelect(options)),
+    settingsRow('WebGL2 debug mode', createDebugSelect(options)),
     screenshotBtn,
-    saveBtn,
-    loadBtn,
-    sampleBtn,
-    exportBtn,
-    shareBtn,
-    inputBtn,
-  );
+  ];
 }
 
 export function setupFloatingRendererToggle(rendererBackend: RendererBackend, confirmLeave?: ConfirmLeave): void {

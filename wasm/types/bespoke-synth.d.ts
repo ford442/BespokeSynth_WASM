@@ -138,6 +138,10 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_audio_wire_abi(): number;
     /** Encodes the latest graph; writes the byte length to the int at `outLength`. */
     _bespoke_encode_audio_graph(outLength: number): number;
+    /** The graph as the canvas holds it now, for the export Worker. */
+    _bespoke_encode_offline_graph(outLength: number): number;
+    /** out[0] channels, out[1] frames, out[2]/out[3] plane pointers; 0 when the looper holds nothing here. */
+    _bespoke_get_looper_info(moduleId: number, out: number): number;
     _bespoke_get_sample_count(): number;
     /** Writes [channels, frames, sampleRate, planarPtr] into 4 ints at `out`; 0 when absent. */
     _bespoke_get_sample_info(id: number, out: number): number;
@@ -248,6 +252,9 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_control_rect_json(moduleId: number, controlName: number): number;
     /** JSON [{id,type}] */
     _bespoke_get_modules_json(): number;
+    /** Modules with their controls as ParamDescriptors describe them (src/app/outline.ts). */
+    _bespoke_get_outline_json(): number;
+    _bespoke_set_reduced_motion(enabled: number): void;
 
     // Recording (docs/wasm/samples.md#recording)
     /** Arms (1) or disarms (0) a module's main Audio output for stem recording; 1 when it changed. */

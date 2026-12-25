@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -211,6 +212,18 @@ namespace bespoke
           * Single reader (UI thread); resets on read.
           */
          float takeOutputPeak(int channel);
+
+         /**
+          * Offline renders: the live InputAudioBus belongs to what is playing now, so an engine with
+          * this off hears silence and takes no frames from the bus (on by default).
+          */
+         void setLiveInput(bool enabled) { mLiveInput = enabled; }
+         /**
+          * The end of an export: sequencers and note processors keep running, so held notes get
+          * their note-offs, but no new note starts and no pulse goes out. What still sounds is the
+          * patch ringing out.
+          */
+         void setTailMode(bool enabled) { mTailMode = enabled; }
 
          static constexpr int kMaxStemTaps = 8;
          /**
@@ -455,6 +468,9 @@ namespace bespoke
 
          struct ProcessScratch;
 
+         bool mLiveInput = true;
+         bool mTailMode = false;
+
          // Stem taps (setStemTaps): planar stereo, kMaxBlockSize frames per channel and stem.
          int mStemModules[kMaxStemTaps] = { -1, -1, -1, -1, -1, -1, -1, -1 };
          int mStemCount = 0;
@@ -562,6 +578,13 @@ namespace bespoke
          std::atomic<bool> mPublishedPlaying{ false };
          std::atomic<float> mOutputPeak[2]{ { 0.0f }, { 0.0f } };
       };
+
+      /**
+       * Turns a live snapshot into one an offline engine renders from beat 0: untracked (no live
+       * param changes reach it), playing, and with loopers that were about to record set to leave
+       * their loop alone. Returns false, with `error` set, when the graph cannot be rendered.
+       */
+      [[nodiscard]] bool prepareSnapshotForOffline(AudioGraphSnapshot& graph, std::string& error);
 
    } // namespace wasm
 } // namespace bespoke

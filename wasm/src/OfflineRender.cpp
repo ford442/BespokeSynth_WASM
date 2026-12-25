@@ -4,7 +4,6 @@
 
 #include "BespokeWasm/OfflineRender.h"
 #include "BespokeWasm/AudioGraphEngine.h"
-#include "BespokeWasm/AudioProcessPlan.h"
 #include "BespokeWasm/SampleBuffer.h"
 #include <algorithm>
 #include <cmath>
@@ -29,16 +28,8 @@ namespace bespoke
          }
 
          AudioGraphSnapshot graph = graphIn;
-         graph.generation = 0; // untracked: no live param changes reach an offline render
-         graph.transportPlaying = true;
-         if (graph.transportBPM <= 0.0f)
-            graph.transportBPM = 120.0f;
-         compileAudioProcessPlan(graph, graph.processPlan);
-         if (!graph.processPlan.valid || graph.processPlan.hasCycle)
-         {
-            error = "Audio graph is not renderable";
+         if (!prepareSnapshotForOffline(graph, error))
             return false;
-         }
 
          const int frames = std::max(1, static_cast<int>(std::llround(seconds * sampleRate)));
          const int block = 128;
@@ -46,6 +37,7 @@ namespace bespoke
          engine->prepareForBlock(block,
                                  std::max(8, graph.processPlan.bufferSlotCount + 4),
                                  std::max(4, graph.processPlan.modulationSlotCount + 2));
+         engine->setLiveInput(false); // the mic's frames are for what is playing now
          engine->resetClock();
          engine->prepareRuntimeStates(graph);
 

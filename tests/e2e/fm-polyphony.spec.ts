@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady } from './helpers';
+import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady, openMidi } from './helpers';
 
 // #127: the 8-voice FM synth plays chords from the computer keyboard and from Web MIDI,
 // and steals the oldest voice past its limit.
@@ -111,7 +111,7 @@ test.describe('FM synth polyphony', () => {
     await waitForBespokeReady(page);
     await setupFm(page, 8);
     await page.locator('#playBtn').click();
-    await page.locator('#midiBtn').click();
+    await openMidi(page);
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { __fakeMidiInput: { onmidimessage: unknown } })
         .__fakeMidiInput.onmidimessage !== null))

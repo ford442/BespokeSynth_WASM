@@ -1,21 +1,32 @@
 # WASM roadmap
 
-Track feature work in GitHub; this page is an orientation aid, not a replacement for issue acceptance criteria.
+GitHub issues hold the acceptance criteria; this page says what is next and what is settled.
 
-## Closed: first roadmap (#63–#119)
+## Open
 
-The audio graph and scheduling, patch save/load and bundled demos, the stereo audio graph, the module catalog through wave 3 (input, EQ, the note processors, graph notes on the MIDI output, a bundled drum kit, placeholders for unsupported desktop types), browser MIDI (input, channel filter, CC learn, output), undo/redo, samples and OPFS, Scala tunings, the AudioWorklet SAB ring, the AudioWorklet engine (Option A: the graph runs in a DSP-only WASM instance inside the worklet, [../wasm-audio.md](../wasm-audio.md#option-a--audioworklet-engine)), and the WebGPU and WebGL2 renderers are in place. The domain docs are the source of truth for how each works: [audio.md](audio.md), [live-instrument.md](live-instrument.md), [samples.md](samples.md), [gpu-context.md](gpu-context.md), [../webgl-fallback.md](../webgl-fallback.md).
+| Issue | Priority | Work |
+|-------|----------|------|
+| [#170](https://github.com/ford442/BespokeSynth_WASM/issues/170) | P1 | Rendering: device-pixel-exact canvas, continuous antialiased cables, `fwidth` shaders, WebGPU scissor, async pipelines, optional P3/HDR |
+| [#172](https://github.com/ford442/BespokeSynth_WASM/issues/172) | P1 | Living canvas: cables that show the signal, moving modulated controls, knob panels, curve editors, themes |
+| [#173](https://github.com/ford442/BespokeSynth_WASM/issues/173) | P2 | Live play: snapshots, bar-synced morphing, macro knobs, performance view |
+| [#174](https://github.com/ford442/BespokeSynth_WASM/issues/174) | P2 | Songs: note clips, piano roll, MIDI file import, arrangement timeline, automation lanes |
 
-Host-layer hygiene (one WASM compile per build, bounded heap, `stringToNewUTF8` and typed host bindings, a trimmed WebGPU device request, mic capture on an AudioWorklet) is done as well.
+## Known gaps
 
-## Subsequent milestones
+- Loops recorded under the AudioWorklet engine are not in exports ([app-shell.md](app-shell.md#export)).
+- The parameter outline does not edit step patterns or text properties.
 
-The engine foundation (#125), AudioWorklet engine (#126), and catalogue wave 3
-(#127) are closed. Consult open GitHub issues for current priorities and their
-acceptance criteria.
+## Done
 
-The UI module keeps `-sENVIRONMENT=web` (no Node/worker glue). The worklet engine is a separate link, `BespokeSynthWASM_audio`, built with `-sENVIRONMENT=worklet`; widening the UI module's environment was not needed.
+The audio graph and scheduling, patches and demos, stereo, the module catalog through wave 3, MIDI,
+undo/redo, samples and recording, Scala tunings, both AudioWorklet hosts, the WebGPU and WebGL2
+renderers, the engine foundation (#125-#127) and the app shell (#171). The domain documents in this
+directory say how each works.
 
-Out of scope for all of the above unless an issue says otherwise: pthreads, `EXPORT_ES6`, juce_dsp, VST, Python.
+## Out of scope
 
-Before opening a new milestone, confirm it preserves the WebGL2 fallback and does not silently broaden the desktop/WASM compatibility contract.
+Unless an issue says otherwise: pthreads, `EXPORT_ES6`, juce_dsp, VST, Python. The UI module stays
+`-sENVIRONMENT=web`; the worklet engine is a separate `-sENVIRONMENT=worklet` link.
+
+Before opening a milestone, confirm it keeps the WebGL2 fallback and does not silently broaden the
+desktop/WASM compatibility contract.

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { gotoApp, waitForBespokeReady } from './helpers';
+import { gotoApp, waitForBespokeReady, openSettings, openAdvancedSettings } from './helpers';
 
 /**
  * Session handling: the patch the user is working on survives a reload, auto-save and "Save"
@@ -116,6 +116,7 @@ test.describe('patch session', () => {
     const idA = await page.evaluate(() => window.__bespoke!.savePatch('Song A'));
     const jsonA = (await storedPatches(page)).find((p) => p.id === idA)!.json;
 
+    await openSettings(page);
     await page.locator('#autosaveToggle').check();
 
     // Something else is loaded (not from the list), then edited: that is a new patch, not Song A.
@@ -201,6 +202,7 @@ test.describe('leaving the page', () => {
       void dialog.dismiss();
     });
     const rendererBefore = await page.evaluate(() => window.__bespoke!.getRendererBackend());
+    await openAdvancedSettings(page);
     await page.locator('#rendererSelect').selectOption(rendererBefore === 'webgl' ? 'webgpu' : 'webgl');
     await expect.poll(() => messages.length).toBeGreaterThan(0);
     expect(messages[0]).toMatch(/unsaved changes/i);

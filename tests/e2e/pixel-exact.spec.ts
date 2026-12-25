@@ -99,10 +99,14 @@ test('the render scale picker applies at once and is remembered', async ({ page 
   await gotoApp(page, 'recover=0');
   await waitForBespokeReady(page);
   const [width] = await backing(page);
+  await page.locator('#settingsBtn').click();
+  await page.locator('#advancedSettings summary').click();
   await page.locator('#renderScaleSelect').selectOption('2');
   expect((await backing(page))[0]).toBe(width * 2);
   await gotoApp(page, 'recover=0');
   await waitForBespokeReady(page);
+  await page.locator('#settingsBtn').click();
+  await page.locator('#advancedSettings summary').click();
   await expect(page.locator('#renderScaleSelect')).toHaveValue('2');
   expect((await backing(page))[0]).toBe(width * 2);
   await gotoApp(page, 'recover=0&scale=1');

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady } from './helpers';
+import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady, openMidi } from './helpers';
 
 // #159: per-note expression from an MPE controller and from the on-screen keyboard, and MPE output.
 
@@ -125,7 +125,7 @@ for (const audio of AUDIO_BACKENDS) {
     await gotoApp(page, `audio=${audio}`);
     await waitForBespokeReady(page);
     await loadPatch(page, SINE_PATCH, [[10, 0, 11, 0]]);
-    await page.locator('#midiBtn').click();
+    await openMidi(page);
     await midiIn(page, MCM);
     expect(await page.evaluate(() => window.__bespoke!.getMpeInputZones())).toEqual([
       expect.objectContaining({ lower: 15, upper: 0 }),
@@ -174,7 +174,7 @@ for (const audio of AUDIO_BACKENDS) {
         [11, 0, 12, 0],
       ],
     );
-    await page.locator('#midiBtn').click();
+    await openMidi(page);
     await page.locator('#touchKeyboardToggle').check();
     await page.locator('#playBtn').click();
     const keyboard = page.locator('#touchKeyboard .touch-keyboard-keys');
@@ -228,7 +228,7 @@ test('an MPE destination gets one channel per note, each with its own bend', asy
       [10, 0, 11, 0],
     ],
   );
-  await page.locator('#midiBtn').click();
+  await openMidi(page);
   await page.locator('#midiOutputSelect').selectOption('loopback-1');
   await page.locator('#mpeOutputToggle').check();
   await midiIn(page, MCM);
@@ -264,7 +264,7 @@ test('the MIDI panel can override the MPE zone', async ({ page }) => {
   await stubMidiPorts(page);
   await gotoApp(page);
   await waitForBespokeReady(page);
-  await page.locator('#midiBtn').click();
+  await openMidi(page);
   await page.locator('#mpeInputSelect').selectOption('upper');
   await page.locator('#mpeBendSelect').selectOption('24');
   expect(await page.evaluate(() => window.__bespoke!.getMpeInputZones())).toEqual([

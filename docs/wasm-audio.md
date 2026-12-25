@@ -47,8 +47,8 @@ Isolation proof only — **not** the module graph. Also: `window.__bespoke.runAu
 **Threat / deploy model (A and B):**
 
 - Requires **cross-origin isolation**: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (and typically `Cross-Origin-Resource-Policy: same-origin` on static assets / worklet scripts).
-- Webpack **devServer** and `scripts/e2e-static-server.js` set these headers (the e2e server's `/no-coi/` prefix omits them to test the fallback). Production hosts must mirror them; see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#cross-origin-isolation-headers-audioworklet).
-- Without isolation, `SharedArrayBuffer` is unavailable; the app starts on SDL2 and says why in the header and status line. Hosts that cannot set headers (GitHub Pages) can opt into a service worker that adds them (`BESPOKE_COI_SW=1`, see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#hosts-without-header-control-service-worker)).
+- Webpack **devServer** and `scripts/e2e-static-server.js` set these headers (the e2e server's `/no-coi/` prefix omits them to test the fallback). Production hosts must mirror them; see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#cross-origin-isolation-coopcoep).
+- Without isolation, `SharedArrayBuffer` is unavailable; the app starts on SDL2 and says why in the header and status line. Hosts that cannot set headers (GitHub Pages) can opt into a service worker that adds them (`BESPOKE_COI_SW=1`, see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#hosts-that-cannot-set-headers-github-pages)).
 - SAB enables high-resolution timing side channels in theory; isolation headers are the browser’s mitigation boundary. Do not widen CORP to `cross-origin` unless assets are audited.
 - Pthreads remain **off**; COOP/COEP here is for SAB + worklet, not an enablement of `-pthread`.
 

@@ -701,6 +701,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_note_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_worklet.cpp
     ${BESPOKE_WASM_DIR}/tests/test_timed_notes.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_offline_export.cpp
     ${BESPOKE_WASM_DIR}/tests/test_voice_clicks.cpp
     ${BESPOKE_WASM_DIR}/tests/test_runtime_safety.cpp
     ${BESPOKE_WASM_DIR}/tests/test_golden.cpp

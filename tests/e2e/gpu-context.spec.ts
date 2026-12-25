@@ -103,7 +103,7 @@ test('?gpuProfile=1 times the main 2D pass and the analyzer FFT on the GPU', asy
   await waitForBespokeReady(page);
   expect(await requestedFeatures(page)).toEqual([['timestamp-query']]);
   // Dock the live analyzer (title bar "Analyzer" button) so frames also run the FFT compute pass.
-  await page.locator('#canvas').click({ position: { x: 300, y: 20 } });
+  await page.locator('#canvas').click({ position: { x: 170, y: 20 } });
 
   // Readbacks resolve a few frames late; draw until both passes have been timed.
   await expect

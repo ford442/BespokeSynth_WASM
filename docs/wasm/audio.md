@@ -424,7 +424,7 @@ Cross-Origin-Embedder-Policy: require-corp
 Cross-Origin-Resource-Policy: same-origin
 ```
 
-`COEP: require-corp` blocks cross-origin subresources that do not send CORP/CORS headers. Keep assets same-origin, or have the other origin send `Cross-Origin-Resource-Policy: cross-origin`. Without these headers the app still works on SDL2. Server snippets: [../DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#cross-origin-isolation-headers-audioworklet). Pthreads stay off; these headers are only for SAB.
+`COEP: require-corp` blocks cross-origin subresources that do not send CORP/CORS headers. Keep assets same-origin, or have the other origin send `Cross-Origin-Resource-Policy: cross-origin`. Without these headers the app still works on SDL2. Server snippets: [../DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#cross-origin-isolation-coopcoep). Pthreads stay off; these headers are only for SAB.
 
 ## Adding note-driven modules
 

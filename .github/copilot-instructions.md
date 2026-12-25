@@ -80,7 +80,7 @@ npm run lint                       # ESLint on TypeScript/JavaScript
 
 1. **Build verification**: `./wasm/build.sh` must complete without errors
 2. **Browser testing**: Chrome 113+, Edge 113+, Firefox Nightly (all with WebGPU enabled)
-3. **Console validation**: Check for expected init sequence (see AGENTS.md section 7)
+3. **Console validation**: Check for expected init sequence (see docs/wasm/architecture.md, "Initialization sequence")
 4. **Audio testing**: Verify SDL2 audio context initializes successfully
 
 Expected successful initialization logs:
@@ -263,7 +263,7 @@ BespokeSynth_WASM/
 
 For deeper context, consult these files in order:
 
-1. **AGENTS.md** - Comprehensive agent guide with architecture details, initialization states, shader pipeline, audio system, security considerations
+1. **CLAUDE.md** - Commands and rules; reference detail in docs/wasm/
 2. **DEVELOPER_CONTEXT.md** - High-level architecture, design patterns, feature map, complexity hotspots, known issues, dependency flows
 3. **wasm/README.md** - WASM-specific build instructions, requirements, project structure
 4. **CONTRIBUTING.md** - Community contribution guidelines, bug reporting, code submission

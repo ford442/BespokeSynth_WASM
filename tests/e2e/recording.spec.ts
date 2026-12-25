@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { gotoApp, waitForBespokeReady } from './helpers';
+import { gotoApp, waitForBespokeReady, chooseFileMenuItem } from './helpers';
 
 /**
  * Phase B of the instrument platform: Rec records what the engine renders into a take in the
@@ -174,7 +174,7 @@ for (const audio of ['worklet', 'ring', 'port'] as const) {
       expect(listed.map((entry) => entry.id)).toContain(take.id);
 
       // The takes popover lists it, with the master, the stem and download buttons.
-      await page.locator('#takesBtn').click();
+      await chooseFileMenuItem(page, 'takesBtn');
       const item = page.locator(`#takesPanel [data-take="${take.id}"]`);
       await expect(item).toBeVisible();
       await expect(item.locator('.takes-file:not(.takes-file--midi)')).toHaveCount(2);
@@ -271,7 +271,7 @@ test.describe('Recording: MIDI and samplers', () => {
     expect(await page.evaluate(() => window.__bespoke!.getStateJson())).toContain(result!.hash);
 
     // A drag from the takes panel onto empty canvas places a new Sampler holding the take.
-    await page.locator('#takesBtn').click();
+    await chooseFileMenuItem(page, 'takesBtn');
     const row = page.locator(`#takesPanel [data-take="${take.id}"] .takes-file`).first();
     await expect(row).toBeVisible();
     const canvasBox = (await page.locator('#canvas').boundingBox())!;

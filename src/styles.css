@@ -18,13 +18,15 @@ body {
     flex-direction: column;
 }
 
-/* Header */
+/* Header: one row at every width. Transport | patch name and audio status | undo/redo | menus. */
 #header {
-    min-height: 50px;
+    position: relative;
+    z-index: 1100;
     background: #252528;
     display: flex;
     align-items: center;
-    padding: 5px 20px;
+    gap: 12px;
+    padding: 4px 16px;
     border-bottom: 1px solid #3a3a40;
     flex-shrink: 0;
 }
@@ -34,52 +36,274 @@ body {
     font-weight: 600;
     color: #e0e0e5;
     margin: 0;
+    white-space: nowrap;
 }
 
 #header .version {
-    margin-left: 12px;
     font-size: 13px;
-    color: #888;
+    color: #a0a0a8;
     font-weight: 400;
+    white-space: nowrap;
 }
 
 #header .controls {
-    margin-left: auto;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px 10px;
+    flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.header-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+/* Every header control is a touch target of at least 44 px. */
+#header .controls .btn {
+    min-width: 44px;
+    min-height: 44px;
+    white-space: nowrap;
 }
 
 /* Undo / redo glyph buttons */
 #undoBtn,
 #redoBtn {
     padding: 8px 11px;
+    font-size: 18px;
 }
 
-.autosave-toggle {
+#settingsBtn .btn-text {
+    margin-left: 6px;
+}
+
+/* The patch being worked on and the audio status take the space left over, and give it up first. */
+.header-session {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 4px;
-    color: #b8b8c0;
-    font-size: 12px;
-    white-space: nowrap;
+    gap: 10px;
 }
 
 /* The patch the session is working on: its name, and a dot while it has unsaved changes */
 .patch-session-label {
-    color: #b8b8c0;
-    font-size: 12px;
-    max-width: 180px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: #d0d0d8;
+    font-size: 13px;
+}
+
+.patch-session-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.patch-session-label.unsaved::after {
-    content: ' \2022';
-    color: #f0b040;
+.patch-session-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f0b040;
+}
+
+.patch-session-dot[hidden] {
+    display: none;
+}
+
+/* Pop-ups under the header (src/ui/popups.ts): the File menu, the Settings and Takes panels. */
+.header-popup {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 8px;
+    max-height: calc(100vh - 100%);
+    overflow-y: auto;
+    background: #1b1d23;
+    color: #e8e8ec;
+    border: 1px solid #4a4a55;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    z-index: 1200;
+}
+
+.header-popup[hidden] {
+    display: none;
+}
+
+.header-menu {
+    position: relative;
+}
+
+.header-menu-list {
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    min-width: 220px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 70px);
+    max-height: calc(100dvh - 70px);
+    padding: 4px;
+}
+
+.header-menu-item {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.header-menu-item:hover,
+.header-menu-item:focus-visible {
+    background: #31353f;
+}
+
+.header-menu-item[aria-disabled="true"] {
+    color: #7c7c86;
+    cursor: default;
+}
+
+.header-menu-separator {
+    height: 1px;
+    margin: 4px 6px;
+    background: #34343e;
+}
+
+.header-panel {
+    width: min(380px, calc(100vw - 16px));
+    max-height: calc(100vh - 70px);
+    max-height: calc(100dvh - 70px);
+    padding: 8px 12px 12px;
+}
+
+.settings-section {
+    padding: 6px 0 10px;
+    border-bottom: 1px solid #34343e;
+}
+
+.settings-section h2,
+.settings-section summary {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #b0b0bc;
+    margin-bottom: 4px;
+}
+
+.settings-section summary {
+    min-height: 44px;
+    line-height: 44px;
+    margin-bottom: 0;
+    cursor: pointer;
+}
+
+.settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    font-size: 13px;
+}
+
+.settings-row select {
+    min-width: 0;
+    max-width: 62%;
+}
+
+.header-panel .btn,
+.header-panel .renderer-select,
+.app-dialog .btn,
+.app-dialog .renderer-select {
+    min-height: 44px;
+}
+
+.header-panel .btn,
+.app-dialog .btn {
+    min-width: 44px;
+    background: #3a3d47;
+    color: #f0f0f4;
+}
+
+.header-panel .btn[aria-pressed="true"] {
+    background: #2e6b32;
+}
+
+.header-panel input[type="checkbox"],
+.app-dialog input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    flex: none;
+}
+
+/* Modal dialogs (Open, Demos, Export) */
+.app-dialog {
+    margin: auto;
+    width: min(460px, calc(100vw - 16px));
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    background: #1b1d23;
+    color: #e8e8ec;
+    border: 1px solid #4a4a55;
+    border-radius: 10px;
+}
+
+.app-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.app-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px 8px 16px;
+    border-bottom: 1px solid #34343e;
+}
+
+.app-dialog-header h2 {
+    font-size: 16px;
+}
+
+.app-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px 16px;
+}
+
+.app-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.app-dialog-actions--secondary {
+    padding-top: 10px;
+    border-top: 1px solid #34343e;
+}
+
+#patchSelect {
+    width: 100%;
+    font-size: 14px;
+}
+
+#patchSelect option {
+    padding: 8px 4px;
 }
 
 /* Patch save / auto-save status toast */
@@ -113,14 +337,7 @@ body {
     color: #888;
 }
 
-/* Demo gallery popover (src/ui/demoGallery.ts); reuses the MIDI popover frame */
-.demo-gallery-popover {
-    min-width: 300px;
-    max-width: min(92vw, 380px);
-    max-height: min(70vh, 560px);
-    overflow-y: auto;
-}
-
+/* Demo gallery dialog (src/ui/demoGallery.ts) */
 .demo-gallery-list {
     list-style: none;
     margin: 0;
@@ -183,7 +400,6 @@ body {
 /* Rec button and takes popover (src/ui/takesPanel.ts) */
 .btn.record-btn {
     font-variant-numeric: tabular-nums;
-    min-width: 64px;
 }
 
 .btn.record-btn.recording {
@@ -193,10 +409,7 @@ body {
 }
 
 .takes-popover {
-    min-width: 320px;
-    max-width: min(92vw, 420px);
-    max-height: min(70vh, 560px);
-    overflow-y: auto;
+    width: min(420px, calc(100vw - 16px));
 }
 
 .takes-list,
@@ -258,31 +471,19 @@ body {
     color: #dcdce4;
 }
 
-.btn.takes-action {
-    padding: 2px 8px;
-    font-size: 11px;
+.header-panel .btn.takes-action {
+    padding: 4px 8px;
+    font-size: 12px;
 }
 
-/* MIDI status popover */
-.midi-control {
-    position: relative;
-}
-
+/* MIDI section of the Settings panel (src/ui/midiPanel.ts) */
 .midi-popover {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    min-width: 240px;
-    max-width: min(90vw, 320px);
-    max-height: calc(100vh - 100px);
-    overflow-y: auto;
-    padding: 10px 12px;
-    background: rgba(24, 26, 32, 0.98);
+    margin-top: 8px;
     color: #e8e8ec;
-    border: 1px solid #4a4a55;
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    z-index: 1200;
+}
+
+.midi-popover[hidden] {
+    display: none;
 }
 
 .midi-popover-status {
@@ -349,8 +550,12 @@ body {
     color: #dcdce4;
 }
 
+.midi-popover-row {
+    min-height: 44px;
+}
+
 .midi-popover-row select {
-    max-width: 170px;
+    max-width: 190px;
 }
 
 .midi-popover-hint {
@@ -537,17 +742,25 @@ body {
     font-size: 14px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s ease;
-    outline: none;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.btn:focus-visible,
+.header-menu-item:focus-visible,
+.renderer-select:focus-visible,
+.settings-section summary:focus-visible,
+.demo-gallery-open:focus-visible {
+    outline: 2px solid #8ab4f8;
+    outline-offset: 2px;
 }
 
 .btn-play {
-    background: #4CAF50;
+    background: #2e7d32;
     color: white;
 }
 
 .btn-play:hover {
-    background: #45a049;
+    background: #27692b;
 }
 
 .btn-play:active {
@@ -555,12 +768,12 @@ body {
 }
 
 .btn-stop {
-    background: #f44336;
+    background: #c62828;
     color: white;
 }
 
 .btn-stop:hover {
-    background: #da190b;
+    background: #b71c1c;
 }
 
 .btn-stop:active {
@@ -623,19 +836,6 @@ body {
 #canvas.sample-drop-active {
     outline: 2px dashed #6ee7b7;
     outline-offset: -8px;
-}
-
-/* ── DOM overlay ───────────────────────────────────────────────────────────────
- * Control labels are drawn on the GPU with the SDF font atlas (SdfFont), so this
- * layer is empty. It stays as the mount point for a future accessibility tree.
- * pointer-events: none ensures every mouse/touch event reaches the canvas.
- * ──────────────────────────────────────────────────────────────────────────── */
-#gui-overlay {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    overflow: hidden;
-    z-index: 10;
 }
 
 /* Status Overlay */
@@ -790,7 +990,7 @@ body {
 
 .renderer-fallback-badge {
     display: inline-block;
-    margin-left: 10px;
+    white-space: nowrap;
     padding: 3px 10px;
     font-size: 12px;
     font-weight: 700;
@@ -849,17 +1049,7 @@ body {
 
 #footer .info {
     font-size: 12px;
-    color: #888;
-}
-
-.render-scale-select {
-    margin-left: auto;
-    padding: 2px 6px;
-    border: 1px solid #3a3a40;
-    border-radius: 4px;
-    background: #1e1e22;
-    color: #b8b8c0;
-    font-size: 12px;
+    color: #a0a0aa;
 }
 
 .audio-health-hud {
@@ -899,6 +1089,7 @@ body {
 
 /* Audio output status (src/ui/audioStatusIndicator.ts) */
 .audio-status {
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -912,7 +1103,13 @@ body {
     cursor: help;
 }
 
+.audio-status > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .audio-status__dot {
+    flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -972,32 +1169,113 @@ body {
     }
 }
 
-/* Responsive Design */
-@media (max-width: 768px) {
-    #header {
-        height: 60px;
-        flex-wrap: wrap;
-    }
-
-    #header h1 {
-        font-size: 16px;
-    }
-
+/* Responsive Design. The header stays one row: first the titles go, then labels shorten. */
+@media (max-width: 1099px) {
     #header .version {
+        display: none;
+    }
+}
+
+@media (max-width: 899px) {
+    /* Still the page's heading, only not drawn. The footer names the renderer. */
+    #header h1,
+    #header .renderer-fallback-badge {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    #header {
+        gap: 0;
+        padding: 4px 8px;
+    }
+}
+
+@media (max-width: 599px) {
+    #header {
+        padding: 4px;
+    }
+
+    #header .controls {
+        gap: 2px;
+    }
+
+    .header-group {
+        gap: 2px;
+    }
+
+    #header .controls .btn {
+        width: 44px;
+        padding: 0;
+        font-size: 13px;
+    }
+
+    /* Rec and Settings show their glyph; the word stays for screen readers. */
+    #recordBtn:not(.recording) .record-text,
+    #settingsBtn .btn-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    #header .controls .btn.record-btn.recording {
+        width: auto;
+        padding: 0 4px;
         font-size: 12px;
     }
 
-    .btn {
-        padding: 6px 12px;
-        font-size: 13px;
+    #recordBtn,
+    #settingsBtn {
+        font-size: 18px;
+    }
+
+    #header .controls .btn.record-btn.recording {
+        font-size: 12px;
+    }
+
+    /* Name over status, both cut off with an ellipsis. */
+    .header-session {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 2px;
+        padding: 0 3px;
+    }
+
+    .patch-session-label {
+        max-width: 100%;
+        font-size: 12px;
+    }
+
+    .header-session .audio-status {
+        max-width: 100%;
+        gap: 4px;
+        padding: 0;
+        border: none;
+        background: none;
+        font-size: 10px;
     }
 
     #footer {
         height: 40px;
+        padding: 0 8px;
     }
 
     #footer .info {
         font-size: 11px;
+    }
+}
+
+/* Narrower than 390 px: the buttons give up width (not height) to keep one row. */
+@media (max-width: 379px) {
+    #header .controls .btn {
+        min-width: 38px;
+        width: 38px;
     }
 }
 
@@ -1018,4 +1296,134 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
     background: #4a4a50;
+}
+
+/* Export dialog */
+#exportDialog {
+    width: min(440px, calc(100vw - 16px));
+}
+
+.export-form {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.export-length {
+    display: flex;
+    gap: 6px;
+}
+
+.export-number {
+    width: 7em;
+}
+
+.export-note {
+    min-height: 1.3em;
+    font-size: 13px;
+    color: #c4c4ce;
+}
+
+.export-stems {
+    border: 1px solid #34343e;
+    border-radius: 6px;
+    padding: 4px 10px;
+}
+
+.export-stems legend {
+    padding: 0 4px;
+    font-size: 12px;
+}
+
+#exportProgress {
+    width: 100%;
+    height: 10px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#canvas:focus-visible {
+    outline: 3px solid #7fb4ff;
+    outline-offset: -3px;
+}
+
+/* The parameter outline: out of sight until the keyboard is in it (src/ui/paramOutline.ts). */
+.param-outline {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.param-outline:focus-within {
+    top: 48px;
+    left: 8px;
+    width: min(340px, calc(100% - 16px));
+    height: auto;
+    max-height: calc(100% - 56px);
+    overflow: auto;
+    clip-path: none;
+    padding: 8px 12px;
+    background: #24262d;
+    border: 1px solid #5a5a66;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    z-index: 900;
+}
+
+.param-outline h2 {
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+.param-outline summary {
+    min-height: 44px;
+    line-height: 44px;
+    cursor: pointer;
+}
+
+.param-outline__row {
+    display: grid;
+    grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 4em;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 13px;
+}
+
+.param-outline__row select {
+    grid-column: 2 / 4;
+    min-height: 44px;
+    background: #31353f;
+    color: #f0f0f4;
+    border: 1px solid #5a5a66;
+    border-radius: 4px;
+}
+
+.param-outline__row input[type="range"] {
+    width: 100%;
+    min-height: 44px;
+}
+
+.param-outline :focus-visible {
+    outline: 2px solid #7fb4ff;
+    outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

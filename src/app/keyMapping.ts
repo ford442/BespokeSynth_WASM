@@ -24,3 +24,10 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   const tag = element.tagName.toUpperCase();
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable === true;
 }
+
+/** True for Enter or Space on a button, link or disclosure: the key presses that control. */
+export function isControlActivation(event: { key: string; target: EventTarget | null }): boolean {
+  if (event.key !== 'Enter' && event.key !== ' ') return false;
+  const tag = (event.target as Partial<Element> | null)?.tagName?.toUpperCase();
+  return tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'A';
+}

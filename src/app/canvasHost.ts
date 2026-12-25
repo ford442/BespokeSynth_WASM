@@ -286,8 +286,8 @@ export class CanvasHost {
     if (!this.canvas?.parentElement) return;
 
     const parent = this.canvas.parentElement;
-    const replacement = document.createElement('canvas');
-    replacement.id = 'canvas';
+    // A clone keeps the id, name, tab stop and fallback text, and has no context yet.
+    const replacement = this.canvas.cloneNode(true) as HTMLCanvasElement;
     replacement.width = this.canvas.width;
     replacement.height = this.canvas.height;
     parent.replaceChild(replacement, this.canvas);

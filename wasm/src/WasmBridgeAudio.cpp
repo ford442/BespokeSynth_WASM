@@ -15,6 +15,7 @@
 #include "BespokeWasm/AudioRemote.h"
 #include "BespokeWasm/WasmAudioEngine.h"
 #include "BespokeWasm/InputAudioBus.h"
+#include "BespokeWasm/LooperArena.h"
 #include "BespokeWasm/OfflineRender.h"
 #include "BespokeWasm/ResourceLifetime.h"
 #include "BespokeWasm/SampleStore.h"
@@ -290,6 +291,38 @@ EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_encode_audio_graph(int* outLen
    if (outLength)
       *outLength = static_cast<int>(gEncodedGraph.size());
    return gEncodedGraph.empty() ? nullptr : gEncodedGraph.data();
+}
+
+/**
+ * The graph as the canvas holds it now, encoded for the export Worker (bespoke_audio_load_offline).
+ * Same buffer as bespoke_encode_audio_graph.
+ */
+EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_encode_offline_graph(int* outLength)
+{
+   auto& state = runtimeState();
+   gEncodedGraph.clear();
+   if (state.canvas)
+      encodeAudioGraphSnapshot(state.canvas->createAudioGraphSnapshot(), gEncodedGraph);
+   if (outLength)
+      *outLength = static_cast<int>(gEncodedGraph.size());
+   return gEncodedGraph.empty() ? nullptr : gEncodedGraph.data();
+}
+
+/**
+ * The loop looper `moduleId` recorded in this heap: out[0] channels, out[1] frames, out[2] and
+ * out[3] pointers to the planes. Returns 0 when it holds none (with the AudioWorklet engine the
+ * recording lives in that heap, so this is 0 there).
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_get_looper_info(int moduleId, int* out)
+{
+   LooperArena* arena = LooperArenaPool::instance().find(moduleId);
+   if (!arena || !out || !arena->hasLoop || arena->loopLength <= 0)
+      return 0;
+   out[0] = arena->channels;
+   out[1] = arena->loopLength;
+   out[2] = static_cast<int>(reinterpret_cast<uintptr_t>(arena->plane(0)));
+   out[3] = static_cast<int>(reinterpret_cast<uintptr_t>(arena->plane(1)));
+   return 1;
 }
 
 /** Sample ids so far; ids run 0..count-1 and are never reused (an evicted id is reloaded in place). */

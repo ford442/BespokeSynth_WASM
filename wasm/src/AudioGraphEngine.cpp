@@ -5,6 +5,7 @@
  * Licensed under GNU GPL v3
  */
 
+#include "BespokeWasm/AudioProcessPlan.h"
 #include "AudioGraphEngineInternal.h"
 #include <algorithm>
 #include <cstring>
@@ -321,6 +322,36 @@ namespace bespoke
                continue;
             adapter->stopRuntimeState(slot.data);
          }
+      }
+
+      bool prepareSnapshotForOffline(AudioGraphSnapshot& graph, std::string& error)
+      {
+         graph.generation = 0; // untracked
+         graph.transportPlaying = true;
+         if (graph.transportBPM <= 0.0f)
+            graph.transportBPM = 120.0f;
+
+         // A looper left on Record or Overdub would clear or change the loop: play what it holds.
+         auto& registry = WasmModuleAdapterRegistry::instance();
+         for (const auto& node : graph.nodes)
+         {
+            const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
+            if (!adapter || std::string_view(adapter->typeId()) != "looper" ||
+                static_cast<size_t>(node.paramOffset) + node.paramSize > graph.paramArena.size())
+               continue;
+            const ParamDescriptor* command = findParam(adapter->paramTable(), "command");
+            void* params = graph.paramArena.data() + node.paramOffset;
+            if (command && (readParam(params, *command) == 1.0f || readParam(params, *command) == 2.0f))
+               writeParam(params, *command, 0.0f);
+         }
+
+         compileAudioProcessPlan(graph, graph.processPlan);
+         if (!graph.processPlan.valid || graph.processPlan.hasCycle)
+         {
+            error = "Audio graph is not renderable";
+            return false;
+         }
+         return true;
       }
 
    } // namespace wasm

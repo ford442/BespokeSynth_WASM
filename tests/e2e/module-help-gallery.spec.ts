@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { controlCenter, gotoApp, waitForBespokeReady } from './helpers';
+import { controlCenter, gotoApp, waitForBespokeReady, chooseFileMenuItem } from './helpers';
 
 // #127: hover help, the demo gallery, and desktop savestate import.
 
@@ -42,7 +42,7 @@ test.describe('Demo gallery', () => {
     await gotoApp(page);
     await waitForBespokeReady(page);
 
-    await page.locator('#demoGalleryBtn').click();
+    await chooseFileMenuItem(page, 'demoGalleryBtn');
     const items = page.locator('#demoGallery .demo-gallery-item');
     await expect(items).toHaveCount(11);
 
@@ -67,7 +67,7 @@ test.describe('Demo gallery', () => {
       )
       .toBeGreaterThan(0.005);
 
-    await page.locator('#demoGalleryBtn').click();
+    await chooseFileMenuItem(page, 'demoGalleryBtn');
     await page.locator('#demoGallery [data-demo="granular-pad"] .demo-gallery-share').click();
     await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#p=/);
     const shared = await page.evaluate(() => window.location.href);
@@ -86,6 +86,7 @@ test.describe('Desktop savestate import', () => {
     await gotoApp(page);
     await waitForBespokeReady(page);
     const chooser = page.waitForEvent('filechooser');
+    await chooseFileMenuItem(page, 'loadBrowserBtn');
     await page.locator('#loadPatchBtn').click();
     await (await chooser).setFiles(
       path.resolve('resource/userdata_original/savestate/example__sequencing_sequencers.bsk'),

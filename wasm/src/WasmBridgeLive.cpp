@@ -12,12 +12,15 @@
 #include "BespokeWasm/AudioRemote.h"
 #include "BespokeWasm/MidiOutWire.h"
 #include "BespokeWasm/WasmInputRouter.h"
+#include "BespokeWasm/WasmModuleAdapter.h"
 #include "BespokeWasm/ScriptNoteQueue.h"
 #include "BespokeWasm/TuningTable.h"
 #include "BespokeWasm/WasmRuntimeState.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <iomanip>
 #include <emscripten.h>
 #include <sstream>
 #include <string>
@@ -291,6 +294,63 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_modules_json(void)
    {
       const auto& module = snapshot.modules[i];
       out << (i ? "," : "") << "{\"id\":" << module.id << ",\"type\":\"" << escapeJson(module.type) << "\"}";
+   }
+   out << "]";
+   runtimeState().liveJsonBuffer = out.str();
+   return runtimeState().liveJsonBuffer.c_str();
+}
+
+/**
+ * Every module with its controls, described by the adapters' ParamDescriptors: the export dialog
+ * lists the modules that can be stems, and the parameter outline (src/ui/paramOutline.ts) builds
+ * a range or select for each control. Hidden and step-mask controls are left out.
+ */
+EMSCRIPTEN_KEEPALIVE const char* bespoke_get_outline_json(void)
+{
+   runtimeState().liveJsonBuffer = "[]";
+   auto* c = canvas();
+   if (!c)
+      return runtimeState().liveJsonBuffer.c_str();
+   const auto snapshot = c->createStateSnapshot();
+   auto& registry = WasmModuleAdapterRegistry::instance();
+   std::ostringstream out;
+   out << std::setprecision(9) << "[";
+   bool firstModule = true;
+   for (const auto& saved : snapshot.modules)
+   {
+      const Module* module = std::as_const(*c).getModule(saved.id);
+      if (!module)
+         continue;
+      const WasmModuleAdapter* adapter = registry.find(module->getType());
+      bool audioOut = false;
+      if (adapter)
+      {
+         for (const auto& port : adapter->outputPorts())
+            audioOut = audioOut || port.type == PortType::Audio;
+      }
+      out << (firstModule ? "" : ",") << "{\"id\":" << saved.id << ",\"type\":\"" << escapeJson(module->getType())
+          << "\",\"name\":\"" << escapeJson(module->displayName()) << "\",\"audioOut\":" << (audioOut ? "true" : "false")
+          << ",\"controls\":[";
+      firstModule = false;
+      bool firstControl = true;
+      const ParamTable params = adapter ? adapter->paramTable() : ParamTable{};
+      for (const auto& param : params)
+      {
+         float value = 0.0f;
+         if (param.display == ParamDisplay::Hidden || param.kind == ParamKind::Mask16 ||
+             !c->getModuleControlValue(saved.id, param.name, value) || !std::isfinite(value))
+            continue;
+         const bool integer = param.kind != ParamKind::Float;
+         out << (firstControl ? "" : ",") << "{\"name\":\"" << escapeJson(param.name) << "\",\"label\":\""
+             << escapeJson(param.displayLabel()) << "\",\"min\":" << param.minValue << ",\"max\":" << param.maxValue
+             << ",\"value\":" << value << ",\"integer\":" << (integer ? "true" : "false")
+             << ",\"log\":" << (param.logarithmic ? "true" : "false") << ",\"choices\":[";
+         for (size_t i = 0; i < param.choices.size(); ++i)
+            out << (i ? "," : "") << "\"" << escapeJson(param.choices[i]) << "\"";
+         out << "]}";
+         firstControl = false;
+      }
+      out << "]}";
    }
    out << "]";
    runtimeState().liveJsonBuffer = out.str();

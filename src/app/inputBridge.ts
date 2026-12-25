@@ -1,6 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { WheelClassifier, installCanvasClipboard, isCanvasCommand, typedCharacter } from './canvasEditing';
-import { isEditableTarget, keyboardEventToWasmKeyCode } from './keyMapping';
+import { isControlActivation, isEditableTarget, keyboardEventToWasmKeyCode } from './keyMapping';
 import { withCStrings } from './wasmStrings';
 import type { QwertyPiano } from './qwertyPiano';
 
@@ -233,7 +233,8 @@ export function installInputBridge(
   const piano = callbacks.piano;
 
   document.addEventListener('keydown', (e) => {
-    if (isEditableTarget(e.target)) return;
+    // Enter and Space on a focused button press the button, not a canvas command or piano key.
+    if (isEditableTarget(e.target) || isControlActivation(e)) return;
     const modifiers = getModifiers(e);
     const keyCode = keyboardEventToWasmKeyCode(e);
     lastKeyDownCode = keyCode;

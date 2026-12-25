@@ -60,6 +60,10 @@ npm run dev          # http://localhost:8080
 npm run build        # WASM + TypeScript + webpack → dist/
 ```
 
+Node 22.15+, and the Emscripten version in [`.emscripten-version`](.emscripten-version) for the WASM
+build. Commands and rules are in [CLAUDE.md](CLAUDE.md); hosting `dist/` is covered by the
+[deployment guide](docs/DEPLOYMENT_GUIDE.md).
+
 **Renderer selection:** `?renderer=webgl` or `?renderer=webgpu` (default). Preference is stored in `localStorage` (`bespokesynth.renderer`).
 
 **Screenshots for agents / CI** (prefer WebGL2):

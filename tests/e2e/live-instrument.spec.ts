@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { AUDIO_BACKENDS, controlCenter, gotoApp, waitForBespokeReady } from './helpers';
+import { AUDIO_BACKENDS, controlCenter, gotoApp, waitForBespokeReady, openMidi } from './helpers';
 
 const JUST_MAJOR_SCL = [
   '! just_major.scl',
@@ -177,7 +177,7 @@ test.describe('Live instrument', () => {
     await gotoApp(page);
     await waitForBespokeReady(page);
 
-    await page.locator('#midiBtn').click();
+    await openMidi(page);
     await expect(page.locator('#midiOutputSelect option[value="loopback-1"]')).toHaveCount(1);
     await page.locator('#midiOutputSelect').selectOption('loopback-1');
     await page.locator('#midiOutputSelect').blur();
