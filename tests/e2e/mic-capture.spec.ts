@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { gotoApp, waitForBespokeReady } from './helpers';
+import { gotoApp, waitForBespokeReady, openSettings } from './helpers';
 
 // The chromium project launches with a fake capture device (playwright.config.ts)
 // that stands in for a real microphone.
@@ -59,6 +59,7 @@ test.describe('Mic capture', () => {
     // The SDL2 backend (opened on Play) may own a ScriptProcessorNode; only mic capture is under test.
     const before = await readSpy();
 
+    await openSettings(page);
     await page.locator('#inputCaptureBtn').click();
     await expect.poll(async () => (await readSpy()).chunks, { timeout: 10000 }).toBeGreaterThan(10);
 
@@ -106,6 +107,7 @@ test.describe('Mic capture', () => {
     // SDL2 opens on Play, not at load, but the baseline keeps this test about mic capture only.
     const before = await page.evaluate(() => (window as unknown as { __micSpy: MicSpy }).__micSpy.scriptProcessors);
 
+    await openSettings(page);
     await page.locator('#inputCaptureBtn').click();
     await expect
       .poll(async () => (await page.evaluate(() => (window as unknown as { __micSpy: MicSpy }).__micSpy)).worklets, {

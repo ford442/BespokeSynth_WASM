@@ -52,3 +52,29 @@ export async function controlCenter(page: Page, moduleId: number, name: string):
   if (!box) throw new Error('canvas has no box');
   return { x: box.x + rect.x + rect.width / 2, y: box.y + rect.y + rect.height / 2 };
 }
+
+/** Opens the header's Settings panel (MIDI, microphone, auto-save, Advanced) if it is closed. */
+export async function openSettings(page: Page): Promise<void> {
+  const panel = page.locator('#settingsPanel');
+  if (!(await panel.isVisible())) await page.locator('#settingsBtn').click();
+  await expect(panel).toBeVisible();
+}
+
+/** Settings with its Advanced part unfolded: renderer, audio backend, GPU, debug mode. */
+export async function openAdvancedSettings(page: Page): Promise<void> {
+  await openSettings(page);
+  const advanced = page.locator('#advancedSettings');
+  if ((await advanced.getAttribute('open')) === null) await advanced.locator('summary').click();
+}
+
+/** Asks for Web MIDI access from the Settings panel, which unfolds the MIDI options. */
+export async function openMidi(page: Page): Promise<void> {
+  await openSettings(page);
+  await page.locator('#midiBtn').click();
+}
+
+/** Picks an entry of the header's File menu by its element id. */
+export async function chooseFileMenuItem(page: Page, id: string): Promise<void> {
+  await page.locator('#fileMenuBtn').click();
+  await page.locator(`#${id}`).click();
+}

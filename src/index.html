@@ -14,17 +14,20 @@
             <h1>BespokeSynth WASM</h1>
             <span class="version"><%- htmlWebpackPlugin.options.buildRevision %></span>
             <div class="controls">
-                <button id="playBtn" class="btn btn-play">Play</button>
-                <button id="stopBtn" class="btn btn-stop">Stop</button>
+                <div class="header-group" id="headerTransport" role="group" aria-label="Transport">
+                    <button type="button" id="playBtn" class="btn btn-play">Play</button>
+                    <button type="button" id="stopBtn" class="btn btn-stop">Stop</button>
+                </div>
+                <div class="header-session" id="headerSession"></div>
+                <div class="header-group" id="headerHistory" role="group" aria-label="History"></div>
+                <div class="header-group" id="headerMenus">
+                    <button type="button" id="fileMenuBtn" class="btn">File</button>
+                    <button type="button" id="settingsBtn" class="btn" aria-label="Settings" aria-haspopup="dialog"><span aria-hidden="true">⚙</span><span class="btn-text">Settings</span></button>
+                </div>
             </div>
         </header>
         <main id="canvas-container">
             <canvas id="canvas"></canvas>
-            <!-- Hybrid DOM text overlay: absolutely-positioned labels sit above the
-                 render canvas using system fonts for crisp, sub-pixel text rendering.
-                 pointer-events: none keeps all mouse input flowing to the canvas.
-                 Content is populated and updated by BespokeSynthApp in index.ts.  -->
-            <div id="gui-overlay" aria-hidden="true" role="presentation"></div>
             <div id="status">
                 <div class="status-header">Initializing BespokeSynth</div>
                 <div class="status-subheader">Setting up renderer and audio...</div>

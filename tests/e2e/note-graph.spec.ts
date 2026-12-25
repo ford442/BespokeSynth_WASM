@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady } from './helpers';
+import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady, openMidi } from './helpers';
 
 type Sent = { bytes: number[]; timestamp: number | undefined; sentAt: number };
 
@@ -26,7 +26,7 @@ async function stubMidiOutput(page: Page): Promise<void> {
 }
 
 async function selectLoopback(page: Page): Promise<void> {
-  await page.locator('#midiBtn').click();
+  await openMidi(page);
   await expect(page.locator('#midiOutputSelect option[value="loopback-1"]')).toHaveCount(1);
   await page.locator('#midiOutputSelect').selectOption('loopback-1');
   await page.locator('#midiOutputSelect').blur();

@@ -62,11 +62,6 @@ namespace bespoke
          renderer.strokeWidth(1.0f);
          renderer.line(0, kTitleBarHeight + 0.5f, w, kTitleBarHeight + 0.5f);
 
-         // Logo / title
-         if (viewWidth >= 360)
-            drawText(renderer, 10.0f, textBaselineFromTop(renderer, 8.0f),
-                     "BespokeSynth", UITheme::kTextPrimary, 14.0f);
-
          float btnX = spawnButtonX();
          float btnW = 112.0f;
          float btnH = 24.0f;

@@ -23,27 +23,22 @@ import {
 } from './initProgress';
 import { applyPostInitOptions, runInitSequence } from './initSequence';
 import { installInputBridge } from './inputBridge';
-import { createPatchStatusHelpers, setupPatchPanel } from '../ui/patchPanel';
-import {
-  setupFloatingRendererToggle,
-  setupKeyboardShortcuts,
-  setupRendererPanel,
-} from '../ui/rendererPanel';
+import { createPatchStatusHelpers } from '../ui/patchPanel';
+import { setupHeader } from '../ui/header';
+import { setupFloatingRendererToggle, setupKeyboardShortcuts } from '../ui/rendererPanel';
 import { setupAudioHealthHud } from '../ui/audioHealthHud';
 import { setupGpuProfileHud } from '../ui/gpuProfileHud';
 import { isGpuProfileRequested, readGpuPassTimings } from '../gpuProfile';
 import { setupAudioStatusIndicator } from '../ui/audioStatusIndicator';
-import { setupDemoGallery } from '../ui/demoGallery';
 import { importStatusMessage, promptForAudioFile, restorePatchSamples } from '../samples/sampleIo';
 import { tuningKindForFile } from '../samples/tuningIo';
 import { writeShareUrl } from '../samples/patchShare';
 import { downloadOfflineWav } from '../samples/offlineExport';
 import { LiveInstrument } from './liveInstrument';
-import { setupScriptPanel, type ScriptPanelHandle } from '../ui/scriptPanel';
+import type { ScriptPanelHandle } from '../ui/scriptPanel';
 import { TakeRecorder } from '../recording/takeRecorder';
 import { installTakeDropTarget } from '../recording/takeSampler';
-import { setupTakesPanel, type TakesPanelHandle } from '../ui/takesPanel';
-import { setupTouchKeyboard } from '../ui/touchKeyboard';
+import type { TakesPanelHandle } from '../ui/takesPanel';
 
 /** How often the session notices edits, auto-saves and refreshes the recovery snapshot. */
 const BACKGROUND_TICK_MS = 1500;
@@ -197,57 +192,45 @@ export class BespokeSynthApp {
     });
   }
 
-  /** The header: renderer/audio pickers, patch controls, demos, scripts, and the audio status chip. */
+  /** The header (transport, patch name, File menu, Settings) and the audio status chip. */
   private setupPanels(): void {
     const { rendererBackend } = this.canvasHost;
     const confirmLeave = (reason: string): boolean => this.patches.confirmLeave(reason);
 
-    const canvasContainer = document.getElementById('canvas-container');
-    setupRendererPanel({
+    const header = setupHeader({
       rendererBackend,
       audioBackendChoice: this.audio.choice,
       getModule: () => this.module,
       onScreenshot: () => void this.captureScreenshot(),
-      onSavePatch: () => {
+      confirmLeave,
+      live: this.live,
+      mic: this.audio.mic,
+      patches: this.patches,
+      patchStorage: this.patchStorage,
+      recorder: this.recorder,
+      runningEngine: () => this.audio.runningEngine(),
+      notify: this.notify,
+      onToggleMic: () => void this.audio.toggleMic(),
+      onImportSample: () => void this.importSample(),
+      onSharePatch: () => void this.shareCurrentPatch(),
+      onDownloadPatch: () => {
         if (!this.module) return;
         downloadPatchState(this.module);
         this.patches.noteExported();
       },
-      onLoadPatch: () => {
-        void pickPatchFile().then((file) => (file ? this.patches.loadFile(file) : false));
+      onLoadPatchFile: async () => {
+        const file = await pickPatchFile();
+        return file ? this.patches.loadFile(file) : false;
       },
-      onImportSample: () => void this.importSample(),
-      onExportWav: () => {
+      onExportAudio: () => {
         if (!this.module) return;
         const ok = downloadOfflineWav(this.module, { seconds: 4, bitsPerSample: 32 });
         this.notify(ok ? 'Exported WAV' : 'Export failed');
       },
-      onSharePatch: () => {
-        void this.shareCurrentPatch();
-      },
-      onToggleInput: () => {
-        void this.audio.toggleMic();
-      },
-      confirmLeave,
-      live: this.live,
-      touchKeyboard: canvasContainer ? setupTouchKeyboard(canvasContainer, this.live) : undefined,
     });
-
-    const controls = document.querySelector('#header .controls');
-    if (controls) {
-      const patchBindings = setupPatchPanel(controls, this.patches, this.patchStorage, this.notify);
-      this.refreshPatchList = patchBindings.refreshPatchList;
-      setupDemoGallery(controls, () => this.module, {
-        showPatchStatus: this.notify,
-        loadDemo: (title, json) => this.patches.loadDemo(title, json),
-      });
-      this.scriptPanel = setupScriptPanel(controls, () => this.module, this.live, () => this.audio.runningEngine());
-      this.takesPanel = setupTakesPanel(controls, {
-        recorder: this.recorder,
-        getModule: () => this.module,
-        notify: this.notify,
-      });
-    }
+    this.refreshPatchList = header.refreshPatchList;
+    this.scriptPanel = header.scriptPanel;
+    this.takesPanel = header.takesPanel;
 
     setupKeyboardShortcuts(rendererBackend, () => void this.captureScreenshot(), confirmLeave);
 

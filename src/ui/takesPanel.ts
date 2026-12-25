@@ -12,6 +12,7 @@ import {
   type TakeFileInfo,
   type TakeInfo,
 } from '../recording/takeStore';
+import { createPanel } from './popups';
 
 export interface TakesPanelOptions {
   recorder: TakeRecorder;
@@ -20,6 +21,8 @@ export interface TakesPanelOptions {
 }
 
 export interface TakesPanelHandle {
+  /** File → Takes. */
+  open(): void;
   /** Re-reads the takes when the panel is open (after a take was saved). */
   refresh(): Promise<void>;
 }
@@ -58,12 +61,22 @@ function describeTake(take: TakeInfo): string {
   return parts.join(' · ');
 }
 
+export interface TakesPanelPlacement {
+  /** Where the Rec button goes. */
+  transport: Element;
+  /** Where the takes panel hangs: under the header. */
+  header: Element;
+  /** The File button, which opened the panel and gets focus back from it. */
+  fileButton: HTMLElement;
+}
+
 /**
- * Header Rec button and Takes popover. Rec starts Play and a take; the button shows the time and
- * stops it again (header Stop does too). The popover lists saved takes: download a WAV or the MIDI
- * file, load a WAV into a Sampler, drag it onto the canvas, or delete the take.
+ * Header Rec button and Takes panel. Rec starts Play and a take; the button shows the time and
+ * stops it again (header Stop does too). The panel lists saved takes: download a WAV or the MIDI
+ * file, load a WAV into a Sampler, drag it onto the canvas, or delete the take. It is not modal,
+ * so that dragging to the canvas works.
  */
-export function setupTakesPanel(headerControls: Element, options: TakesPanelOptions): TakesPanelHandle {
+export function setupTakesPanel(placement: TakesPanelPlacement, options: TakesPanelOptions): TakesPanelHandle {
   const { recorder, notify } = options;
 
   const recordButton = document.createElement('button');
@@ -72,24 +85,23 @@ export function setupTakesPanel(headerControls: Element, options: TakesPanelOpti
   recordButton.className = 'btn record-btn';
   recordButton.setAttribute('aria-pressed', 'false');
 
-  const wrap = document.createElement('div');
-  wrap.className = 'midi-control takes-panel';
-
-  const takesButton = document.createElement('button');
-  takesButton.id = 'takesBtn';
-  takesButton.type = 'button';
-  takesButton.className = 'btn';
-  takesButton.textContent = 'Takes';
-  takesButton.title = 'Recorded takes: download, load into a Sampler, or delete';
-  takesButton.setAttribute('aria-haspopup', 'true');
-  takesButton.setAttribute('aria-expanded', 'false');
-
   const popover = document.createElement('div');
   popover.id = 'takesPanel';
-  popover.className = 'midi-popover takes-popover';
-  popover.hidden = true;
+  popover.className = 'takes-popover';
   popover.setAttribute('role', 'dialog');
   popover.setAttribute('aria-label', 'Recorded takes');
+  placement.header.append(popover);
+  const panel = createPanel(popover, { returnFocus: placement.fileButton });
+
+  const recordGlyph = document.createElement('span');
+  recordGlyph.setAttribute('aria-hidden', 'true');
+  const recordText = document.createElement('span');
+  recordText.className = 'record-text';
+  recordButton.append(recordGlyph, ' ', recordText);
+  const setRecordText = (glyph: string, text: string): void => {
+    recordGlyph.textContent = glyph;
+    recordText.textContent = text;
+  };
 
   const renderRecordButton = (): void => {
     const state = recorder.state;
@@ -98,23 +110,18 @@ export function setupTakesPanel(headerControls: Element, options: TakesPanelOpti
     recordButton.setAttribute('aria-pressed', String(recording));
     recordButton.disabled = state === 'starting' || state === 'stopping';
     if (state === 'recording') {
-      recordButton.textContent = `■ ${formatTakeTime(recorder.elapsedSeconds())}`;
+      setRecordText('■', formatTakeTime(recorder.elapsedSeconds()));
       recordButton.title = 'Stop recording and save the take';
     } else if (state === 'stopping') {
-      recordButton.textContent = 'Saving…';
+      setRecordText('…', 'Saving');
     } else if (state === 'starting') {
-      recordButton.textContent = '● …';
+      setRecordText('●', '…');
     } else {
-      recordButton.textContent = '● Rec';
+      setRecordText('●', 'Rec');
       recordButton.title =
         'Record what plays into a take: the master, every armed stem (right-click a module, Arm stem) and the notes played as MIDI';
     }
     recordButton.dataset.state = state;
-  };
-
-  const setOpen = (open: boolean): void => {
-    popover.hidden = !open;
-    takesButton.setAttribute('aria-expanded', String(open));
   };
 
   const download = async (take: TakeInfo, file: string, label: string, extension: string): Promise<void> => {
@@ -226,29 +233,13 @@ export function setupTakesPanel(headerControls: Element, options: TakesPanelOpti
   recorder.onChange(renderRecordButton);
   renderRecordButton();
 
-  takesButton.addEventListener('click', (event) => {
-    event.stopPropagation();
-    if (!popover.hidden) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
-    void render();
-  });
-  document.addEventListener('click', (event) => {
-    if (!wrap.contains(event.target as Node)) setOpen(false);
-  });
-  popover.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      setOpen(false);
-      takesButton.focus();
-    }
-  });
-
-  wrap.append(takesButton, popover);
-  headerControls.append(recordButton, wrap);
+  placement.transport.append(recordButton);
 
   return {
-    refresh: () => (popover.hidden ? Promise.resolve() : render()),
+    open: () => {
+      panel.open();
+      void render();
+    },
+    refresh: () => (panel.isOpen() ? render() : Promise.resolve()),
   };
 }

@@ -39,9 +39,9 @@ function shortLabel(status: AudioStatus): string {
  * the canvas when sound cannot come out. `backendNote` explains a fallback in the chip tooltip.
  */
 export function setupAudioStatusIndicator(monitor: AudioStatusMonitor, backendNote: string | null = null): void {
-  const controls = document.querySelector('#header .controls');
+  const session = document.getElementById('headerSession');
   const container = document.getElementById('canvas-container');
-  if (!controls || !container) return;
+  if (!session || !container) return;
 
   const chip = document.createElement('span');
   chip.id = 'audioStatus';
@@ -52,9 +52,7 @@ export function setupAudioStatusIndicator(monitor: AudioStatusMonitor, backendNo
   dot.setAttribute('aria-hidden', 'true');
   const label = document.createElement('span');
   chip.append(dot, label);
-  const stopBtn = document.getElementById('stopBtn');
-  if (stopBtn?.parentElement === controls) stopBtn.after(chip);
-  else controls.prepend(chip);
+  session.append(chip);
 
   const banner = document.createElement('div');
   banner.id = 'audioBanner';

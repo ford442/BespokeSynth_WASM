@@ -2,6 +2,7 @@ import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { withCStrings } from '../app/wasmStrings';
 import { writeShareUrl } from '../samples/patchShare';
 import { parseDemoIndex, type DemoEntry } from './demoIndex';
+import { createDialog } from './popups';
 
 export type { DemoEntry } from './demoIndex';
 
@@ -27,34 +28,17 @@ export interface DemoGalleryCallbacks {
   loadDemo: (title: string, json: string) => Promise<boolean>;
 }
 
-/** Header "Demos" button: a popover listing the bundled demos; a click loads one, Share copies its link. */
+export interface DemoGalleryHandle {
+  /** Opens the dialog; `returnFocus` gets the focus back when it closes. */
+  open(returnFocus?: HTMLElement): void;
+}
+
+/** File → Demos: a dialog listing the bundled demos; a click loads one, Share copies its link. */
 export function setupDemoGallery(
-  headerControls: Element,
   getModule: () => BespokeSynthModule | null,
   callbacks: DemoGalleryCallbacks,
-): void {
-  const wrap = document.createElement('div');
-  wrap.className = 'midi-control demo-gallery';
-
-  const button = document.createElement('button');
-  button.id = 'demoGalleryBtn';
-  button.className = 'btn';
-  button.textContent = 'Demos';
-  button.title = 'Example patches: load one with a click, or share its link';
-  button.setAttribute('aria-haspopup', 'true');
-  button.setAttribute('aria-expanded', 'false');
-
-  const popover = document.createElement('div');
-  popover.id = 'demoGallery';
-  popover.className = 'midi-popover demo-gallery-popover';
-  popover.hidden = true;
-  popover.setAttribute('role', 'dialog');
-  popover.setAttribute('aria-label', 'Demo gallery');
-
-  const setOpen = (open: boolean): void => {
-    popover.hidden = !open;
-    button.setAttribute('aria-expanded', String(open));
-  };
+): DemoGalleryHandle {
+  const dialog = createDialog('demoGallery', 'Demos');
 
   const load = async (module: BespokeSynthModule, demo: DemoEntry): Promise<void> => {
     const json = readDemoPatch(module, demo);
@@ -62,7 +46,7 @@ export function setupDemoGallery(
       callbacks.showPatchStatus(`Demo "${demo.title}" failed to load`);
       return;
     }
-    if (await callbacks.loadDemo(demo.title, json)) setOpen(false);
+    if (await callbacks.loadDemo(demo.title, json)) dialog.close();
   };
 
   const share = async (module: BespokeSynthModule, demo: DemoEntry): Promise<void> => {
@@ -119,33 +103,18 @@ export function setupDemoGallery(
       const empty = document.createElement('div');
       empty.className = 'midi-popover-hint';
       empty.textContent = 'No demos in this build.';
-      popover.replaceChildren(empty);
+      dialog.body.replaceChildren(empty);
       return;
     }
-    popover.replaceChildren(list);
+    dialog.body.replaceChildren(list);
   };
 
-  button.addEventListener('click', (event) => {
-    event.stopPropagation();
-    if (!popover.hidden) {
-      setOpen(false);
-      return;
-    }
-    const module = getModule();
-    if (!module) return;
-    render(module);
-    setOpen(true);
-  });
-  document.addEventListener('click', (event) => {
-    if (!wrap.contains(event.target as Node)) setOpen(false);
-  });
-  popover.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      setOpen(false);
-      button.focus();
-    }
-  });
-
-  wrap.append(button, popover);
-  headerControls.appendChild(wrap);
+  return {
+    open: (returnFocus) => {
+      const module = getModule();
+      if (!module) return;
+      render(module);
+      dialog.open(returnFocus);
+    },
+  };
 }

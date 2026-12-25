@@ -23,6 +23,20 @@ export class MicController {
     this.options = options;
   }
 
+  private readonly listeners = new Set<(state: MicState) => void>();
+
+  /** Calls `listener` now and whenever the microphone opens or closes. */
+  onChange(listener: (state: MicState) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit(): void {
+    const state = this.state;
+    for (const listener of this.listeners) listener(state);
+  }
+
   get state(): MicState {
     if (this.starting) return 'starting';
     return this.handle?.running() ? 'on' : 'off';
@@ -39,6 +53,7 @@ export class MicController {
       return;
     }
     this.starting = true;
+    this.emit();
     try {
       const handle = await this.options.start();
       if (this.disposed) {
@@ -52,12 +67,14 @@ export class MicController {
       this.options.notify(describeMicError(error), 6000);
     } finally {
       this.starting = false;
+      this.emit();
     }
   }
 
   stop(): void {
     this.handle?.stop();
     this.handle = null;
+    this.emit();
   }
 
   dispose(): void {

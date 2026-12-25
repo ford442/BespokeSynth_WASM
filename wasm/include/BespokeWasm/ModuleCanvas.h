@@ -674,7 +674,7 @@ namespace bespoke
          static constexpr float kAnalyzerButtonWidth = 90.0f;
          static constexpr float kTransportBarHeight = 30.0f;
 
-         float spawnButtonX() const { return mViewWidth < 360 ? 8.0f : 140.0f; }
+         float spawnButtonX() const { return 8.0f; }
          float analyzerButtonX() const { return spawnButtonX() + 120.0f; }
          float fitButtonX() const { return analyzerButtonX() + kAnalyzerButtonWidth + 8.0f; }
          static constexpr float kFitButtonWidth = 44.0f;

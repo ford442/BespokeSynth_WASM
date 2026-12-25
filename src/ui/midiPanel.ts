@@ -20,28 +20,33 @@ function row(label: string, control: HTMLElement): HTMLElement {
   return wrap;
 }
 
+/**
+ * The MIDI part of the Settings panel: a button that asks for access and unfolds the devices,
+ * routing, MPE and keyboard options under it.
+ */
 export function setupMidiPanel(
-  headerControls: Element,
+  container: Element,
   getModule: () => BespokeSynthModule | null,
   live?: LiveInstrument,
   touchKeyboard?: TouchKeyboardHandle,
 ): void {
   const wrap = document.createElement('div');
-  wrap.className = 'midi-control';
+  wrap.className = 'midi-section';
 
   const midiBtn = document.createElement('button');
   midiBtn.id = 'midiBtn';
   midiBtn.className = 'btn';
-  midiBtn.textContent = 'MIDI';
+  midiBtn.type = 'button';
+  midiBtn.textContent = 'Connect MIDI';
   midiBtn.title = 'MIDI inputs/outputs, channel, QWERTY piano, and CC learn';
-  midiBtn.setAttribute('aria-haspopup', 'true');
   midiBtn.setAttribute('aria-expanded', 'false');
 
   const popover = document.createElement('div');
   popover.id = 'midiPopover';
   popover.className = 'midi-popover';
+  midiBtn.setAttribute('aria-controls', popover.id);
   popover.hidden = true;
-  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('role', 'group');
   popover.setAttribute('aria-label', 'MIDI settings');
 
   const status = document.createElement('div');
@@ -241,8 +246,7 @@ export function setupMidiPanel(
     );
   };
 
-  midiBtn.addEventListener('click', async (event) => {
-    event.stopPropagation();
+  midiBtn.addEventListener('click', async () => {
     if (!popover.hidden && !connecting) {
       setPopoverOpen(false);
       return;
@@ -256,7 +260,7 @@ export function setupMidiPanel(
 
     connecting = true;
     midiBtn.disabled = true;
-    midiBtn.textContent = 'MIDI…';
+    midiBtn.textContent = 'MIDI: connecting…';
     renderStatus('Requesting MIDI access…', 'pending');
 
     const result = await connectWebMidi(module, live ? (eventTime) => live.noteTime(eventTime) : undefined);
@@ -269,11 +273,7 @@ export function setupMidiPanel(
     setPopoverOpen(true);
   });
 
-  document.addEventListener('click', (event) => {
-    if (!wrap.contains(event.target as Node)) setPopoverOpen(false);
-  });
-
   renderStatus('Click MIDI to connect devices.', 'pending');
   wrap.append(midiBtn, popover);
-  headerControls.appendChild(wrap);
+  container.appendChild(wrap);
 }
