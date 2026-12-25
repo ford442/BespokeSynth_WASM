@@ -84,6 +84,12 @@ EMSCRIPTEN_KEEPALIVE float bespoke_get_control_value(int moduleId, const char* c
 EMSCRIPTEN_KEEPALIVE void bespoke_midi_note_on(int channel, int pitch, float velocity, double time);
 EMSCRIPTEN_KEEPALIVE void bespoke_midi_note_off(int channel, int pitch, double time);
 EMSCRIPTEN_KEEPALIVE void bespoke_midi_cc(int channel, int cc, float value);
+// Notes with per-note expression (MPE, on-screen keyboard). noteId: 1..0x7fffff, new per note-on;
+// bend in semitones, pressure and slide 0..1. Bypasses the listen-channel filter.
+EMSCRIPTEN_KEEPALIVE void bespoke_expressive_note_on(int noteId, int channel, int pitch, float velocity,
+                                                     float bend, float pressure, float slide, double time);
+EMSCRIPTEN_KEEPALIVE void bespoke_expressive_note_off(int noteId, int channel, int pitch, double time);
+EMSCRIPTEN_KEEPALIVE void bespoke_note_expression(int noteId, float bend, float pressure, float slide, double time);
 
 // State management
 EMSCRIPTEN_KEEPALIVE int bespoke_save_state(const char* filename);
@@ -240,7 +246,8 @@ EMSCRIPTEN_KEEPALIVE float bespoke_get_note_frequency(int pitch);
 
 // Graph notes for the MIDI output: sequencer / drum / script / arp / chorder notes the engine plays.
 EMSCRIPTEN_KEEPALIVE void bespoke_set_graph_note_capture(int enabled);
-// Packed ints: pitch | velocity(0-127) << 8 | channel << 16 | isNoteOn << 20. Returns the count.
+// Four ints per event (MidiOutWire.h): packed note, note id, pitch-bend bits, pressure and slide.
+// Returns the number of events.
 EMSCRIPTEN_KEEPALIVE int bespoke_drain_graph_notes(int* out, int maxEvents);
 // 1 when a Note processor listens to the performance (QWERTY / MIDI in) instead of a cable.
 EMSCRIPTEN_KEEPALIVE int bespoke_performance_notes_processed(void);

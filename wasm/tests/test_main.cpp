@@ -101,6 +101,15 @@ int main()
    test_runtime_states();
    test_engine_acceptance();
    test_engine_acceptance_cpu_budget();
+   test_note_expression_engine();
+   test_note_expression_stopped();
+   test_note_expression_processors();
+   test_note_expression_targets();
+   test_expression_modulators();
+   test_expression_is_not_patch_data();
+   test_note_expression_midi_out();
+   test_expression_cpu_budget();
+   test_recorded_gesture();
    // Last: it re-initializes the shared health counters and SampleStore device rate.
    test_audio_worklet_engine_abi();
 

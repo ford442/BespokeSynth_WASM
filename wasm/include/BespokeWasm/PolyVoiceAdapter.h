@@ -13,11 +13,15 @@
  *      static dsp::EnvelopeSettings ampEnvelope(const FooParams&);
  *      // Note-on (a new voice or a stolen one); `slot` has pitch, frequency, velocity.
  *      void startVoice(FooVoice&, const PolyVoiceSlot& slot, const FooParams&, float sampleRate) const;
+ *      // slot.frequency already has the voice's pitch bend and slot.timbre its Timbre targets.
  *      // Fill out[0] (and out[1] for kStereoVoices) with `count` samples, before the amp envelope.
  *      // Return false once the voice has died out on its own (a plucked string).
  *      bool renderVoice(FooVoice&, const PolyVoiceSlot& slot, const FooParams&, float* const* out, int count,
  *                       float sampleRate) const;
  *   };
+ *
+ * TParams has a `dsp::ExpressionRouting expression` member: the base applies its Volume and Cutoff
+ * targets to each voice playing an expressive note (dsp/VoiceExpression.h).
  *
  * Optional: `static constexpr bool kStereoVoices = true;` (granular spreads grains),
  * `void releaseVoice(FooVoice&, const PolyVoiceSlot&, const FooParams&) const` (note-off hook) and
@@ -34,6 +38,7 @@
 #include "BespokeWasm/DspSimd.h"
 #include "BespokeWasm/TuningTable.h"
 #include "BespokeWasm/dsp/Envelope.h"
+#include "BespokeWasm/dsp/VoiceExpression.h"
 #include <algorithm>
 #include <concepts>
 #include <cstdint>
@@ -54,10 +59,19 @@ namespace bespoke
          int pitch = 60;
          int channel = 0;
          float velocity = 1.0f;
-         float bend = 0.0f; // semitones
-         float frequency = 440.0f; // tuned pitch with bend
+         float bend = 0.0f; // semitones from the graph (pitchbender)
+         float tunedFrequency = 440.0f; // the note's pitch in the graph's tuning
+         float frequency = 440.0f; // tuned pitch with the graph's and the gesture's bend
+         float timbre = 0.0f; // sum of the Timbre expression targets, 0 at rest
          uint32_t age = 0;
          dsp::Envelope amp;
+         dsp::VoiceExpression expression;
+         dsp::VoiceToneFilter tone;
+
+         void updateFrequency()
+         {
+            frequency = tunedFrequency * pitchBendRatio(bend + (expression.active() ? expression.value().pitchBend : 0.0f));
+         }
       };
 
       template <typename TVoice>
@@ -157,7 +171,14 @@ namespace bespoke
                for (int start = 0; start < context.numSamples && slot.active; start += kChunk)
                {
                   const int count = std::min(kChunk, context.numSamples - start);
+                  if (slot.expression.active())
+                  {
+                     slot.expression.advance(count);
+                     slot.updateFrequency();
+                     slot.timbre = dsp::expressionTimbre(params.expression, slot.expression.value());
+                  }
                   const bool alive = self.renderVoice(state.voices[v], slot, params, voiceOut, count, sampleRate);
+                  dsp::applyExpression(params.expression, slot.expression, slot.tone, voiceOut, kStereo ? 2 : 1, count, sampleRate);
                   for (int i = 0; i < count; ++i)
                   {
                      const float gain = slot.amp.next();
@@ -202,6 +223,16 @@ namespace bespoke
                          float sampleRate) const
          {
             const TDerived& self = static_cast<const TDerived&>(*this);
+            if (isExpressionEvent(note))
+            {
+               // Released voices follow too: a finger still moves while the note rings out.
+               for (auto& slot : state.slots)
+               {
+                  if (slot.active && slot.expression.noteId() == note.noteId)
+                     slot.expression.moveTo(note.expression, sampleRate);
+               }
+               return;
+            }
             if (note.pitch < 0 || note.pitch > 127)
                return;
             if (isPitchBendEvent(note))
@@ -211,7 +242,8 @@ namespace bespoke
                   if (slot.active && slot.pitch == note.pitch)
                   {
                      slot.bend = note.pitchBend;
-                     slot.frequency = noteFrequency(noteFrequencies, slot.pitch) * pitchBendRatio(slot.bend);
+                     slot.tunedFrequency = noteFrequency(noteFrequencies, slot.pitch);
+                     slot.updateFrequency();
                   }
                }
                return;
@@ -221,7 +253,7 @@ namespace bespoke
                for (int v = 0; v < kPolyMaxVoices; ++v)
                {
                   PolyVoiceSlot& slot = state.slots[v];
-                  if (!slot.gated || slot.pitch != note.pitch)
+                  if (!slot.gated || slot.pitch != note.pitch || slot.expression.noteId() != note.noteId)
                      continue;
                   slot.gated = false;
                   slot.amp.stop();
@@ -231,9 +263,9 @@ namespace bespoke
                return;
             }
 
-            const int index = pickVoice(state, note.pitch, limit);
+            const int index = pickVoice(state, note.pitch, note.noteId, limit);
             PolyVoiceSlot& slot = state.slots[index];
-            if (slot.gated && slot.pitch != note.pitch)
+            if (slot.gated && (slot.pitch != note.pitch || slot.expression.noteId() != note.noteId))
                ++state.steals;
             slot.active = true;
             slot.gated = true;
@@ -241,7 +273,11 @@ namespace bespoke
             slot.channel = note.channel;
             slot.velocity = std::max(0.0f, std::min(1.0f, note.velocity));
             slot.bend = note.pitchBend;
-            slot.frequency = noteFrequency(noteFrequencies, note.pitch) * pitchBendRatio(note.pitchBend);
+            slot.expression.start(gestureOf(note));
+            slot.tone.reset();
+            slot.timbre = slot.expression.active() ? dsp::expressionTimbre(params.expression, slot.expression.value()) : 0.0f;
+            slot.tunedFrequency = noteFrequency(noteFrequencies, note.pitch);
+            slot.updateFrequency();
             slot.age = ++state.ageCounter;
             if constexpr (polyvoice::HasAmpPeak<TDerived, TParams>)
                slot.amp.start(TDerived::ampPeak(params, slot.velocity));
@@ -251,10 +287,10 @@ namespace bespoke
          }
 
          /**
-          * Same key held: retrigger it. Else a free voice, else the oldest released one, else
+          * Same key held (by the same gesture): retrigger it. Else a free voice, else the oldest released one, else
           * the oldest held one. Voices past `limit` are released so a lowered limit takes effect.
           */
-         static int pickVoice(State& state, int pitch, int limit)
+         static int pickVoice(State& state, int pitch, int noteId, int limit)
          {
             for (int v = limit; v < kPolyMaxVoices; ++v)
             {
@@ -266,7 +302,7 @@ namespace bespoke
             }
             for (int v = 0; v < limit; ++v)
             {
-               if (state.slots[v].gated && state.slots[v].pitch == pitch)
+               if (state.slots[v].gated && state.slots[v].pitch == pitch && state.slots[v].expression.noteId() == noteId)
                   return v;
             }
             int freeVoice = -1;

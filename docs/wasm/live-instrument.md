@@ -25,6 +25,17 @@ The browser port plays as an instrument, not only a patch editor. This page cove
 
 The piano uses the same path as hardware MIDI (`bespoke_midi_note_on`, with a start time from the key event's `timeStamp`), so Scale quantization, Scala tunings and note timing apply. It pauses while the spawn-menu search is open (`bespoke_is_text_entry_active`), when a DOM text field has focus, and for Ctrl/Alt/Meta chords. `/` stays the spawn shortcut. You can turn it off in the MIDI popover.
 
+## MPE and the on-screen keyboard
+
+What the engine does with a note's own bend, pressure and slide is in [audio.md](audio.md#per-note-expression). The host side is `src/mpe/`.
+
+- **MPE in** (`mpeInput.ts`, one decoder per input port). A controller announces its zone with an MPE Configuration Message (RPN 6 on channel 1 or 16), and the decoder follows it by default (*From controller*). The MIDI popover's **Input zones** can force lower, upper or both, or turn MPE off, for a controller that announces nothing. Each member channel's pitch bend, channel pressure and CC74 become the expression of the note on it. The master channel's bend (±2 semitones by default) and pressure apply to the whole zone.
+- **Bend range** comes from the controller (RPN 0) and starts at the MPE default of ±48 semitones. The popover can fix it.
+- **Channels.** MPE notes bypass the *Note channel* filter and reach the engine as channel 1 or 16, the zone's master. Controllers on a member channel never reach CC learn, since they belong to one finger. Those on the master channel do. Messages outside a zone take the ordinary path.
+- **On-screen keyboard** (`touchKeys.ts`, `src/ui/touchKeyboard.ts`), opened from the MIDI popover. It takes fingers, pens and the mouse, one gesture per pointer. Pointer pressure is pressure, the height on the key is slide, and a sideways drag bends by the keys it crosses after a quarter-key dead zone. A pointer that cannot measure pressure plays at 0.5. It shares the QWERTY piano's octave and velocity.
+- **MPE out** (`mpeOutput.ts`). With **MPE output** on, the selected port gets a lower zone of 15 member channels: the configuration message first, then one channel per note with its own bend (±48), pressure and CC74. The channel that has been silent longest is reused first. With it off, the port gets plain notes as before, without expression.
+- **Settings** are kept in localStorage (`bespokesynth.mpe`), not in the patch: they describe the controller. `__bespoke.getMpeSettings()`, `setMpeSettings()` and `getMpeInputZones()` read and change them.
+
 ## MIDI out and clock
 
 Pick an output in the MIDI popover. Two paths feed it, and they never overlap:
@@ -143,5 +154,6 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - C++ (`npm run test:unit`): `test_scala_tuning`, `test_undo_redo` (20 steps + RT allocation guard), `test_midi_learn_and_channel`, `test_script_note_queue`, `test_timed_notes` (±1-sample onsets).
 - TS (`npm run test:unit:js`): `qwertyPiano.test.ts`, `scriptSandbox.test.ts` (including the direct channel), `noteClock.test.ts`, `demoGallery.test.ts` (index, `.bsk` detection).
 - C++ (#127): `test_module_help_*`, `test_desktop_import_*`, `test_golden_demos`.
+- MPE (#159): `mpeInput.test.ts`, `mpeOutput.test.ts`, `touchKeys.test.ts`, `mpeGesture.test.ts`, C++ `test_expression.cpp`, and `tests/e2e/mpe.spec.ts` (a mocked controller bends one note of a held chord, pen pressure opens a filter, MPE output to a loopback port).
 - Playwright (`tests/e2e/audio-engine-timing.spec.ts`): Script notes during a 2 s main-thread stall; QWERTY notes carry start frames.
 - Playwright (`tests/e2e/live-instrument.spec.ts`): learn → reload (opened with `?recover=0`, see [patches-and-sessions.md](patches-and-sessions.md)); QWERTY pitch under Scale quantization; MIDI out to a stubbed loopback port; 20 undos while playing; `.scl` drop; touch drag/pinch/long-press through CDP (Chromium); script beat-1 control and blocked `fetch`; hung-script restart.

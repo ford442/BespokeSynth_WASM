@@ -1,4 +1,8 @@
 import type { BespokeSynthModule } from '../wasm/types/bespoke-synth';
+import { MpeInput } from './mpe/mpeInput';
+import { MpeOutput, plainNoteBytes, type MidiOutNote } from './mpe/mpeOutput';
+import { DEFAULT_MPE_SETTINGS, type MpeSettings, type MpeZones } from './mpe/mpeSettings';
+import type { ExpressiveNoteSink } from './mpe/noteExpression';
 
 interface MidiMessageEvent extends Event {
   data: Uint8Array;
@@ -7,6 +11,7 @@ interface MidiMessageEvent extends Event {
 interface MidiInput extends EventTarget {
   id: string;
   name?: string;
+  state?: string;
   onmidimessage: ((event: MidiMessageEvent) => void) | null;
 }
 
@@ -120,6 +125,40 @@ export function routeMidiMessage(module: BespokeSynthModule, data: ArrayLike<num
   else if (command === 0xb0) module._bespoke_midi_cc(channel, data1, data2 / 127);
 }
 
+/** Plays gestures straight on the engine, stamped like any other MIDI input. */
+export function createModuleNoteSink(module: BespokeSynthModule, noteTime?: NoteTimeSource): ExpressiveNoteSink {
+  const at = (eventTime?: number) => (eventTime === undefined ? 0 : (noteTime?.(eventTime) ?? 0));
+  return {
+    noteOn(noteId, channel, pitch, velocity, { bend, pressure, slide }, eventTime) {
+      module._bespoke_expressive_note_on(noteId, channel, pitch, velocity, bend, pressure, slide, at(eventTime));
+    },
+    noteOff(noteId, channel, pitch, eventTime) {
+      module._bespoke_expressive_note_off(noteId, channel, pitch, at(eventTime));
+    },
+    expression(noteId, { bend, pressure, slide }, eventTime) {
+      module._bespoke_note_expression(noteId, bend, pressure, slide, at(eventTime));
+    },
+  };
+}
+
+let mpeSettings: Readonly<MpeSettings> = DEFAULT_MPE_SETTINGS;
+/** One decoder per input port: two controllers may use the same channels. */
+const mpeInputs = new Map<string, MpeInput>();
+
+/** Applies the MPE input settings to every connected input, and to those that connect later. */
+export function configureMpeInput(settings: Readonly<MpeSettings>): void {
+  mpeSettings = settings;
+  mpeInputs.forEach((input) => input.configure(settings));
+}
+
+/** The MPE zones each connected input is read with (diagnostics, the MIDI panel). */
+export function getMpeInputZones(): Array<MpeZones & { id: string; bendRange: number }> {
+  return [...mpeInputs].map(([id, input]) => {
+    const zones = input.zones();
+    return { id, ...zones, bendRange: input.bendRange(zones.lower > 0 || zones.upper === 0 ? 'lower' : 'upper') };
+  });
+}
+
 /** Sees every incoming MIDI message after it is routed (a take's MIDI capture); `atMs` is its timeStamp. */
 export type MidiInputObserver = (data: ArrayLike<number>, atMs: number) => void;
 
@@ -130,8 +169,12 @@ export function setMidiInputObserver(observer: MidiInputObserver | null): void {
 }
 
 function attachMidiHandlers(module: BespokeSynthModule, input: MidiInput, noteTime?: NoteTimeSource): void {
+  const mpe = new MpeInput(createModuleNoteSink(module, noteTime), mpeSettings);
+  mpeInputs.set(input.id, mpe);
   input.onmidimessage = (event) => {
-    routeMidiMessage(module, event.data, noteTime?.(event.timeStamp) ?? 0);
+    if (!mpe.handle(event.data, event.timeStamp)) {
+      routeMidiMessage(module, event.data, noteTime?.(event.timeStamp) ?? 0);
+    }
     midiInputObserver?.(event.data, event.timeStamp);
   };
 }
@@ -196,6 +239,8 @@ export async function connectWebMidi(
   // Hot-plugged inputs start routing without another click.
   access.addEventListener('statechange', () => {
     access.inputs.forEach((input) => {
+      // Unplugged with fingers down: their note-offs will never come.
+      if (input.state === 'disconnected') mpeInputs.get(input.id)?.releaseAll();
       if (!input.onmidimessage) attachMidiHandlers(module, input, noteTime);
     });
   });
@@ -233,10 +278,12 @@ const MIDI_OUT_LOG_SIZE = 64;
 /**
  * The selected Web MIDI output. Local performance notes (QWERTY piano, script
  * noteOn) are echoed here, plus transport start/stop and optional 24 PPQ clock.
+ * With MPE on, every note goes out on a member channel of its own with its expression.
  * Every message sent is kept in a small log for diagnostics and tests.
  */
 export class MidiOutputRouter {
   private output: MidiOutputLike | null = null;
+  private mpe: MpeOutput | null = null;
   private readonly log: MidiOutLogEntry[] = [];
 
   listOutputs(): MidiInputInfo[] {
@@ -244,13 +291,36 @@ export class MidiOutputRouter {
   }
 
   selectOutput(id: string | null): boolean {
-    if (!id) {
-      this.output = null;
-      return true;
+    const port = id ? (midiAccess?.outputs?.get(id) ?? null) : null;
+    if (port !== this.output) {
+      this.leaveMpe();
+      this.output = port;
+      this.enterMpe();
     }
-    const port = midiAccess?.outputs?.get(id) ?? null;
-    this.output = port;
-    return port !== null;
+    return port !== null || !id;
+  }
+
+  /** The receiver is an MPE instrument: configures it as one and gives every note a member channel. */
+  setMpe(enabled: boolean): void {
+    if (enabled === (this.mpe !== null)) return;
+    this.leaveMpe();
+    this.mpe = enabled ? new MpeOutput() : null;
+    this.enterMpe();
+  }
+
+  isMpe(): boolean {
+    return this.mpe !== null;
+  }
+
+  private enterMpe(): void {
+    if (this.mpe && this.output) MpeOutput.begin().forEach((bytes) => this.send(bytes));
+  }
+
+  private leaveMpe(): void {
+    if (!this.mpe || !this.output) return;
+    this.mpe.releaseAll().forEach((bytes) => this.send(bytes));
+    MpeOutput.end().forEach((bytes) => this.send(bytes));
+    this.mpe = new MpeOutput(); // the next port has not been sent any channel values
   }
 
   selectedOutputId(): string | null {
@@ -272,13 +342,14 @@ export class MidiOutputRouter {
     }
   }
 
-  noteOn(channel: number, pitch: number, velocity: number): void {
-    const vel = Math.max(1, Math.min(127, Math.round(velocity * 127)));
-    this.send([0x90 | (channel & 0x0f), pitch & 0x7f, vel]);
-  }
-
-  noteOff(channel: number, pitch: number): void {
-    this.send([0x80 | (channel & 0x0f), pitch & 0x7f, 0]);
+  /** A note, or a held note's new expression, which only an MPE receiver gets. */
+  sendNote(note: MidiOutNote, timestamp?: number): void {
+    if (this.mpe) {
+      this.mpe.encode(note).forEach((bytes) => this.send(bytes, timestamp));
+      return;
+    }
+    const bytes = plainNoteBytes(note);
+    if (bytes) this.send(bytes, timestamp);
   }
 
   getLog(): MidiOutLogEntry[] {

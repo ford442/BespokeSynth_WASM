@@ -37,6 +37,10 @@ namespace bespoke
             { .id = 9, .name = "pitchtone", .minValue = -2.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .offset = offsetof(KarplusStrongParams, pitchTone), .flags = kParamClamp },
             { .id = 10, .name = "release", .minValue = 10.0f, .maxValue = 4000.0f, .defaultValue = 400.0f, .offset = offsetof(KarplusStrongParams, release), .flags = kParamClamp },
             { .id = 11, .name = "voices", .minValue = 1.0f, .maxValue = static_cast<float>(kPolyMaxVoices), .defaultValue = static_cast<float>(kPolyMaxVoices), .kind = ParamKind::IntRound, .offset = offsetof(KarplusStrongParams, voices), .flags = kParamClamp },
+            { .id = 12, .name = "pressureTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(KarplusStrongParams, expression.pressureTarget), .flags = kParamClamp, .label = "Pressure to", .choices = dsp::kExpressionTargets },
+            { .id = 13, .name = "pressureAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(KarplusStrongParams, expression.pressureAmount), .flags = kParamClamp, .label = "Pressure amt" },
+            { .id = 14, .name = "slideTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(KarplusStrongParams, expression.slideTarget), .flags = kParamClamp, .label = "Slide to", .choices = dsp::kExpressionTargets },
+            { .id = 15, .name = "slideAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(KarplusStrongParams, expression.slideAmount), .flags = kParamClamp, .label = "Slide amt" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -94,6 +98,7 @@ namespace bespoke
          voice.exciterFrames = 0;
          voice.oscPhase = 0.25f; // Start(): pi / 2 keeps the exciter DC-centred
          voice.quietChunks = 0;
+         voice.samplesAgo = 0.0f;
          voice.noise = 0x9e3779b9u * static_cast<uint32_t>(slot.pitch + 1) + slot.age;
       }
 
@@ -115,8 +120,13 @@ namespace bespoke
          const float filterDelay = filterLerp / std::max(1.0e-3f, 1.0f - filterLerp);
          const float samplesAgo = std::max(2.0f, std::min(static_cast<float>(KarplusStrongVoice::kDelaySize - 2),
                                                           sampleRate / std::max(1.0f, frequency) - filterDelay));
-         const int delayWhole = static_cast<int>(samplesAgo);
-         const float delayFrac = samplesAgo - static_cast<float>(delayWhole);
+         int delayWhole = static_cast<int>(samplesAgo);
+         float delayFrac = samplesAgo - static_cast<float>(delayWhole);
+         // A finger's bend moves the string length per sample: stepping it once a chunk would click.
+         const bool gliding = slot.expression.active() && voice.samplesAgo > 0.0f && voice.samplesAgo != samplesAgo;
+         const float glideFrom = voice.samplesAgo;
+         const float glideStep = (samplesAgo - glideFrom) / static_cast<float>(count);
+         voice.samplesAgo = samplesAgo;
          const float feedbackGain = std::sqrt(params.feedback) * (params.invert ? -1.0f : 1.0f);
          const float phaseStep = params.exciterFreq / sampleRate;
          const int attackFrames = std::max(1, static_cast<int>(params.exciterAttack * 0.001f * sampleRate));
@@ -159,6 +169,12 @@ namespace bespoke
                ++voice.exciterFrames;
             }
 
+            if (gliding)
+            {
+               const float length = glideFrom + glideStep * static_cast<float>(i + 1);
+               delayWhole = static_cast<int>(length);
+               delayFrac = length - static_cast<float>(delayWhole);
+            }
             const float a = voice.delay[(voice.writeIndex - delayWhole) & kMask];
             const float b = voice.delay[(voice.writeIndex - delayWhole - 1) & kMask];
             const float delayed = a + (b - a) * delayFrac;

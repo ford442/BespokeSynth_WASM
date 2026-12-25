@@ -13,6 +13,7 @@ import {
   EVENT_WORDS,
   INPUT_RING_WORDS,
   MIDI_OUT_RING_WORDS,
+  MIDI_OUT_WORDS,
   RING_DROPPED,
   RING_READ,
   RING_WRITE,
@@ -67,7 +68,8 @@ class FakeEngine {
   evicted: number[] = [];
   events: number[][] = [];
   input: number[] = [];
-  pendingMidi: number[] = [];
+  /** Records of MIDI_OUT_WORDS words. */
+  pendingMidi: number[][] = [];
   blockFrames: number[] = [];
   statusCount = 0;
 
@@ -216,7 +218,7 @@ class FakeEngine {
 
   _bespoke_audio_drain_midi_out(ptr: number, max: number): number {
     const batch = this.pendingMidi.splice(0, max);
-    new Int32Array(this.HEAPU8.buffer, ptr, batch.length).set(batch);
+    new Int32Array(this.HEAPU8.buffer, ptr, batch.length * MIDI_OUT_WORDS).set(batch.flat());
     return batch.length;
   }
 
@@ -382,14 +384,22 @@ assert.equal(fake.statusCount, STATUS_SLOT_COUNT);
 assert.equal(shared.status.doubles[STATUS_SLOT_COUNT - 1], 77, 'the whole block-time histogram is published');
 
 // MIDI out only drains while the host asks for it.
-fake.pendingMidi = [11, 12, 13];
+fake.pendingMidi = [
+  [11, 1, 2, 3],
+  [12, 4, 5, 6],
+  [13, 7, 8, 9],
+];
 render(proc, [quantum()[0]]);
 const midi = new Int32Array(64);
 assert.equal(ringDrainWords(shared.midiOut, midi), 0, 'no capture: notes stay in the engine');
 Atomics.store(shared.status.ints, ST_MIDI_CAPTURE, 1);
 render(proc, [quantum()[0]]);
 assert.equal(fake.midiCapture, 1);
-assert.deepEqual(Array.from(midi.subarray(0, ringDrainWords(shared.midiOut, midi))), [11, 12, 13]);
+assert.deepEqual(Array.from(midi.subarray(0, ringDrainWords(shared.midiOut, midi))), [
+  ...[11, 1, 2, 3],
+  ...[12, 4, 5, 6],
+  ...[13, 7, 8, 9],
+]);
 
 // A big snapshot grows the heap; the next quantum must render through fresh views.
 const big = new Uint8Array(200_000).fill(1);
@@ -403,6 +413,17 @@ assert.ok(
 );
 ({ total, count } = readAnalysisRing(shared.analysis, total, scope));
 assert.equal(count, QUANTUM * 3);
+
+// A full ring drops whole records: the host never reads half of one.
+{
+  const records = MIDI_OUT_RING_WORDS / MIDI_OUT_WORDS;
+  fake.pendingMidi = Array.from({ length: records + 5 }, (_, i) => [i, i, i, i]);
+  for (let i = 0; i < 4; i += 1) render(proc, [quantum()[0]]);
+  const all = new Int32Array(MIDI_OUT_RING_WORDS);
+  const words = ringDrainWords(shared.midiOut, all);
+  assert.equal(words, (records - 1) * MIDI_OUT_WORDS);
+  assert.deepEqual(Array.from(all.subarray(words - MIDI_OUT_WORDS, words)), Array(4).fill(records - 2));
+}
 
 // A rejected snapshot is reported with the engine's reason and keeps the engine running.
 proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array([0xee]).buffer, reset: false } });

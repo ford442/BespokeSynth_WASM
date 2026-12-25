@@ -1,6 +1,8 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { NoteClock, type NoteClockContext } from '../audio/noteClock';
-import { MidiClock, MidiOutputRouter } from '../midi';
+import { MidiClock, MidiOutputRouter, configureMpeInput } from '../midi';
+import { loadMpeSettings, sanitizeMpeSettings, saveMpeSettings, type MpeSettings } from '../mpe/mpeSettings';
+import type { ExpressiveNoteSink, NoteExpression } from '../mpe/noteExpression';
 import { GraphNotePump } from './graphMidiOut';
 import { PerformanceEcho } from './performanceEcho';
 import { QwertyPiano, type QwertyPianoState } from './qwertyPiano';
@@ -11,7 +13,7 @@ export function isMidiClockRequested(search: string = window.location.search): b
 }
 
 /**
- * Local performance surface: QWERTY piano and script notes go to the WASM voice
+ * Local performance surface: QWERTY piano, on-screen keyboard and script notes go to the WASM voice
  * path (same as hardware MIDI in) and are echoed to the selected MIDI output.
  * Notes the graph itself plays (sequencers, drums, arp...) reach the same output
  * through the GraphNotePump, so the two paths together cover everything audible.
@@ -26,6 +28,7 @@ export class LiveInstrument {
   readonly noteClock = new NoteClock(() => this.audioClock());
   private readonly echo: PerformanceEcho;
   private readonly getModule: () => BespokeSynthModule | null;
+  private mpe: MpeSettings = loadMpeSettings();
   private readonly listeners = new Set<(state: QwertyPianoState) => void>();
   /** A take's MIDI capture: every performance note as played (QWERTY, script notes with no cable). */
   private performanceListener: ((bytes: number[], atMs: number) => void) | null = null;
@@ -44,6 +47,23 @@ export class LiveInstrument {
       },
       (state) => this.listeners.forEach((listener) => listener(state)),
     );
+    this.applyMpeSettings();
+  }
+
+  getMpeSettings(): Readonly<MpeSettings> {
+    return this.mpe;
+  }
+
+  /** Changes how MPE is read and sent, and remembers it on this computer. */
+  setMpeSettings(change: Partial<MpeSettings>): void {
+    this.mpe = sanitizeMpeSettings({ ...this.mpe, ...change });
+    saveMpeSettings(this.mpe);
+    this.applyMpeSettings();
+  }
+
+  private applyMpeSettings(): void {
+    configureMpeInput(this.mpe);
+    this.midiOut.setMpe(this.mpe.output);
   }
 
   onPianoChange(listener: (state: QwertyPianoState) => void): void {
@@ -62,6 +82,28 @@ export class LiveInstrument {
     this.getModule()?._bespoke_midi_note_off(ch, pitch, this.noteTime(eventTime));
     this.echoPerformanceNote(false, ch, pitch, 0, eventTime);
   }
+
+  /** Gestures of the on-screen keyboard: played, and echoed to the MIDI output like QWERTY notes. */
+  readonly gestures: ExpressiveNoteSink = {
+    noteOn: (noteId, channel, pitch, velocity, expression, eventTime) => {
+      const ch = this.playChannel(channel);
+      const { bend, pressure, slide } = expression;
+      this.getModule()?._bespoke_expressive_note_on(
+        noteId, ch, pitch, velocity, bend, pressure, slide, this.noteTime(eventTime),
+      );
+      this.echoPerformanceNote(true, ch, pitch, velocity, eventTime, noteId, expression);
+    },
+    noteOff: (noteId, channel, pitch, eventTime) => {
+      const ch = this.playChannel(channel);
+      this.getModule()?._bespoke_expressive_note_off(noteId, ch, pitch, this.noteTime(eventTime));
+      this.echoPerformanceNote(false, ch, pitch, 0, eventTime, noteId);
+    },
+    expression: (noteId, expression, eventTime) => {
+      const { bend, pressure, slide } = expression;
+      this.getModule()?._bespoke_note_expression(noteId, bend, pressure, slide, this.noteTime(eventTime));
+      this.echo.expression(noteId, expression);
+    },
+  };
 
   /** Hands every performance note to `listener` as played (a take's MIDI capture), until set to null. */
   setPerformanceListener(listener: ((bytes: number[], atMs: number) => void) | null): void {
@@ -82,8 +124,16 @@ export class LiveInstrument {
    * Sends a performance note (QWERTY, or a script note with no cable) to the MIDI output as played.
    * Held back when a Note processor owns the performance: the graph reports its output instead.
    */
-  echoPerformanceNote(on: boolean, channel: number, pitch: number, velocity: number, eventTime?: number): void {
-    this.echo.echo(on, channel, pitch, velocity);
+  echoPerformanceNote(
+    on: boolean,
+    channel: number,
+    pitch: number,
+    velocity: number,
+    eventTime?: number,
+    noteId = 0,
+    expression?: NoteExpression,
+  ): void {
+    this.echo.echo(on, channel, pitch, velocity, noteId, expression);
     if (this.performanceListener) {
       const status = (on ? 0x90 : 0x80) | (channel & 0x0f);
       const vel = on ? Math.max(1, Math.min(127, Math.round(velocity * 127))) : 0;

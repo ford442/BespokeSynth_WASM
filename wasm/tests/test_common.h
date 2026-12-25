@@ -147,6 +147,17 @@ void test_param_ramps();
 void test_latency();
 void test_sound_quality();
 void test_runtime_states();
+void test_note_expression_engine();
+void test_note_expression_stopped();
+void test_note_expression_processors();
+void test_note_expression_targets();
+void test_expression_modulators();
+void test_expression_is_not_patch_data();
+void test_note_expression_midi_out();
+void test_expression_cpu_budget();
+void test_recorded_gesture();
+/** Reads a recorded performance (a .notes file in wasm/tests/golden). */
+bool loadPerformance(const char* path, std::vector<AudioGraphEngine::NoteMessage>& out);
 void test_engine_acceptance();
 void test_engine_acceptance_cpu_budget();
 void test_runtime_safety();

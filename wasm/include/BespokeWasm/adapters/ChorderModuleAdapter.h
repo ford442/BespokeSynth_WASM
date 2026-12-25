@@ -39,9 +39,11 @@ namespace bespoke
             uint8_t count = 0;
             uint8_t pitches[kChorderMaxTones]{};
             uint8_t channel = 0;
+            int noteId = 0; // the gesture that plays the key
          };
          Held held[128]{};
          uint8_t refs[128]{}; // sounding chord tones per output pitch
+         int toneNoteId[128]{}; // per output pitch: the gesture whose note-on sounds it
       };
 
       class ChorderModuleAdapter : public AdapterStorage<ChorderParams, ChorderRuntimeState>

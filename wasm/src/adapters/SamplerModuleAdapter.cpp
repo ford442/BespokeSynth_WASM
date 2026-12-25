@@ -4,6 +4,7 @@
 
 #include "BespokeWasm/adapters/SamplerModuleAdapter.h"
 #include "BespokeWasm/BundledKit.h"
+#include "BespokeWasm/DspSimd.h"
 #include "BespokeWasm/SampleSource.h"
 #include "BespokeWasm/SampleStore.h"
 #include "BespokeWasm/TuningTable.h"
@@ -25,6 +26,10 @@ namespace bespoke
             { .id = 4, .name = "loopEnd", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(SamplerParams, loopEnd), .flags = kParamClamp },
             { .id = 5, .name = "mode", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::Int, .offset = offsetof(SamplerParams, mode) },
             { .id = 6, .name = "root", .minValue = 0.0f, .maxValue = 127.0f, .defaultValue = 60.0f, .kind = ParamKind::IntRound, .offset = offsetof(SamplerParams, rootPitch) },
+            { .id = 7, .name = "pressureTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(SamplerParams, expression.pressureTarget), .flags = kParamClamp, .label = "Pressure to", .choices = dsp::kExpressionTargets },
+            { .id = 8, .name = "pressureAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(SamplerParams, expression.pressureAmount), .flags = kParamClamp, .label = "Pressure amt" },
+            { .id = 9, .name = "slideTarget", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(SamplerParams, expression.slideTarget), .flags = kParamClamp, .label = "Slide to", .choices = dsp::kExpressionTargets },
+            { .id = 10, .name = "slideAmount", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(SamplerParams, expression.slideAmount), .flags = kParamClamp, .label = "Slide amt" },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 
@@ -50,14 +55,72 @@ namespace bespoke
             return oldest;
          }
 
-         SamplerVoice* findVoice(SamplerAdapterRuntimeState& state, int pitch)
+         SamplerVoice* findVoice(SamplerAdapterRuntimeState& state, int pitch, int noteId)
          {
             for (int i = 0; i < kSamplerVoiceCount; ++i)
             {
-               if (state.voices[i].active && state.voices[i].pitch == pitch)
+               if (state.voices[i].active && state.voices[i].pitch == pitch &&
+                   state.voices[i].expression.noteId() == noteId)
                   return &state.voices[i];
             }
             return nullptr;
+         }
+
+         constexpr int kVoiceChunk = 64;
+
+         /**
+          * Up to `count` samples of one voice, at its level. Fewer when the sample ends, which also
+          * ends the voice.
+          */
+         int renderVoiceChunk(SamplerVoice& voice,
+                              const SamplerParams& params,
+                              const float* data,
+                              const float* dataR,
+                              int frames,
+                              float rate,
+                              float* const* out,
+                              int outChannels,
+                              int count)
+         {
+            const double end = static_cast<double>(params.end) * frames;
+            const double loopStart = static_cast<double>(params.loopStart) * frames;
+            const double loopEnd = static_cast<double>(params.loopEnd) * frames;
+            const bool loops = params.mode == static_cast<int>(SamplerPlayMode::Loop);
+            const bool gates = params.mode == static_cast<int>(SamplerPlayMode::Gate);
+            const float gain = voice.velocity * params.volume;
+            for (int i = 0; i < count; ++i)
+            {
+               if (voice.position >= end || voice.position >= frames)
+               {
+                  if (!loops && !(gates && voice.gated))
+                  {
+                     voice.active = false;
+                     return i;
+                  }
+                  voice.position = loopStart;
+               }
+               if (loops && voice.position >= loopEnd)
+                  voice.position = loopStart;
+
+               // loopStart == 1.0 puts position at `frames`; never read past the end.
+               const int idx = std::clamp(static_cast<int>(voice.position), 0, frames - 1);
+               const int next = std::min(frames - 1, idx + 1);
+               const float frac = std::clamp(static_cast<float>(voice.position - idx), 0.0f, 1.0f);
+               const float left = data[idx] + (data[next] - data[idx]) * frac;
+               const float right = dataR[idx] + (dataR[next] - dataR[idx]) * frac;
+               if (outChannels == 2)
+               {
+                  out[0][i] = left * gain;
+                  out[1][i] = right * gain;
+               }
+               else
+               {
+                  // A stereo file into a one-channel block (processMono) plays its mid.
+                  out[0][i] = (dataR != data ? (left + right) * 0.5f : left) * gain;
+               }
+               voice.position += rate;
+            }
+            return count;
          }
       }
 
@@ -127,9 +190,7 @@ namespace bespoke
          const SampleBuffer* sample = params.sample;
          const int frames = sample ? sample->frameCount() : 0;
          const float* data = sample ? sample->channelData(0) : nullptr;
-         // A stereo file into a one-channel block (processMono) plays its mid.
-         const bool stereoSample = sample && sample->channelCount() == 2;
-         const float* dataR = stereoSample ? sample->channelData(1) : data;
+         const float* dataR = sample && sample->channelCount() == 2 ? sample->channelData(1) : data;
          const int outChannels = context.numChannels;
 
          if (context.notes && context.noteCount > 0 && data && frames > 0)
@@ -137,10 +198,21 @@ namespace bespoke
             for (int i = 0; i < context.noteCount; ++i)
             {
                const auto& note = context.notes[i];
-               if (isPitchBendEvent(note))
+               if (isExpressionEvent(note))
                {
-                  if (SamplerVoice* voice = findVoice(state, note.pitch))
-                     voice->rate = midiRate(context.noteFrequencies, note.pitch, params.rootPitch) * pitchBendRatio(note.pitchBend);
+                  for (SamplerVoice& voice : state.voices)
+                  {
+                     if (voice.active && voice.expression.noteId() == note.noteId)
+                        voice.expression.moveTo(note.expression, context.sampleRate);
+                  }
+               }
+               else if (isPitchBendEvent(note))
+               {
+                  for (SamplerVoice& voice : state.voices)
+                  {
+                     if (voice.active && voice.pitch == note.pitch)
+                        voice.rate = midiRate(context.noteFrequencies, note.pitch, params.rootPitch) * pitchBendRatio(note.pitchBend);
+                  }
                }
                else if (note.isNoteOn)
                {
@@ -152,8 +224,10 @@ namespace bespoke
                   voice->position = static_cast<double>(params.start) * frames;
                   voice->rate = midiRate(context.noteFrequencies, note.pitch, params.rootPitch) * pitchBendRatio(note.pitchBend);
                   voice->age = ++state.ageCounter;
+                  voice->expression.start(gestureOf(note));
+                  voice->tone.reset();
                }
-               else if (SamplerVoice* voice = findVoice(state, note.pitch))
+               else if (SamplerVoice* voice = findVoice(state, note.pitch, note.noteId))
                {
                   voice->gated = false;
                   if (params.mode == static_cast<int>(SamplerPlayMode::Gate))
@@ -167,53 +241,27 @@ namespace bespoke
          if (!data || frames <= 0)
             return;
 
-         const double end = static_cast<double>(params.end) * frames;
-         const double loopStart = static_cast<double>(params.loopStart) * frames;
-         const double loopEnd = static_cast<double>(params.loopEnd) * frames;
-         const float volume = params.volume;
-
          for (int v = 0; v < kSamplerVoiceCount; ++v)
          {
             SamplerVoice& voice = state.voices[v];
             if (!voice.active)
                continue;
 
-            for (int i = 0; i < context.numSamples; ++i)
+            for (int start = 0; start < context.numSamples && voice.active; start += kVoiceChunk)
             {
-               if (voice.position >= end || voice.position >= frames)
+               const int count = std::min(kVoiceChunk, context.numSamples - start);
+               float rate = voice.rate;
+               if (voice.expression.active())
                {
-                  if (params.mode == static_cast<int>(SamplerPlayMode::Loop) ||
-                      (params.mode == static_cast<int>(SamplerPlayMode::Gate) && voice.gated))
-                  {
-                     voice.position = loopStart;
-                  }
-                  else
-                  {
-                     voice.active = false;
-                     break;
-                  }
+                  voice.expression.advance(count);
+                  rate *= pitchBendRatio(voice.expression.value().pitchBend);
                }
-
-               if (params.mode == static_cast<int>(SamplerPlayMode::Loop) && voice.position >= loopEnd)
-                  voice.position = loopStart;
-
-               // loopStart == 1.0 puts position at `frames`; never read past the end.
-               const int idx = std::clamp(static_cast<int>(voice.position), 0, frames - 1);
-               const int next = std::min(frames - 1, idx + 1);
-               const float frac = std::clamp(static_cast<float>(voice.position - idx), 0.0f, 1.0f);
-               const float gain = voice.velocity * volume;
-               const float left = data[idx] + (data[next] - data[idx]) * frac;
-               const float right = dataR[idx] + (dataR[next] - dataR[idx]) * frac;
-               if (outChannels == 2)
-               {
-                  channels[0][i] += left * gain;
-                  channels[1][i] += right * gain;
-               }
-               else
-               {
-                  channels[0][i] += (stereoSample ? (left + right) * 0.5f : left) * gain;
-               }
-               voice.position += voice.rate;
+               float scratch[2][kVoiceChunk];
+               float* voiceOut[2] = { scratch[0], scratch[1] };
+               const int rendered = renderVoiceChunk(voice, params, data, dataR, frames, rate, voiceOut, outChannels, count);
+               dsp::applyExpression(params.expression, voice.expression, voice.tone, voiceOut, outChannels, rendered, context.sampleRate);
+               for (int ch = 0; ch < outChannels; ++ch)
+                  dsp::accumulateScaled(channels[ch] + start, scratch[ch], rendered, 1.0f);
             }
          }
       }

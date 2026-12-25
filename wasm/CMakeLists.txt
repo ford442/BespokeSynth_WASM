@@ -194,6 +194,9 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/PitchBenderModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/EnvelopeModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/RamperModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/ExpressionCvAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/PressureToCvModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/SlideToCvModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/FmSynthModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/KarplusStrongModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/SeaOfGrainModuleAdapter.cpp
@@ -269,6 +272,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/ExpressionControls.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp
@@ -637,6 +641,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp
     ${BESPOKE_WASM_DIR}/tests/test_runtime_states.cpp
     ${BESPOKE_WASM_DIR}/tests/test_engine_acceptance.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_expression.cpp
     ${BESPOKE_WASM_DIR}/tests/test_adapters.cpp
     ${BESPOKE_WASM_DIR}/tests/test_audio_correctness.cpp
     ${BESPOKE_WASM_DIR}/tests/test_patch_io.cpp
@@ -680,6 +685,8 @@ if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Debug")
     set_property(SOURCE
         ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
         ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
+        ${BESPOKE_WASM_DIR}/tests/test_engine_acceptance.cpp
+        ${BESPOKE_WASM_DIR}/tests/test_expression.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS BESPOKE_WASM_INSTRUMENTED_TESTS=1)
 endif()
 target_link_options(BespokeSynthWASM_test PRIVATE ${BESPOKE_WASM_EH_FLAGS})

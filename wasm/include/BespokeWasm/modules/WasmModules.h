@@ -10,6 +10,7 @@
 #include "BespokeWasm/Module.h"
 #include "BespokeWasm/SampleStore.h"
 #include "BespokeWasm/TuningTable.h"
+#include "BespokeWasm/modules/ExpressionControls.h"
 
 namespace bespoke
 {
@@ -32,6 +33,7 @@ namespace bespoke
          float mFrequency = 440.0f;
          float mVolume = 0.7f;
          int mWaveform = 0;
+         ExpressionControls mExpression;
          bool mDraggingFreq = false;
       };
 
@@ -207,6 +209,8 @@ namespace bespoke
          std::string getStringProperty(const std::string& name) const override;
          std::vector<std::string> stringPropertyNames() const override;
          bool handleMouseDown(float worldX, float worldY) override;
+         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
+         void handleMouseUp() override;
 
       private:
          void refreshSample();
@@ -222,6 +226,7 @@ namespace bespoke
          float mLoopEnd = 1.0f;
          int mMode = 0;
          int mRootPitch = 60;
+         ExpressionControls mExpression;
       };
 
       class LooperModule : public Module

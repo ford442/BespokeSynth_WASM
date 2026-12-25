@@ -41,6 +41,9 @@ bespoke_get_control_value
 bespoke_midi_note_on
 bespoke_midi_note_off
 bespoke_midi_cc
+bespoke_expressive_note_on
+bespoke_expressive_note_off
+bespoke_note_expression
 bespoke_save_state
 bespoke_load_state
 bespoke_get_state_json

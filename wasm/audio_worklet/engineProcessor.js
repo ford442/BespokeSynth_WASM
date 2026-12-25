@@ -9,7 +9,7 @@
  * Shared memory (layouts mirror src/audio/engineShared.ts):
  *   events   main -> worklet   SPSC ring of 4-word note / script / control-change records
  *   input    mic  -> worklet   SPSC ring of mono float samples
- *   midiOut  worklet -> main   SPSC ring of packed graph notes for the MIDI output
+ *   midiOut  worklet -> main   SPSC ring of 4-word graph notes for the MIDI output
  *   analysis worklet -> main   overwrite ring of mono (mid) output samples (scope/FFT)
  *   status   both              int32 flags/peaks + float64 telemetry
  *   script   worker -> worklet  per running Script module: a ring of note records its
@@ -85,6 +85,7 @@ const SCRIPT_RECORDS_PER_QUANTUM = 32;
 const MAX_EVENTS_PER_QUANTUM = 256;
 const MAX_INPUT_PER_QUANTUM = 4096;
 const MIDI_BATCH = 64;
+const MIDI_OUT_WORDS = 4;
 const MAX_BLOCK = 2048;
 /** AudioGraphEngine::kMaxStemTaps */
 const MAX_STEMS = 8;
@@ -159,7 +160,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._right = m._malloc(MAX_BLOCK * 4);
     this._eventPtr = m._malloc(MAX_EVENTS_PER_QUANTUM * EVENT_WORDS * 4);
     this._inputPtr = m._malloc(MAX_INPUT_PER_QUANTUM * 4);
-    this._midiPtr = m._malloc(MIDI_BATCH * 4);
+    this._midiPtr = m._malloc(MIDI_BATCH * MIDI_OUT_WORDS * 4);
     this._statusPtr = m._malloc(STATUS_SLOT_COUNT * 8);
     if (!this._left || !this._right || !this._eventPtr || !this._inputPtr || !this._midiPtr || !this._statusPtr) {
       this._fail('audio engine out of memory');
@@ -188,7 +189,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._rightView = new Float32Array(buffer, this._right, frames);
     this._eventView = new Int32Array(buffer, this._eventPtr, MAX_EVENTS_PER_QUANTUM * EVENT_WORDS);
     this._inputView = new Float32Array(buffer, this._inputPtr, MAX_INPUT_PER_QUANTUM);
-    this._midiView = new Int32Array(buffer, this._midiPtr, MIDI_BATCH);
+    this._midiView = new Int32Array(buffer, this._midiPtr, MIDI_BATCH * MIDI_OUT_WORDS);
     this._statusView = new Float64Array(buffer, this._statusPtr, STATUS_SLOT_COUNT);
     if (this._rec) this._refreshStemViews(m);
   }
@@ -508,12 +509,13 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
       const got = m._bespoke_audio_drain_midi_out(this._midiPtr, MIDI_BATCH);
       let write = Atomics.load(header, RING_WRITE);
       for (let i = 0; i < got; ++i) {
-        const next = write + 1 >= capacity ? 0 : write + 1;
+        const next = write + MIDI_OUT_WORDS >= capacity ? 0 : write + MIDI_OUT_WORDS;
         if (next === Atomics.load(header, RING_READ)) {
           Atomics.add(header, RING_DROPPED, got - i);
           break;
         }
-        ring.words[write] = this._midiView[i];
+        const src = i * MIDI_OUT_WORDS;
+        for (let word = 0; word < MIDI_OUT_WORDS; ++word) ring.words[write + word] = this._midiView[src + word];
         write = next;
       }
       Atomics.store(header, RING_WRITE, write);

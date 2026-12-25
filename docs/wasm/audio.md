@@ -213,7 +213,7 @@ A `NoteProcessor` implements `processNotes(runtime, params, block, out, max, cou
 
 `AudioGraphEngine::setMidiOutCapture(true)` makes `processBlock` copy the notes of every note source and processor into a 512-entry SPSC ring (`drainMidiOut`). Only *reporting* emitters are captured: a source whose Note cables all end in processors is silent here (`EventSourcePlan::reportsToMidiOut`), because the processor's output is what the patch plays. Without that rule a sequencer into a chorder would send both the raw note and the chord. Capture is off unless the host asks, so a patch with no MIDI port pays nothing.
 
-The host side is `GraphNotePump` (`src/app/graphMidiOut.ts`): every 8 ms it follows the port selection (`bespoke_set_graph_note_capture`), drains `bespoke_drain_graph_notes` (one packed int per event), and sends the bytes with a Web MIDI timestamp of `now +` the audio still queued in the worklet ring (or, with the worklet engine, the device latency), so MIDI lands with the sound. With the worklet engine the notes come from the engine's capture through a SharedArrayBuffer ring (`GraphNotePump.setSource`) instead of `bespoke_drain_graph_notes`. Details and the dedup rules: [live-instrument.md](live-instrument.md#midi-out-and-clock).
+The host side is `GraphNotePump` (`src/app/graphMidiOut.ts`): every 8 ms it follows the port selection (`bespoke_set_graph_note_capture`), drains `bespoke_drain_graph_notes` (four int32 words per event, `MidiOutWire.h`), and sends the bytes with a Web MIDI timestamp of `now +` the audio still queued in the worklet ring (or, with the worklet engine, the device latency), so MIDI lands with the sound. With the worklet engine the notes come from the engine's capture through a SharedArrayBuffer ring (`GraphNotePump.setSource`) instead of `bespoke_drain_graph_notes`. Details and the dedup rules: [live-instrument.md](live-instrument.md#midi-out-and-clock).
 
 ### Unknown module types
 
@@ -253,7 +253,7 @@ The issue calls this "catalogue wave 3"; the code and tests call it wave 4 (`tes
 - **Aux outputs.** An adapter may declare up to `kMaxAuxAudioOutputs` (3) audio outputs past its first. The plan gives each a slot (`AudioProcessPlan::auxOutputSlots`) and the adapter writes `context.auxOutputs`. `send` is the first user.
 - **Modulation sources with events.** `modulationSourcePlans` (parallel to `modulationSourceNodeIndices`) lists the Note/Pulse cables into each modulation source, so `envelope` and `ramper` see notes and pulses from the same block, upstream-first. Uncabled, they follow the performance notes like note processors do.
 - **`gain` Mod input** is additive: `clamp(gain + mod, 0, 1)` per sample (the every-dsp golden was re-recorded once for it).
-- The snapshot wire format is version 3 (aux slots and modulation event plans).
+- The snapshot wire format went to version 3 (aux slots and modulation event plans).
 
 ### Shared infrastructure
 
@@ -264,6 +264,36 @@ The issue calls this "catalogue wave 3"; the code and tests call it wave 4 (`tes
 | Sample source helpers | `SampleSource.h` | sampler, seaofgrain: bind `extras.sampleHash`, rebind in the worklet, report resources, interpolated reads |
 | `dsp::RealFft` (PFFFT) | `dsp/Fft.h`, `third_party/pffft` | vocoder and `AudioAnalysis::computeSpectrum` (decision: [module-porting.md](module-porting.md#catalog-wave-4-127)) |
 | `dsp::Envelope`, `dsp::SineTable` | `dsp/Envelope.h`, `dsp/SineTable.h` | voices, envelope modulator, FM operators |
+
+## Per-note expression
+
+A note can belong to a **gesture**: one finger on an MPE controller, one pointer on the on-screen keyboard. The gesture has a note id, and its pitch bend, pressure and slide are the note's own (`NoteExpression.h`). Id 0 is a note without expression (sequencers, QWERTY, plain MIDI), which plays exactly as it did before.
+
+| Value | Range | From |
+| --- | --- | --- |
+| `pitchBend` | semitones, up to ±96 | MPE pitch bend × the zone's bend range; sideways drag on the on-screen keyboard |
+| `pressure` | 0–1 | channel pressure; pointer pressure |
+| `slide` | 0–1 | CC74; how far up its key a pointer is |
+
+- **Events.** A note-on carries its id and the expression it starts at. New values are an `isExpression` `NoteMessage` addressed to the id, never to a pitch or a channel, so two fingers on one key are two voices and each note-off ends its own. In the graph they are `NoteEventKind::Expression` events.
+- **Timing.** A timestamp puts an expression event on the first control-period boundary (128 frames, counted from Play) at or after its time. It never splits a block, lands on the same frame at any host block size, and never goes ahead of its gesture's note-on. Notes keep their exact frame.
+- **Overload.** Expression is refused once the note ring is half full, and untimed values of one gesture replace each other, so a controller's stream can never cost a note (`Stats::expressionsDropped`).
+- **Voices.** `dsp::VoiceExpression` glides to each new value over 10 ms, as the desktop `MPESmoother` does, and starts a note exactly at its first values. A synth advances it once per 64-frame chunk and reads `value()`, or `from()` to `value()` for a per-sample ramp over the chunk. Bend applies to all five expressive synths: `oscillator`, `fmsynth`, `karplusstrong`, `sampler` and `seaofgrain` (whose grains take it as they start).
+- **Targets.** Those synths have four controls: `pressureTarget`, `pressureAmount`, `slideTarget`, `slideAmount`. A target is Off, Volume or Cutoff (a lowpass on the voice), plus FM index on `fmsynth` and Position on `seaofgrain`. Volume and Cutoff are fully open at 1 and close by the amount at 0. Only notes with a gesture respond, so a patch set up for an MPE controller still plays from a sequencer.
+- **Modulators.** `pressuretocv` and `slidetocv` (desktop `pressuretocv` and `modwheeltocv`) put one dimension out as modulation between `min` and `max`. They follow the newest held note, go back to an older one that is still held, and keep the last value after the last release. A note without expression reads as pressure 0.5 and slide 0. Uncabled, they follow the performance.
+- **Processors** copy the id to every note they make from a gesture (`gestureOf`, `NoteWriter::push`), pass Expression events on (`pushExpression`), and release under the same id (`pushOff`). An arpeggiator step starts at the latest expression of the key it comes from.
+- **While stopped**, gestures are followed one by one: a finger still down on Play starts at its latest values, and every lifted one is released, even two on the same key.
+- **Not patch data.** Expression never reaches the patch, undo or the snapshot. The patch saves only the targets and amounts.
+
+`test_expression.cpp` covers all of this. The golden `mpe-gesture` is a recorded MPE performance: `tests/fixtures/mpe-gesture.midi.json` holds the raw MIDI, `mpeGesture.test.ts` checks that the decoder turns it into `wasm/tests/golden/mpe-gesture.notes`, and the C++ side renders that. Live at 128, 512 and 1024-frame blocks it is bit-identical to the offline render. The worklet engine is within 1e-5, because pressure and slide cross its event ring as 16-bit fractions. With ten fingers moving every block on all five synths, the p99 block took 8 to 14% of its period in Node, and the test fails at half of it.
+
+### Bend and Scala tunings
+
+A bend is in semitones (100 cents) from the note's tuned pitch, not in scale steps. The bend range a controller announces is in semitones, so a slide of an octave is an octave in any tuning, and a bend is the same interval from every key. A slide between two neighbouring keys of a non-12-tone scale therefore does not land exactly on the second key. Bending by scale steps would need the scale's shape at every bend position and could be a mode of its own later.
+
+### MIDI 2.0
+
+Web MIDI only delivers MIDI 1.0 messages today. The engine's side is ready for MIDI 2.0 (UMP): expression is floating point and addressed to a note rather than a channel. Per-note pitch bend maps to `pitchBend`, poly pressure to `pressure`, and registered per-note controller 74 to `slide`. Only a second decoder beside `src/mpe/mpeInput.ts` would be needed.
 
 ## Audio backends (playback)
 
