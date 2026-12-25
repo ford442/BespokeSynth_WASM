@@ -13,6 +13,9 @@
 #include "BespokeWasm/WebGPUContext.h"
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace bespoke
@@ -32,7 +35,11 @@ namespace bespoke
 
          RendererBackendType getBackendType() const override { return RendererBackendType::WebGPU; }
 
+         /** Creates resources and starts compiling every pipeline; whenReady() says when to draw. */
          bool initialize() override;
+         void whenReady(std::function<void(bool ok, const std::string& error)> onReady,
+                        std::function<void()> onProgress) override;
+         int pendingPipelines() const override { return mPendingPipelines; }
 
          bool drawLiveWaveform(float x, float y, float w, float h, const Color& traceColor) override;
          bool drawLiveSpectrum(float x, float y, float w, float h) override;
@@ -51,6 +58,9 @@ namespace bespoke
          void createPipelines();
          void createTextAtlas();
          void createAnalyzer();
+         void onRenderPipeline(BatchPipeline which, WGPURenderPipeline pipeline, const std::string& error);
+         void onAnalyzerPipeline(WGPUComputePipeline pipeline, const std::string& error);
+         void reportReady();
          void createBuffers();
          void dispatchAnalyzer();
          /** Replaces the vertex buffer with a larger one (power of two) so `vertices` fit. */
@@ -59,8 +69,38 @@ namespace bespoke
 
          WebGPUContext& mContext;
 
+         // Pipeline callbacks resolve on the JS event loop, possibly after the renderer is gone:
+         // they hold this and find `owner` null then.
+         struct PipelineOwner
+         {
+            WebGPURenderer* owner = nullptr;
+         };
+         struct PipelineRequest
+         {
+            std::shared_ptr<PipelineOwner> target;
+            BatchPipeline which = BatchPipeline::Count;
+         };
+         static void renderPipelineCallback(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline,
+                                            WGPUStringView message, void* userdata1, void* userdata2);
+         static void analyzerPipelineCallback(WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline,
+                                              WGPUStringView message, void* userdata1, void* userdata2);
+
+         enum class PipelineState : uint8_t
+         {
+            Unavailable, // not built on this device, or it failed: the caller falls back
+            Compiling, // drawn with once it arrives
+            Ready
+         };
+
          // One pipeline per BatchPipeline: vs_main + kBatchPipelineEntryPoints (Render2DShaders.h).
          std::array<WGPURenderPipeline, static_cast<size_t>(BatchPipeline::Count)> mPipelines{};
+         std::array<PipelineState, static_cast<size_t>(BatchPipeline::Count)> mPipelineStates{};
+         std::shared_ptr<PipelineOwner> mPipelineOwner;
+         int mPendingPipelines = 0;
+         int mPendingBasicPipelines = 0;
+         std::string mPipelineError; // the first basic pipeline that failed
+         std::function<void(bool, const std::string&)> mOnReady;
+         std::function<void()> mOnProgress;
 
          WGPUBuffer mVertexBuffer = nullptr;
          uint32_t mVertexCapacity = 0;

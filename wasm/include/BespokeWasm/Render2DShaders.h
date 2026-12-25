@@ -100,8 +100,8 @@ namespace bespoke
          "fs_dot_grid", // DotGrid
          "fs_knob_highlight", // KnobHighlight
          "fs_dial_ticks", // DialTicks
-         "fs_wire_glow", // WireGlow
-         "fs_connection_pulse", // ConnectionPulse
+         "fs_cable_glow", // CableGlow
+         "fs_cable_core", // CableCore
          "fs_slider_track", // SliderTrack
          "fs_slider_fill", // SliderFill
          "fs_slider_handle", // SliderHandle

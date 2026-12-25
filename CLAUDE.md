@@ -236,7 +236,7 @@ void bespoke_set_buffer_size(int bufferSize);
 
 // Rendering
 void bespoke_render(void);
-void bespoke_resize(int width, int height);
+void bespoke_resize(int width, int height, int pixelWidth, int pixelHeight, float pixelRatio);
 
 // Input
 void bespoke_mouse_move(int x, int y);
@@ -336,7 +336,11 @@ await window.__bespoke.captureScreenshot({ x, y, width, height }); // crop
 window.__bespoke.getRendererBackend();                // 'webgpu' | 'webgl'
 ```
 
-Render regression scenes: `?renderTest=1` (synth voice) or `wasm/render_test.html`. `?renderTest=2` is the drum bus (drumseq → mixer → compressor). See [docs/webgl-fallback.md](docs/webgl-fallback.md).
+Render regression scenes: `?renderTest=1` (synth voice) or `wasm/render_test.html`. `?renderTest=2` is the drum bus (drumseq → mixer → compressor), `?renderTest=3` every widget, cables and clip rects. See [docs/webgl-fallback.md](docs/webgl-fallback.md).
+
+**Canvas size**: `CanvasHost.resize()` (`computeCanvasSize`, `src/app/canvasSize.ts`) is the only place that sizes the canvas, from `devicePixelContentBoxSize` and the render scale (`?scale=`, footer picker). C++ gets the exact backing size through `bespoke_resize` and never asks the page. `?color=p3|hdr` is WebGPU only; every fragment shader must return through `present()` or `present_vivid()`. Pipelines compile asynchronously, basic ones first: wait for `getRenderStats().pendingPipelines === 0` before reading pixels. See [docs/wasm/gpu-context.md](docs/wasm/gpu-context.md#hidpi--devicepixelratio).
+
+**Edges and cables**: shader edges use the derivative helpers in `render2d.wgsl` with `shape.xy` (widget size in px), never a fixed uv `smoothstep`. All cables of a frame go through one `WidgetPainter::drawCables` call (glows, then cores). See [docs/wasm/gpu-testing.md](docs/wasm/gpu-testing.md#anti-aliasing).
 
 ### 2. Shader Language: WGSL
 

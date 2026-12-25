@@ -161,6 +161,23 @@ No allowance was raised: `npm run test:size` reports 726.5 KiB of the 1058.7 KiB
 
 No allowance was raised: `npm run test:size` reports 808.1 KiB of the 1058.7 KiB budget.
 
+**Size record (#170, sharper rendering and link options).** Release (LTO, closure, SIMD) on Emscripten 6.0.12, gzip -9 in bytes. The tree before this change was 612,745 (UI `.wasm`) and 24,384 (UI `.js`); its own code added 2,568 and 997. Each row relinks that code with one change:
+
+| Change | UI `.wasm` | UI `.js` | Kept |
+| --- | ---: | ---: | --- |
+| none | 615,313 | 25,381 | |
+| `-sMALLOC=emmalloc` | −3,116 | 0 | yes, UI module only: the engine module takes samples on the audio thread and keeps dlmalloc |
+| `-sEVAL_CTORS=1` | −542 | +2 | yes |
+| `-sTEXTDECODER=2` | 0 | −159 | yes, UI module only: an AudioWorklet has no `TextDecoder` |
+| `-sGL_TRACK_ERRORS=0` | 0 | −230 | yes |
+| `-sGL_SUPPORT_AUTOMATIC_ENABLE_EXTENSIONS=0` | 0 | −203 | yes, with `enableExtensionsByDefault = EM_FALSE` |
+| `-sGL_ENABLE_GET_PROC_ADDRESS=0` | 0 | +1 | no: closure already removes it |
+| trimmed `INCOMING_MODULE_JS_API` | 0 | −377 | yes; a new factory option must be added to the list |
+| `-Os` for `bespoke_ui` (`BESPOKE_WASM_UI_OS`) | **−30,966** | 0 | yes; DSP, renderers and bridge stay `-O3` |
+| all kept | **581,934** | **24,484** | |
+
+`npm run test:size` reports 803.5 KiB of the 1058.7 KiB budget (833.5 before). Drawing costs the same: p95 frame time in `perf-e2e.json` is 0.65 to 0.74 ms against 0.67 to 0.73 ms before. `-mrelaxed-simd` and `-ffast-math` are not used: a patch must render bit-identically everywhere. The render-test scenes cost 2,288 bytes gzip (0.4 % of the UI module) and stay in release builds, which are what CI's browser tests run; `-DBESPOKE_WASM_RENDER_TESTS=OFF` leaves them out.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:

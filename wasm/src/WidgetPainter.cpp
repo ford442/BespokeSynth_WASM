@@ -71,25 +71,6 @@ namespace bespoke
          r.fill();
       }
 
-      void WidgetPainter::drawWire(float x1, float y1, float x2, float y2, const Color& color, float thickness)
-      {
-         Renderer2D& r = mRenderer;
-         const float dx = x2 - x1;
-         const float dy = y2 - y1;
-         const float len = sqrtf(dx * dx + dy * dy);
-         if (len < 0.0001f)
-            return;
-
-         // A quad along the segment for the glow shader, plus the pulse on top.
-         r.save();
-         r.translate(x1, y1);
-         r.rotate(atan2f(dy, dx));
-         r.fillColor(color);
-         r.drawQuad(ShaderKind::WireGlow, 0.0f, -thickness * 2.0f, len, thickness * 4.0f);
-         r.drawQuad(ShaderKind::ConnectionPulse, 0.0f, -thickness * 2.0f, len, thickness * 4.0f);
-         r.restore();
-      }
-
       void CableCurve::control(float& cx, float& cy) const
       {
          const float dist = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
@@ -106,15 +87,27 @@ namespace bespoke
          y = inv * inv * y1 + 2.0f * inv * t * cy + t * t * y2;
       }
 
+      int CableCurve::segments() const
+      {
+         // n equal pieces of a quadratic stay within |P0 - 2C + P2| / (4 n^2) of it.
+         constexpr float kTolerance = 0.1f;
+         float cx = 0.0f, cy = 0.0f;
+         control(cx, cy);
+         const float bend = std::hypot(x1 - 2.0f * cx + x2, y1 - 2.0f * cy + y2);
+         const float pieces = std::ceil(std::sqrt(bend / (4.0f * kTolerance)));
+         return pieces < static_cast<float>(kMaxSegments) ? std::max(1, static_cast<int>(pieces)) : kMaxSegments;
+      }
+
       float CableCurve::distanceTo(float px, float py) const
       {
+         const int count = segments();
          float best = std::numeric_limits<float>::max();
          float prevX = x1;
          float prevY = y1;
-         for (int i = 1; i <= kSegments; ++i)
+         for (int i = 1; i <= count; ++i)
          {
             float bx = 0.0f, by = 0.0f;
-            point(static_cast<float>(i) / kSegments, bx, by);
+            point(static_cast<float>(i) / static_cast<float>(count), bx, by);
             const float dx = bx - prevX;
             const float dy = by - prevY;
             const float lengthSquared = dx * dx + dy * dy;
@@ -140,47 +133,38 @@ namespace bespoke
          maxY = std::max({ y1, y2, cy });
       }
 
-      void WidgetPainter::drawCableWithSag(float x1, float y1, float x2, float y2, const Color& color, float thickness,
-                                           float sag, bool dashed)
+      void WidgetPainter::drawCables(const Cable* cables, size_t count)
       {
          Renderer2D& r = mRenderer;
-         if (r.getDebugMode() == WebGLDebugMode::ConnectionDebug)
+         for (const CablePass pass : { CablePass::Glow, CablePass::Core })
          {
-            r.fillColor(Color(1.0f, 1.0f, 0.0f, 1.0f));
-            r.circle(x1, y1, 4.0f);
-            r.fill();
-            r.circle(x2, y2, 4.0f);
-            r.fill();
+            for (size_t c = 0; c < count; ++c)
+            {
+               const Cable& cable = cables[c];
+               const int segments = cable.curve.segments();
+               float points[(CableCurve::kMaxSegments + 1) * 2];
+               for (int i = 0; i <= segments; ++i)
+                  cable.curve.point(static_cast<float>(i) / static_cast<float>(segments), points[i * 2], points[i * 2 + 1]);
+               CableStrip strip;
+               strip.points = points;
+               strip.count = segments + 1;
+               strip.halfWidth = cable.thickness;
+               strip.color = cable.color;
+               strip.dashPeriod = cable.dashed ? cable.thickness * 8.0f : 0.0f;
+               r.drawCableStrip(pass, strip);
+            }
          }
 
-         // CableCurve tessellated into segment quads: every glow first, then every pulse, so a cable
-         // is two batches instead of one per segment and shader.
-         const CableCurve curve(x1, y1, x2, y2, sag);
-         float points[(CableCurve::kSegments + 1) * 2];
-         points[0] = x1;
-         points[1] = y1;
-         for (int i = 1; i <= CableCurve::kSegments; ++i)
-            curve.point(static_cast<float>(i) / CableCurve::kSegments, points[i * 2], points[i * 2 + 1]);
-         for (const ShaderKind kind : { ShaderKind::WireGlow, ShaderKind::ConnectionPulse })
+         if (r.getDebugMode() != WebGLDebugMode::ConnectionDebug)
+            return;
+         r.fillColor(Color(1.0f, 1.0f, 0.0f, 1.0f));
+         for (size_t c = 0; c < count; ++c)
          {
-            for (int i = 0; i < CableCurve::kSegments; ++i)
-            {
-               if (dashed && (i % 2) == 1)
-                  continue;
-               const float ax = points[i * 2];
-               const float ay = points[i * 2 + 1];
-               const float dx = points[i * 2 + 2] - ax;
-               const float dy = points[i * 2 + 3] - ay;
-               const float len = sqrtf(dx * dx + dy * dy);
-               if (len < 0.0001f)
-                  continue;
-               r.save();
-               r.translate(ax, ay);
-               r.rotate(atan2f(dy, dx));
-               r.fillColor(color);
-               r.drawQuad(kind, 0.0f, -thickness * 2.0f, len, thickness * 4.0f);
-               r.restore();
-            }
+            const CableCurve& curve = cables[c].curve;
+            r.circle(curve.x1, curve.y1, 4.0f);
+            r.fill();
+            r.circle(curve.x2, curve.y2, 4.0f);
+            r.fill();
          }
       }
 

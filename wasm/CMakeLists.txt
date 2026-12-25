@@ -76,7 +76,8 @@ option(BESPOKE_WASM_ASYNCIFY "Enable Asyncify support (off unless an async C++ s
 option(BESPOKE_WASM_LTO "Link-time optimization for the Release flavor (slow link; disable for quick CI iteration)" ON)
 option(BESPOKE_WASM_CLOSURE "Minify the Release JS glue with Closure (--closure=1)" ON)
 option(BESPOKE_WASM_SIMD "Compile with -msimd128 and enable wasm_simd128.h DSP kernels (scalar fallback when OFF)" ON)
-option(BESPOKE_WASM_RENDER_TESTS "Compile the ?renderTest=1 / =2 regression scenes (src/test_scenes)" ON)
+option(BESPOKE_WASM_UI_OS "Release: compile bespoke_ui (canvas, panels, fonts) with -Os" ON)
+option(BESPOKE_WASM_RENDER_TESTS "Compile the ?renderTest=1 / =2 / =3 regression scenes (src/test_scenes)" ON)
 option(BESPOKE_WASM_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 set(BESPOKE_WASM_BUILD_FLAVOR "Release" CACHE STRING "Release, Debug, or Profile WASM build")
 set_property(CACHE BESPOKE_WASM_BUILD_FLAVOR PROPERTY STRINGS Release Debug Profile)
@@ -120,7 +121,9 @@ elseif(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Profile")
     target_compile_definitions(bespoke_wasm_compile_flags INTERFACE NDEBUG)
     set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O2" "--profiling-funcs" "-sASSERTIONS=0")
 else()
-    target_compile_options(bespoke_wasm_compile_flags INTERFACE -O3)
+    # The panels and the canvas draw a few widgets a frame; the engine and the renderer stay -O3.
+    target_compile_options(bespoke_wasm_compile_flags INTERFACE
+        $<IF:$<BOOL:$<TARGET_PROPERTY:BESPOKE_OPTIMIZE_FOR_SIZE>>,-Os,-O3>)
     target_compile_definitions(bespoke_wasm_compile_flags INTERFACE NDEBUG)
     # The symbol map turns wasm-function[N] in crash reports back into names.
     set(BESPOKE_WASM_FLAVOR_LINK_FLAGS "-O3" "-sASSERTIONS=0" "--emit-symbol-map")
@@ -441,6 +444,9 @@ foreach(lib bespoke_dsp bespoke_ui)
         ${BESPOKE_WASM_DIR}/src ${BESPOKE_WASM_DIR}/third_party/dr_libs)
     target_compile_definitions(${lib} PRIVATE BESPOKE_WASM=1)
     target_link_libraries(${lib} PRIVATE bespoke_wasm_compile_flags)
+    if(lib STREQUAL "bespoke_ui")
+        set_target_properties(${lib} PROPERTIES BESPOKE_OPTIMIZE_FOR_SIZE ${BESPOKE_WASM_UI_OS})
+    endif()
     if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Release" AND BESPOKE_WASM_LTO)
         target_compile_options(${lib} PRIVATE -flto)
     endif()
@@ -546,7 +552,19 @@ set(EMSCRIPTEN_LINK_FLAGS
     "--preload-file=${BESPOKE_WASM_DIR}/resource-pack@/resource"
     "-sMODULARIZE=1"
     "-sEXPORT_NAME='createBespokeSynth'"
+    # Measured one by one; sizes in docs/wasm/module-porting.md.
+    "-sEVAL_CTORS=1"
+    "-sTEXTDECODER=2" # Every browser with WebGL2 has TextDecoder (an AudioWorklet does not).
+    "-sGL_TRACK_ERRORS=0"
+    "-sGL_SUPPORT_AUTOMATIC_ENABLE_EXTENSIONS=0" # WebGL2Context asks for none.
+    # What src/app/wasmLoader.ts and shell.html pass to the factory. Closure drops the rest.
+    "-sINCOMING_MODULE_JS_API=['canvas','locateFile','onRuntimeInitialized','postRun','preRun','print','printErr','setStatus']"
 )
+
+# For the UI thread only: the AudioWorklet engine keeps dlmalloc, and ASan brings its own.
+if(NOT BESPOKE_WASM_SANITIZERS)
+    list(APPEND EMSCRIPTEN_LINK_FLAGS "-sMALLOC=emmalloc")
+endif()
 
 # WebGPU initialization is callback-driven and no source uses emscripten_sleep(),
 # so Asyncify is opt-in rather than a production binary-size cost.

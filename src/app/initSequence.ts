@@ -7,6 +7,7 @@ import {
 import { loadBundledLayout } from '../patchState';
 import { isAudioWorkletPocRequested } from '../audio/audioMode';
 import { resolveGpuPowerPreference } from '../gpuPower';
+import { colorModeCode, resolveColorMode } from '../colorMode';
 import { isGpuProfileRequested } from '../gpuProfile';
 import { ASSUMED_SAMPLE_RATE, SharedAudioContext } from '../audio/sharedAudioContext';
 import type { AudioController } from '../audio/audioController';
@@ -74,6 +75,8 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     module._bespoke_set_renderer_backend(backendCode);
     // Low power unless asked for (?gpu=high, or stored after slow frames): the canvas redraws only on change.
     module._bespoke_set_gpu_power_preference(resolveGpuPowerPreference() === 'high' ? 1 : 0);
+    // ?color=p3|hdr: read when the WebGPU surface is configured; WebGL2 stays sRGB.
+    module._bespoke_set_color_mode(colorModeCode(resolveColorMode()));
     // ?gpuProfile=1: timestamp-query is requested only then (and only if the adapter has it).
     module._bespoke_set_gpu_profiling(isGpuProfileRequested() ? 1 : 0);
     // Persists across the WebGL2 retry: the font mode lives outside the renderer.
@@ -99,7 +102,9 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     try {
       let result = 1;
       try {
-        result = module._bespoke_init(canvasHost.cssWidth, canvasHost.cssHeight, sampleRate, bufferSize);
+        // The exact backing size first: init configures the surface with it.
+        canvasHost.sendSize(module);
+        result = module._bespoke_init(canvasHost.size.cssWidth, canvasHost.size.cssHeight, sampleRate, bufferSize);
         if (result !== 0 && result !== 1) {
           throw new Error(`Initialization failed: ${getInitErrorMessage(module, result)} (code: ${result})`);
         }

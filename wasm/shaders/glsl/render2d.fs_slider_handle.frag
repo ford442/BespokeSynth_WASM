@@ -15,28 +15,65 @@ smooth in vec4 _vs2fs_location1;
 smooth in vec4 _vs2fs_location2;
 layout(location = 0) out vec4 _fs2p_location0;
 
+vec3 srgb_to_linear(vec3 c) {
+    return mix(pow(((c + vec3(0.055)) / vec3(1.055)), vec3(2.4)), (c / vec3(12.92)), lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 linear_to_srgb(vec3 c_1) {
+    return mix(((1.055 * pow(c_1, vec3(0.41666666))) - vec3(0.055)), (c_1 * 12.92), lessThanEqual(c_1, vec3(0.0031308)));
+}
+
+vec4 present(vec4 color) {
+    if (true) {
+        return color;
+    }
+    vec3 _e8 = srgb_to_linear(clamp(color.xyz, vec3(0.0), vec3(1.0)));
+    vec3 p3_ = vec3(dot(_e8, vec3(0.8224621, 0.177538, 0.0)), dot(_e8, vec3(0.0331941, 0.9668058, 0.0)), dot(_e8, vec3(0.0170827, 0.0723974, 0.9105199)));
+    vec3 _e30 = linear_to_srgb(clamp(p3_, vec3(0.0), vec3(1.0)));
+    return vec4(_e30, color.w);
+}
+
+float pixel_size(float v) {
+    float _e1 = dFdx(v);
+    float _e2 = dFdy(v);
+    return max(length(vec2(_e1, _e2)), 0.0001);
+}
+
+float edge_coverage(float d, float pixel) {
+    return clamp((0.5 - (d / pixel)), 0.0, 1.0);
+}
+
+float rounded_box_coverage(vec2 p, vec2 half_size, float radius, float pixel_1) {
+    vec2 q = ((abs(p) - half_size) + vec2(radius));
+    float d_1 = ((length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0)) - radius);
+    float _e19 = edge_coverage(d_1, pixel_1);
+    return _e19;
+}
+
+vec2 widget_uv(VertexOutput input_1) {
+    return clamp(input_1.texcoord, vec2(0.0), vec2(1.0));
+}
+
+vec2 widget_offset(VertexOutput input_2) {
+    return ((input_2.texcoord - vec2(0.5)) * input_2.shape.xy);
+}
+
 void main() {
     VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
-    vec4 color = vec4(0.0);
-    vec2 center = vec2(0.5, 0.5);
-    float dist = distance(input_.texcoord, center);
-    float angle = atan((input_.texcoord.y - 0.5), (input_.texcoord.x - 0.5));
-    float metallic = ((sin(((angle * 2.0) + 1.0)) * 0.15) + 0.85);
-    vec2 lightDir = vec2(-0.7071068, -0.7071068);
-    vec2 normal = normalize((input_.texcoord - center));
-    float highlight = pow(max(0.0, dot(normal, lightDir)), 2.0);
-    color = input_.color;
-    float _e39 = color.x;
-    color.x = min(1.0, ((_e39 * metallic) + (highlight * 0.4)));
-    float _e48 = color.y;
-    color.y = min(1.0, ((_e48 * metallic) + (highlight * 0.4)));
-    float _e57 = color.z;
-    color.z = min(1.0, ((_e57 * metallic) + (highlight * 0.4)));
-    float edge = smoothstep(0.5, 0.45, dist);
-    float _e69 = color.w;
-    color.w = (_e69 * edge);
-    vec4 _e71 = color;
-    _fs2p_location0 = _e71;
+    vec2 _e1 = widget_offset(input_);
+    vec2 half_size_1 = (input_.shape.xy * 0.5);
+    float _e10 = pixel_size(_e1.x);
+    float _e11 = rounded_box_coverage(_e1, half_size_1, min(half_size_1.x, half_size_1.y), _e10);
+    if ((_e11 <= 0.0)) {
+        discard;
+    }
+    vec2 _e14 = widget_uv(input_);
+    vec2 centred = (_e14 - vec2(0.5));
+    float metallic = ((sin(((atan(centred.y, centred.x) * 2.0) + 1.0)) * 0.15) + 0.85);
+    float facing = max(0.0, (dot(centred, vec2(-0.70710677, -0.70710677)) / max(length(centred), 0.0001)));
+    vec3 rgb = min(vec3(1.0), ((input_.color.xyz * metallic) + vec3(((facing * facing) * 0.4))));
+    vec4 _e55 = present(vec4(rgb, (input_.color.w * _e11)));
+    _fs2p_location0 = _e55;
     return;
 }
 

@@ -122,6 +122,52 @@ static void test_batched_renderer_headroom()
                                                      countPipeline(wireframe, BatchPipeline::Solid) == 6);
    }
 
+   {
+      // A cable is one strip: neighbouring segments share their mitred corners, `along` only grows,
+      // and the edge stays the same distance from the centre line.
+      HeadlessBatchedRenderer strip;
+      strip.beginFrame(800, 600, 1.0f);
+      const float bend[] = { 100, 100, 200, 100, 200, 200 };
+      strip.drawCableStrip(CablePass::Core, { bend, 3, 2.5f, Color(0, 1, 1, 1), 0.0f });
+      strip.endFrame();
+      const std::vector<Vertex2D>& v = strip.frameVertices();
+      bool shared = v.size() == 12;
+      for (size_t i = 0; shared && i < 6; ++i)
+      {
+         // Vertices of the first segment at the corner reappear in the second.
+         if (std::fabs(v[i].u - 100.0f) > 0.01f)
+            continue;
+         bool found = false;
+         for (size_t j = 6; j < 12; ++j)
+            found = found || (std::fabs(v[i].x - v[j].x) < 1e-3f && std::fabs(v[i].y - v[j].y) < 1e-3f &&
+                              std::fabs(v[i].u - v[j].u) < 1e-3f && std::fabs(v[i].v - v[j].v) < 1e-3f);
+         shared = found;
+      }
+      TEST("Cable segments share mitred corners", shared && strip.badDraws == 0);
+      TEST("A cable strip carries its half width and length",
+           !v.empty() && std::fabs(v[0].shape[0] - 2.5f) < 1e-4f && std::fabs(v[0].shape[1] - 200.0f) < 1e-2f);
+
+      ModuleCanvas scene;
+      scene.setViewTransform(0, 0, 1.0f);
+      const int a = scene.createModule("oscillator", 50, 150);
+      const int b = scene.createModule("gain", 350, 250);
+      const int c = scene.createModule("gain", 600, 150);
+      scene.connectModules(a, 0, b, 0);
+      scene.connectModules(a, 0, c, 0);
+      scene.connectModules(b, 0, c, 0);
+      strip.beginFrame(1000, 600, 1.0f);
+      scene.render(strip, 1000, 600);
+      strip.endFrame();
+      int glows = 0;
+      int cores = 0;
+      for (const BatchDrawCall& call : strip.frameDrawCalls())
+      {
+         glows += call.pipeline == BatchPipeline::CableGlow ? 1 : 0;
+         cores += call.pipeline == BatchPipeline::CableCore ? 1 : 0;
+      }
+      TEST("Every cable of a scene is two draw calls", scene.getConnections().size() >= 3 && glows == 1 && cores == 1);
+   }
+
    renderer.beginFrame(800, 600, 1.0f);
    renderer.save();
    renderer.translate(100, 100);

@@ -95,12 +95,12 @@ Canonical scene for PNG diffing:
 ```
 
 ```js
-Module._bespoke_set_render_test_mode(1);   // 2 = drum bus scene (?renderTest=2)
+Module._bespoke_set_render_test_mode(1);   // 2 = drum bus, 3 = widgets, cables and clip rects
 Module._bespoke_get_render_test_mode();    // active scene id, 0 when off
 window.__bespoke.getRenderTestScene();     // same, from the public API
 ```
 
-`?renderTest=2` loads the second fixture: drumseq → kick/snare/hat → mixer → compressor → output.
+`?renderTest=2` loads the second fixture: drumseq → kick/snare/hat → mixer → compressor → output. `?renderTest=3` draws every widget at three sizes, cables and clip rects without a patch.
 
 Opens `wasm/render_test.html` for quick links. Modules placed at fixed positions with known control values and cable colors.
 

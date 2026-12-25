@@ -293,34 +293,28 @@ namespace bespoke
                    minY <= viewH + kCullMargin;
          };
 
-         // Draw connections (cables)
+         // Cables: collected first, so the whole scene's glows and cores are one batch each.
+         std::vector<Cable>& cables = mCableScratch;
+         cables.clear();
          for (const auto& conn : mConnections)
          {
             float srcX = 0.0f, srcY = 0.0f, dstX = 0.0f, dstY = 0.0f;
             if (!cableScreenEnds(conn, srcX, srcY, dstX, dstY))
                continue;
+            const CableCurve curve(srcX, srcY, dstX, dstY, kCableSag);
             float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
-            CableCurve(srcX, srcY, dstX, dstY, kCableSag).bounds(minX, minY, maxX, maxY);
+            curve.bounds(minX, minY, maxX, maxY);
             if (!visible(minX, minY, maxX, maxY))
             {
                ++mRenderStats.cablesCulled;
                continue;
             }
             ++mRenderStats.cablesDrawn;
-            WidgetPainter(renderer).drawCableWithSag(srcX, srcY, dstX, dstY, conn.color, 2.5f * mScale, kCableSag,
-                                                     conn.feedback);
-            if (conn.feedback)
-            {
-               // A feedback cable: dashed, with an amber bead at its middle (one quantum of delay).
-               float midX = 0.0f, midY = 0.0f;
-               CableCurve(srcX, srcY, dstX, dstY, kCableSag).point(0.5f, midX, midY);
-               renderer.fillColor(UITheme::kAccentAmber);
-               renderer.circle(midX, midY, 4.0f * mScale);
-               renderer.fill();
-            }
+            cables.push_back({ curve, conn.color, 2.5f * mScale, conn.feedback });
          }
+         const size_t connected = cables.size();
 
-         // Draw in-progress connection
+         // The connection being dragged
          if (mIsConnecting)
          {
             const auto srcIt = mModules.find(mConnectSourceId);
@@ -332,9 +326,21 @@ namespace bespoke
                const Color previewColor = mConnectTargetCompatible
                                           ? Color(0.7f, 0.7f, 0.75f, 0.75f)
                                           : Color(0.95f, 0.2f, 0.2f, 0.85f);
-               WidgetPainter(renderer).drawCableWithSag(srcX, srcY, mConnectEndX, mConnectEndY,
-                                                        previewColor, 2.0f, 0.15f);
+               cables.push_back({ CableCurve(srcX, srcY, mConnectEndX, mConnectEndY, 0.15f), previewColor, 2.0f, false });
             }
+         }
+         WidgetPainter(renderer).drawCables(cables.data(), cables.size());
+
+         // A feedback cable is dashed, with an amber bead at its middle (one quantum of delay).
+         for (size_t i = 0; i < connected; ++i)
+         {
+            if (!cables[i].dashed)
+               continue;
+            float midX = 0.0f, midY = 0.0f;
+            cables[i].curve.point(0.5f, midX, midY);
+            renderer.fillColor(UITheme::kAccentAmber);
+            renderer.circle(midX, midY, 4.0f * mScale);
+            renderer.fill();
          }
 
          // Draw modules bottom to top, so the last one raised is drawn (and hit-tested) first.

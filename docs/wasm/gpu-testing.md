@@ -31,8 +31,8 @@ Details:
   uniform buffer per frame (`FrameUniforms`, 32 bytes, the same bytes WebGPU uploads). The texture
   and sampler pair becomes one combined sampler (`_group_0_binding_2_fs`) on texture unit 0.
 - **WebGPU-only entries.** `fs_live_waveform` and `fs_live_spectrum` read `var<storage>`, which
-  GLSL ES 3.00 lacks, so no GLSL is generated for them; `WebGL2Renderer::buildProgram` reports
-  them missing and `drawLiveWaveform`/`drawLiveSpectrum` fall back to the CPU path.
+  GLSL ES 3.00 lacks, so no GLSL is generated for them; `WebGL2Renderer::createPrograms` leaves
+  them out and `drawLiveWaveform`/`drawLiveSpectrum` fall back to the CPU path.
 - **`#version 300 es` must be the first line**, so the "generated" banner comes after it.
 
 ### naga vs Tint
@@ -45,8 +45,8 @@ Both translate WGSL to GLSL ES. naga was chosen:
 | Uniforms / bindings | Reflection gives block names per stage and the texture+sampler to combined-sampler mapping, written to `GlslReflection.inc` | Similar, through Tint's inspector |
 | Install cost in CI | `cargo` is on GitHub's Ubuntu runners; a cold build of the tool takes about 25 s (crates cached by `Cargo.lock`) | Built as part of Dawn; we found no prebuilt package to install, so CI would build Dawn from source (CMake plus its third-party checkouts), many minutes and a large cache |
 
-Size: the GLSL for all 48 GL-expressible entry points (one vertex, 47 fragment) is 8.7 KB gzip as
-embedded source, against 3.7 KB for the old hand-written `WebGL2Shaders.cpp`. The release UI
+Size: when all 48 GL-expressible entry points existed (one vertex, 47 fragment; 31 now) the GLSL was
+8.7 KB gzip as embedded source, against 3.7 KB for the old hand-written `WebGL2Shaders.cpp`. The release UI
 `.wasm` grew 7.7 KB gzip (58 KB raw) over the whole change, profiler included.
 
 ## Browser projects in CI
@@ -56,7 +56,7 @@ embedded source, against 3.7 KB for the old hand-written `WebGL2Shaders.cpp`. Th
 | Project | Backend | Rasterizer | Specs |
 |---------|---------|------------|-------|
 | `chromium` | WebGL2 | ANGLE on SwiftShader GL | all |
-| `chromium-webgpu` | WebGPU (and WebGL2 for comparisons) | Dawn on SwiftShader Vulkan | `basic`, `gpu-context`, `render-baselines`, `runtime-safety` |
+| `chromium-webgpu` | WebGPU (and WebGL2 for comparisons) | Dawn on SwiftShader Vulkan | `basic`, `gpu-context`, `render-baselines`, `pixel-exact`, `runtime-safety` |
 | `firefox` | WebGL2 | Mesa llvmpipe, **headed** under Xvfb | `basic`, `gpu-context`, `render-baselines`, `text-rendering` |
 | `webkit` | WebGL2 | WebKitGTK | same as Firefox |
 
@@ -98,8 +98,9 @@ same spec subset as Firefox passes.
 
 ## Pixel baselines
 
-`tests/e2e/render-baselines.spec.ts` captures `?renderTest=1` (synth voice) and `?renderTest=2`
-(drum bus) at 1280x720, DPR 1. Render-test scenes keep shader time at 0, so frames are
+`tests/e2e/render-baselines.spec.ts` captures `?renderTest=1` (synth voice), `?renderTest=2`
+(drum bus) and `?renderTest=3` (every widget at three sizes and fractional positions, cables, clip
+rects; drawn by `drawPrimitivesTestScene`) at 1280x720, DPR 1. Render-test scenes keep shader time at 0, so frames are
 deterministic. Captures are `canvas.toDataURL()` right after `__bespoke.renderFrame()`.
 
 - **Against a baseline**: `tests/fixtures/render-baseline-<webgl|webgpu|firefox-webgl|webkit-webgl>-scene<N>.png`.
@@ -110,6 +111,7 @@ deterministic. Captures are `canvas.toDataURL()` right after `__bespoke.renderFr
   more than 24 levels off, mean under 0.05. Measured: mean 0.002, at most 12 levels on 0.015% of
   pixels, all on SDF edges where derivative precision differs. The same test pins the title bar
   colour on both backends (see [Colour](#colour)).
+- `actual.png` is attached to every run: the way to a baseline for a browser you cannot run.
 - Diff images are attached to failing tests (`baseline-diff.png`, `webgpu-vs-webgl-diff.png`).
 
 Refresh after an intentional visual change, and look at the new PNGs before committing:
@@ -129,6 +131,20 @@ now sits on a half pixel (`ModuleCanvasRender.cpp`). A new hard edge on an integ
 up in the cross-backend test as a full-strength row.
 
 ## Anti-aliasing
+
+**Widgets.** `drawQuad` passes the widget's size in px (`shape.xy`) and draws a quad a pixel larger on
+each side. The shaders measure edges in px and turn them into coverage with the derivative helpers at
+the top of `render2d.wgsl` (`pixel_size`, `edge_coverage`, `rounded_box_coverage`, `span_coverage`,
+`line_coverage`), so an edge is one screen pixel wide at any zoom and DPR. A fixed `smoothstep` width in
+uv is a blur on a large widget and a staircase on a small one; use it for shading only, never for an
+edge. Corner radii are fractions of the short side.
+
+**Cables.** `BatchedRenderer2D::drawCableStrip` builds one mitred strip per cable; `texcoord` is the
+distance along it and the signed distance across it in px, and `shape` is (core half width, length,
+dash period, 0). `WidgetPainter::drawCables` takes every visible cable at once and draws all glows,
+then all cores: two draw calls for the scene. `CableCurve::segments()` picks the segment count from
+the bend on screen (the chord stays within about 0.1 px), and hit testing walks the same segments. A
+core thinner than a pixel is drawn a pixel wide and fainter.
 
 Shader quads (text, SDF shapes, knobs, buttons, cables) compute their own edge coverage. Path
 strokes (`Renderer2D::stroke`/`line`: knob value arcs and indicators, scope traces, filter and LFO

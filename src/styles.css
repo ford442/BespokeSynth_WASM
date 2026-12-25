@@ -852,6 +852,16 @@ body {
     color: #888;
 }
 
+.render-scale-select {
+    margin-left: auto;
+    padding: 2px 6px;
+    border: 1px solid #3a3a40;
+    border-radius: 4px;
+    background: #1e1e22;
+    color: #b8b8c0;
+    font-size: 12px;
+}
+
 .audio-health-hud {
     position: fixed;
     right: 12px;

@@ -148,7 +148,7 @@ Exposed via `EMSCRIPTEN_KEEPALIVE` in `wasm/src/WasmBridge.cpp`:
 - `bespoke_get_init_state()` - Return current `InitState` enum value
 
 **Rendering & Input**:
-- `bespoke_render()`, `bespoke_resize(width, height)`
+- `bespoke_render()`, `bespoke_resize(width, height, pixelWidth, pixelHeight, pixelRatio)`
 - `bespoke_mouse_move/down/up/wheel(...)`
 - `bespoke_key_down/up(keyCode, modifiers)`
 

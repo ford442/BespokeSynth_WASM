@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 
 namespace bespoke::wasm
@@ -14,37 +13,91 @@ namespace bespoke::wasm
       return majorVersion >= 3;
    }
 
-   inline int cssPixels(double value)
-   {
-      if (!std::isfinite(value) || value <= 0.0)
-         return 0;
-      return std::max(1, static_cast<int>(std::min(value, static_cast<double>(std::numeric_limits<int>::max()))));
-   }
+   /** What an untouched frame shows, and what the canvas clears to on both backends. */
+   inline constexpr float kCanvasClearColor[4] = { 0.12f, 0.12f, 0.14f, 1.0f };
 
-   struct CanvasCssSize
+   /**
+    * The canvas in both of its units. The host measures it (src/app/canvasSize.ts) and hands it over
+    * in one bespoke_resize call; nothing on this side reads devicePixelRatio or a CSS size.
+    *
+    * width/height are layout pixels (CSS pixels, whole numbers). pixelWidth/pixelHeight are the
+    * backing store. pixelRatio is backing pixels per layout pixel exactly as the host scaled, which
+    * pixelWidth / width only approximates because both are rounded.
+    */
+   struct CanvasMetrics
    {
-      int width;
-      int height;
-      bool usedFallback;
+      int width = 800;
+      int height = 600;
+      int pixelWidth = 800;
+      int pixelHeight = 600;
+      float pixelRatio = 1.0f;
    };
 
-   inline CanvasCssSize canvasCssSize(bool queryOk, double width, double height, int fallbackWidth, int fallbackHeight)
+   inline CanvasMetrics canvasMetrics(int width, int height, int pixelWidth, int pixelHeight, float pixelRatio)
    {
-      const int w = queryOk ? cssPixels(width) : 0;
-      const int h = queryOk ? cssPixels(height) : 0;
-      return w && h ? CanvasCssSize{ w, h, false } : CanvasCssSize{ fallbackWidth, fallbackHeight, true };
+      CanvasMetrics metrics;
+      metrics.width = std::max(1, width);
+      metrics.height = std::max(1, height);
+      metrics.pixelWidth = std::max(1, pixelWidth);
+      metrics.pixelHeight = std::max(1, pixelHeight);
+      metrics.pixelRatio = std::isfinite(pixelRatio) && pixelRatio > 0.0f ? pixelRatio : 1.0f;
+      return metrics;
    }
 
-   inline int physicalPixels(int logical, double dpr)
+   /** `pixels` within what the device can allocate; an unknown limit (0) does not limit. */
+   inline int clampToTextureLimit(int pixels, int maxTextureDimension)
    {
-      if (!std::isfinite(dpr) || dpr <= 0.0)
-         dpr = 1.0;
-      if (logical <= 0)
-         return 1;
-      const double value = static_cast<double>(logical) * dpr;
-      if (!std::isfinite(value) || value >= std::numeric_limits<int>::max())
-         return std::numeric_limits<int>::max();
-      return std::max(1, static_cast<int>(std::round(value)));
+      const int atLeastOne = std::max(1, pixels);
+      return maxTextureDimension > 0 ? std::min(atLeastOne, maxTextureDimension) : atLeastOne;
+   }
+
+   /** What the canvas is presented as (?color=, src/colorMode.ts). WebGL2 is always Srgb. */
+   enum class CanvasColorMode : uint8_t
+   {
+      Srgb = 0,
+      DisplayP3 = 1,
+      ExtendedP3 = 2, ///< display-p3 with values above 1.0 for HDR displays (rgba16float)
+   };
+
+   // What analyzer_fft.wgsl and the fs_live_* entry points need from a device.
+   inline constexpr uint32_t kAnalyzerFragmentStorageBuffers = 2;
+   inline constexpr uint32_t kAnalyzerWorkgroupSize = 256;
+
+   inline bool analyzerFitsLimits(uint32_t fragmentStorageBuffers, uint32_t computeInvocations, uint32_t workgroupSizeX)
+   {
+      return fragmentStorageBuffers >= kAnalyzerFragmentStorageBuffers && computeInvocations >= kAnalyzerWorkgroupSize &&
+             workgroupSizeX >= kAnalyzerWorkgroupSize;
+   }
+
+   struct PixelRect
+   {
+      int x = 0;
+      int y = 0;
+      int width = 0;
+      int height = 0;
+      bool empty() const { return width <= 0 || height <= 0; }
+   };
+
+   /**
+    * A clip rect in layout pixels as whole backing pixels, origin top-left, inside the target. Each
+    * edge is rounded on its own, so rects that share an edge neither overlap nor leave a gap, and
+    * both backends clip the same pixels (WebGPU also rejects a rect that leaves the attachment).
+    */
+   inline PixelRect scissorToPixels(const float (&rect)[4], float pixelRatio, int targetWidth, int targetHeight)
+   {
+      const auto edge = [pixelRatio](float value, int limit)
+      {
+         const float scaled = std::round(value * pixelRatio);
+         if (!(scaled > 0.0f))
+            return 0; // also NaN
+         return scaled >= static_cast<float>(limit) ? limit : static_cast<int>(scaled);
+      };
+      PixelRect out;
+      out.x = edge(rect[0], targetWidth);
+      out.y = edge(rect[1], targetHeight);
+      out.width = std::max(0, edge(rect[0] + rect[2], targetWidth) - out.x);
+      out.height = std::max(0, edge(rect[1] + rect[3], targetHeight) - out.y);
+      return out;
    }
 
    /**

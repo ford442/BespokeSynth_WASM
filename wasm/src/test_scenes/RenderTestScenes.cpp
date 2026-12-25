@@ -1,11 +1,14 @@
 /**
- * BespokeSynth WASM - Render-test scenes (?renderTest=1 / =2), built with BESPOKE_WASM_RENDER_TESTS
+ * BespokeSynth WASM - Render-test scenes (?renderTest=1 / =2 / =3), built with BESPOKE_WASM_RENDER_TESTS
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
  */
 
 #include "BespokeWasm/ModuleCanvas.h"
+#include "RenderTestScenes.h"
+#include "BespokeWasm/Theme.h"
+#include "BespokeWasm/WidgetPainter.h"
 
 namespace bespoke
 {
@@ -174,6 +177,73 @@ namespace bespoke
          connectModules(compId, 0, outputId, 0);
 
          publishAudioGraphSnapshotLocked();
+      }
+
+      void drawPrimitivesTestScene(Renderer2D& r, float width, float height)
+      {
+         r.fillColor(Color(0.09f, 0.09f, 0.1f, 1.0f));
+         r.rect(0.0f, 0.0f, width, height);
+         r.fill();
+
+         // Clipping, read back by tests/e2e/pixel-exact.spec.ts: solid red outside its clip rect
+         // must not show, and what follows resetScissor is whole again.
+         WidgetPainter painter(r);
+         r.fillColor(Color(0.0f, 0.0f, 1.0f, 1.0f));
+         r.rect(20.0f, 20.0f, 100.0f, 60.0f);
+         r.fill();
+         r.scissor(40.0f, 30.0f, 50.0f, 20.0f);
+         r.fillColor(Color(1.0f, 0.0f, 0.0f, 1.0f));
+         r.rect(20.0f, 20.0f, 100.0f, 60.0f);
+         r.fill();
+         r.save();
+         r.scissor(60.0f, 40.0f, 10.0f, 5.0f);
+         r.fillColor(Color(1.0f, 1.0f, 1.0f, 1.0f));
+         r.rect(20.0f, 20.0f, 100.0f, 60.0f);
+         r.fill();
+         r.restore();
+         r.resetScissor();
+         r.fillColor(Color(0.0f, 1.0f, 0.0f, 1.0f));
+         r.rect(140.0f, 20.0f, 100.0f, 60.0f);
+         r.fill();
+
+         // Every widget at three sizes and at fractional positions, where a fixed edge width shows.
+         const float scales[] = { 0.5f, 1.0f, 2.3f };
+         float y = 100.3f;
+         for (const float s : scales)
+         {
+            float x = 20.4f;
+            const auto next = [&](float w)
+            {
+               const float at = x;
+               x += (w + 14.0f) * s;
+               return at;
+            };
+            painter.drawKnob(next(48.0f) + 24.0f * s, y + 24.0f * s, 24.0f * s, 0.65f, UITheme::kKnobBg, UITheme::kKnobFg);
+            painter.drawSlider(next(80.0f), y, 80.0f * s, 16.0f * s, 0.6f, UITheme::kBgTrack, UITheme::kAccentAmber);
+            r.fillColor(UITheme::kAccentCyan);
+            painter.drawToggle(next(44.0f), y, 44.0f * s, 22.0f * s, true);
+            r.fillColor(Color(1.0f, 0.2f, 0.1f, 1.0f));
+            painter.drawLED(next(16.0f), y, 16.0f * s, 16.0f * s, true);
+            painter.drawLED(next(16.0f), y, 16.0f * s, 16.0f * s, false);
+            painter.drawVUMeter(next(15.0f), y, 15.0f * s, 48.0f * s, 0.8f, Color(0.2f, 0.8f, 0.3f, 1.0f),
+                                Color(1.0f, 0.2f, 0.1f, 1.0f));
+            r.fillColor(UITheme::kBgPanel);
+            painter.drawPanel(next(70.0f), y, 70.0f * s, 44.0f * s, true);
+            painter.drawPanel(next(70.0f), y, 70.0f * s, 44.0f * s, false);
+            r.fillColor(UITheme::kAccentMagenta);
+            painter.drawButton(next(50.0f), y, 50.0f * s, 18.0f * s, "", false, false);
+            y += 54.0f * s;
+         }
+
+         // Cables: long, short, steep, dashed and very thin.
+         const Cable cables[] = {
+            { CableCurve(560.0f, 30.0f, 960.0f, 60.0f, 0.2f), UITheme::kAccentCyan, 2.5f, false },
+            { CableCurve(560.0f, 60.0f, 620.0f, 75.0f, 0.2f), UITheme::kAccentAmber, 2.5f, false },
+            { CableCurve(990.0f, 30.0f, 1000.0f, 330.0f, 0.2f), UITheme::kAccentGreen, 2.5f, false },
+            { CableCurve(700.0f, 90.0f, 960.0f, 110.0f, 0.2f), UITheme::kAccentMagenta, 2.5f, true },
+            { CableCurve(560.0f, 180.0f, 960.0f, 200.0f, 0.2f), UITheme::kAccentCyan, 0.4f, false },
+         };
+         painter.drawCables(cables, sizeof(cables) / sizeof(cables[0]));
       }
 
    } // namespace wasm

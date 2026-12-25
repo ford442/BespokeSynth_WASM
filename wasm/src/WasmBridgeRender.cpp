@@ -15,6 +15,10 @@
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/WasmRuntimeState.h"
 
+#if defined(BESPOKE_WASM_RENDER_TESTS)
+#include "test_scenes/RenderTestScenes.h"
+#endif
+
 #include <atomic>
 #include <cstdio>
 #include <vector>
@@ -78,8 +82,8 @@ static void renderFontTestPanel()
    auto& renderer = *state.renderer;
    const float panelX = 16.0f;
    const float panelY = 52.0f;
-   const float panelW = static_cast<float>(state.width) - 32.0f;
-   const float panelH = static_cast<float>(state.height) - 84.0f;
+   const float panelW = static_cast<float>(state.surface.width) - 32.0f;
+   const float panelH = static_cast<float>(state.surface.height) - 84.0f;
    const float panelBottom = panelY + panelH;
 
    renderer.fillColor(Color(0.06f, 0.06f, 0.08f, 0.94f));
@@ -201,19 +205,20 @@ namespace
       // Render-test scenes are regression fixtures: shader animation stays at t = 0 so frames compare pixel for pixel.
       if (!state.renderTestMode)
          state.renderTime += gFrameDeltaSeconds;
-      state.renderer->beginFrame(state.width, state.height,
-                                 static_cast<float>(emscripten_get_device_pixel_ratio()),
-                                 state.renderTime);
+      const CanvasMetrics& surface = state.surface;
+      // The frame starts cleared to kCanvasClearColor.
+      state.renderer->beginFrame(surface.width, surface.height, surface.pixelRatio, state.renderTime);
 
-      state.renderer->fillColor(Color(0.12f, 0.12f, 0.14f, 1.0f));
-      state.renderer->rect(0, 0, static_cast<float>(state.width), static_cast<float>(state.height));
-      state.renderer->fill();
-
+#if defined(BESPOKE_WASM_RENDER_TESTS)
+      if (state.renderTestScene == 3)
+         drawPrimitivesTestScene(*state.renderer, static_cast<float>(surface.width), static_cast<float>(surface.height));
+      else
+#endif
       if (state.canvas)
       {
          // Engine-side peaks work for every backend (SDL, ring, worklet engine) and are measured pre-limit.
          state.canvas->setOutputMeter(takePlayingOutputPeak(0), takePlayingOutputPeak(1));
-         state.canvas->render(*state.renderer, state.width, state.height);
+         state.canvas->render(*state.renderer, surface.width, surface.height);
       }
 
       if (state.fontTestVisible)
@@ -292,19 +297,30 @@ EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void)
    return state.canvas ? static_cast<double>(state.canvas->editGeneration()) : 0.0;
 }
 
-EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height)
+EMSCRIPTEN_KEEPALIVE void bespoke_resize(int width, int height, int pixelWidth, int pixelHeight, float pixelRatio)
 {
    auto& state = runtimeState();
-   state.width = width;
-   state.height = height;
+   const CanvasMetrics previous = state.surface;
+   state.surface = canvasMetrics(width, height, pixelWidth, pixelHeight, pixelRatio);
+   const CanvasMetrics& surface = state.surface;
 
    if (state.context)
-      state.context->resize(width, height);
+      state.context->resize(surface.pixelWidth, surface.pixelHeight);
    if (state.webGL2Context)
-      state.webGL2Context->resize(width, height);
+      state.webGL2Context->resize(surface.pixelWidth, surface.pixelHeight);
    requestRedraw(); // resizing clears the canvas
 
-   printf("BespokeSynth WASM: Resized to %dx%d\n", width, height);
+   if (surface.pixelWidth != previous.pixelWidth || surface.pixelHeight != previous.pixelHeight)
+      printf("BespokeSynth WASM: Resized to %dx%d (%dx%d pixels)\n", surface.width, surface.height, surface.pixelWidth,
+             surface.pixelHeight);
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_max_canvas_size(void)
+{
+   const auto& state = runtimeState();
+   if (state.webGL2Context)
+      return state.webGL2Context->maxCanvasSize();
+   return state.context ? state.context->maxCanvasSize() : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_set_render_test_mode(int scene)

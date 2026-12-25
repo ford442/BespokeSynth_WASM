@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -56,7 +57,11 @@ namespace bespoke
          float x, y;
          float u, v;
          Color color;
-         /** SDF shapes and the dot grid: (half width, half height, corner radius, stroke width) in px. */
+         /**
+          * Per-shape parameters, in px. SDF shapes: half width, half height, corner radius, stroke
+          * width. Dot grid: cell width, cell height, dot radius. Cables: core half width, length,
+          * dash period. Widget quads: width, height.
+          */
          float shape[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
       };
 
@@ -66,8 +71,6 @@ namespace bespoke
          Solid,
          KnobHighlight,
          DialTicks,
-         WireGlow,
-         ConnectionPulse,
          SliderTrack,
          SliderFill,
          SliderHandle,
@@ -89,6 +92,23 @@ namespace bespoke
          FaderGroove,
          FaderCap,
          Count
+      };
+
+      /** A cable is drawn twice: every glow of the scene first, then every core on top. */
+      enum class CablePass : uint8_t
+      {
+         Glow,
+         Core,
+      };
+
+      /** One continuous cable: a polyline in the current transform and how to stroke it. */
+      struct CableStrip
+      {
+         const float* points = nullptr; ///< x, y pairs
+         int count = 0; ///< points, not floats
+         float halfWidth = 1.0f; ///< of the core; the glow reaches further
+         Color color;
+         float dashPeriod = 0.0f; ///< px from dash to dash along the cable; 0 = solid
       };
 
       enum class RendererBackendType
@@ -118,6 +138,21 @@ namespace bespoke
          virtual RendererBackendType getBackendType() const = 0;
 
          virtual bool initialize() = 0;
+
+         /**
+          * After initialize(): `onReady(ok, error)` runs once the pipelines a first frame is made of
+          * exist (or one of them failed), and `onProgress` each time a later one arrives, so the
+          * caller can draw again. A backend that compiles in initialize() is ready at once.
+          */
+         virtual void whenReady(std::function<void(bool ok, const std::string& error)> onReady,
+                                std::function<void()> onProgress)
+         {
+            (void)onProgress;
+            if (onReady)
+               onReady(true, std::string());
+         }
+         /** Pipelines still compiling; what they draw is missing from a frame until this is 0. */
+         virtual int pendingPipelines() const { return 0; }
 
          virtual void beginFrame(int width, int height, float pixelRatio, float time = 0.0f) = 0;
          virtual void endFrame() = 0;
@@ -192,6 +227,24 @@ namespace bespoke
                   --budget;
                }
             }
+         }
+
+         /**
+          * One pass of a cable. The batched backends build a single mitred strip with the distance
+          * along and across it in the vertices, so consecutive cables of one pass share a draw call;
+          * this fallback strokes the core as a path and has no glow.
+          */
+         virtual void drawCableStrip(CablePass pass, const CableStrip& strip)
+         {
+            if (pass != CablePass::Core || strip.count < 2)
+               return;
+            strokeColor(strip.color);
+            strokeWidth(strip.halfWidth * 2.0f);
+            beginPath();
+            moveTo(strip.points[0], strip.points[1]);
+            for (int i = 1; i < strip.count; ++i)
+               lineTo(strip.points[i * 2], strip.points[i * 2 + 1]);
+            stroke();
          }
 
          // Live output analyzer (AudioAnalysis ring). A backend that analyses on the GPU

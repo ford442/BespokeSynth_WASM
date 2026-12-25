@@ -67,9 +67,10 @@ namespace bespoke
                   "LIMIT", mLimit ? UITheme::kBgDark : UITheme::kTextSecondary, meterLabelFont);
 
          const float ledY = toggleY + (kToggleH + 14.0f) * scale;
-         renderer.fillColor(mClipHoldFrames > 0 ? Color(1.0f, 0.2f, 0.1f, 1.0f) : UITheme::kBgTrack);
-         renderer.circle(toggleX + 6 * scale, ledY, 4.0f * scale);
-         renderer.fill();
+         const bool clipping = mClipHoldFrames > 0;
+         const float ledSize = 9.0f * scale;
+         renderer.fillColor(clipping ? Color(1.0f, 0.2f, 0.1f, 1.0f) : UITheme::kBgElevated);
+         WidgetPainter(renderer).drawLED(toggleX + 6 * scale - ledSize * 0.5f, ledY - ledSize * 0.5f, ledSize, ledSize, clipping);
          drawText(renderer, toggleX + 14 * scale, textBaselineCentered(ledY, meterLabelFont), "CLIP",
                   UITheme::kTextSecondary, meterLabelFont);
          if (mClipHoldFrames > 0)
