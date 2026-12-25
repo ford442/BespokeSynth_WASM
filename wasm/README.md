@@ -2,9 +2,7 @@
 
 This directory contains the WebAssembly port of BespokeSynth with WebGPU rendering and SDL2 audio backend.
 
-Start from the canonical contributor guide, [docs/wasm/README.md](../docs/wasm/README.md). Earlier
-startup-reliability fix notes are archived in
-[docs/archive/INITIALIZATION_FIXES.md](../docs/archive/INITIALIZATION_FIXES.md).
+Start from the canonical contributor guide, [docs/wasm/README.md](../docs/wasm/README.md).
 
 ## Features
 
