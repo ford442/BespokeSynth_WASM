@@ -36,6 +36,8 @@ flowchart LR
 | `wasm/src/ModuleCanvasRender.cpp` | Canvas rendering: z-ordered modules, culling (`lastRenderStats`), selection overlay |
 | `wasm/src/ModuleCanvasInput.cpp` | Mouse/keyboard interaction |
 | `wasm/src/ModuleCanvasEdit.cpp` | Selection, z-order, clipboard (patch JSON), context menu, rename / comment text, zoom to fit, find |
+| `wasm/src/ModuleCanvasScenes.cpp` | Snapshots modules: capture, recall, slot edits, publishing slots to the engine |
+| `wasm/src/ModuleCanvasPerformance.cpp` | Pinned controls and the canvas lock of the performance view |
 | `wasm/src/ModuleCanvasSpawnMenu.cpp` | Spawn menu and its "find module" mode (scrolling, search) |
 | `wasm/src/ModuleCanvasHelpers.cpp` | Shared text/layout helpers |
 | `wasm/src/Module.cpp` | Base `Module` UI chrome |
@@ -58,6 +60,7 @@ flowchart LR
 | `wasm/src/AudioGraphEvents.cpp` | Pulse and note emitters and processors, event merging, MIDI out |
 | `wasm/src/AudioGraphNodes.cpp` | One piece: modulation and audio steps in plan order, host output |
 | `wasm/src/AudioGraphModulation.cpp` | Modulation cables onto controls: per-piece params, audio-rate signals, held values |
+| `wasm/src/AudioGraphScenes.cpp` | Snapshots: recalls on their beat, morphs on the control grid, the XY pad |
 | `wasm/src/AudioGraphFeedback.cpp` | Feedback cables: a 128-frame ring per loop-closing cable, read into its delayed slot each piece |
 | `wasm/src/AudioGraphLatency.cpp` | Latency compensation: delay rings for audio inputs that arrive ahead of a step's slowest input |
 

@@ -1,0 +1,762 @@
+{
+ "filetype": "bespokesynth",
+ "format": "bespokesynth-wasm-state",
+ "version": 5,
+ "wasm": {
+  "view_mode": 0,
+  "canvas": {
+   "offset_x": 0.0,
+   "offset_y": 0.0,
+   "scale": 0.8
+  }
+ },
+ "transport": {
+  "bpm": 126.0,
+  "playing": false
+ },
+ "modules": [
+  {
+   "id": 1,
+   "type": "transport",
+   "position": {
+    "x": 30.0,
+    "y": 20.0
+   },
+   "controls": {
+    "bpm": 126.0,
+    "swing": 0.0
+   }
+  },
+  {
+   "id": 2,
+   "type": "clockdivider",
+   "position": {
+    "x": 30.0,
+    "y": 180.0
+   },
+   "controls": {
+    "divide": 32.0,
+    "offset": 0.0
+   }
+  },
+  {
+   "id": 3,
+   "type": "clockdivider",
+   "position": {
+    "x": 30.0,
+    "y": 330.0
+   },
+   "controls": {
+    "divide": 2.0,
+    "offset": 0.0
+   }
+  },
+  {
+   "id": 4,
+   "type": "snapshots",
+   "position": {
+    "x": 250.0,
+    "y": 180.0
+   },
+   "controls": {
+    "ms": 0.0,
+    "quantize": 0.0,
+    "switchat": 0.0,
+    "units": 0.0
+   },
+   "title": "Scenes",
+   "extras": {
+    "scenes": "{\"slots\":[{\"slot\":0,\"name\":\"Intro\",\"color\":0,\"values\":{\"7\":{\"kick\":0,\"snare\":0,\"hat\":17476,\"tom\":0},\"16\":{\"gain\":0.0},\"21\":{\"gain\":0.7},\"25\":{\"gain\":0.0}}},{\"slot\":1,\"name\":\"Build\",\"color\":2,\"values\":{\"7\":{\"kick\":4369,\"snare\":21845,\"hat\":17476,\"tom\":0},\"16\":{\"gain\":0.35},\"21\":{\"gain\":0.7},\"25\":{\"gain\":1.0}}},{\"slot\":2,\"name\":\"Drop\",\"color\":3,\"values\":{\"7\":{\"kick\":4369,\"snare\":4112,\"hat\":61166,\"tom\":0},\"16\":{\"gain\":0.8},\"21\":{\"gain\":0.45},\"25\":{\"gain\":0.0}}},{\"slot\":3,\"name\":\"Drop B\",\"color\":4,\"values\":{\"7\":{\"kick\":37137,\"snare\":4112,\"hat\":65535,\"tom\":49160},\"16\":{\"gain\":0.8},\"21\":{\"gain\":0.55},\"25\":{\"gain\":0.0}}}],\"scope\":[7,16,21,25]}"
+   }
+  },
+  {
+   "id": 5,
+   "type": "snapshots",
+   "position": {
+    "x": 250.0,
+    "y": 600.0
+   },
+   "controls": {
+    "beats": 16.0,
+    "curve": 1.0,
+    "quantize": 0.0,
+    "units": 1.0
+   },
+   "title": "Sweeps",
+   "extras": {
+    "scenes": "{\"slots\":[{\"slot\":0,\"name\":\"Closed\",\"color\":0,\"values\":{\"15\":{\"cutoff\":250},\"20\":{\"cutoff\":500},\"24\":{\"gain\":0.0},\"23\":{\"cutoff\":400}}},{\"slot\":1,\"name\":\"Rising\",\"color\":2,\"values\":{\"15\":{\"cutoff\":1800},\"20\":{\"cutoff\":5000},\"24\":{\"gain\":0.1},\"23\":{\"cutoff\":7000}}},{\"slot\":2,\"name\":\"Open\",\"color\":3,\"values\":{\"15\":{\"cutoff\":1400},\"20\":{\"cutoff\":4000},\"24\":{\"gain\":0.0},\"23\":{\"cutoff\":7000}}},{\"slot\":3,\"name\":\"Open\",\"color\":4,\"values\":{\"15\":{\"cutoff\":2600},\"20\":{\"cutoff\":6000},\"24\":{\"gain\":0.0},\"23\":{\"cutoff\":400}}}],\"scope\":[15,20,23,24]}"
+   }
+  },
+  {
+   "id": 6,
+   "type": "macro",
+   "position": {
+    "x": 30.0,
+    "y": 480.0
+   },
+   "controls": {
+    "macro1": 0.0,
+    "macro2": 0.2
+   },
+   "title": "Energy"
+  },
+  {
+   "id": 7,
+   "type": "drumseq",
+   "position": {
+    "x": 530.0,
+    "y": 180.0
+   },
+   "controls": {
+    "gate": 0.4,
+    "hat": 17476.0,
+    "kick": 0.0,
+    "snare": 0.0,
+    "steps": 16.0,
+    "tom": 0.0
+   }
+  },
+  {
+   "id": 8,
+   "type": "sampler",
+   "position": {
+    "x": 820.0,
+    "y": 120.0
+   },
+   "controls": {
+    "mode": 0.0,
+    "root": 36.0,
+    "volume": 0.95
+   },
+   "extras": {
+    "sampleHash": "b63a0733720eead60f5c26fbc78f3eb57642160bdd449389cef9da59be9e4df5"
+   }
+  },
+  {
+   "id": 9,
+   "type": "sampler",
+   "position": {
+    "x": 820.0,
+    "y": 240.0
+   },
+   "controls": {
+    "mode": 0.0,
+    "root": 38.0,
+    "volume": 0.8
+   },
+   "extras": {
+    "sampleHash": "9cb47b1e1d2dd30a540f1c1ce7d856331119401a785f3e1226726bc83a3ce10b"
+   }
+  },
+  {
+   "id": 10,
+   "type": "sampler",
+   "position": {
+    "x": 820.0,
+    "y": 360.0
+   },
+   "controls": {
+    "mode": 0.0,
+    "root": 42.0,
+    "volume": 0.5
+   },
+   "extras": {
+    "sampleHash": "88273e94001c742b42f7987237a6003510b1f428c88bfdf40088787b16b3801d"
+   }
+  },
+  {
+   "id": 11,
+   "type": "sampler",
+   "position": {
+    "x": 820.0,
+    "y": 480.0
+   },
+   "controls": {
+    "mode": 0.0,
+    "root": 45.0,
+    "volume": 0.7
+   },
+   "extras": {
+    "sampleHash": "ca7e3978e10790f7deaa317eec3a33f00e4e279a76473571e8248b99e2d042b8"
+   }
+  },
+  {
+   "id": 12,
+   "type": "gain",
+   "position": {
+    "x": 1090.0,
+    "y": 220.0
+   },
+   "controls": {
+    "gain": 0.8
+   },
+   "title": "Drums"
+  },
+  {
+   "id": 13,
+   "type": "notesequencer",
+   "position": {
+    "x": 530.0,
+    "y": 620.0
+   },
+   "controls": {
+    "interval": 2.0,
+    "len0": 0.45,
+    "len1": 0.45,
+    "len2": 0.45,
+    "len3": 0.45,
+    "len4": 0.45,
+    "len5": 0.45,
+    "len6": 0.45,
+    "len7": 0.45,
+    "octave": 2.0,
+    "steps": 8.0,
+    "tone0": 0.0,
+    "tone1": 0.0,
+    "tone2": 3.0,
+    "tone3": 0.0,
+    "tone4": 5.0,
+    "tone5": 0.0,
+    "tone6": 7.0,
+    "tone7": 3.0,
+    "vel0": 0.8,
+    "vel1": 0.8,
+    "vel2": 0.8,
+    "vel3": 0.8,
+    "vel4": 0.8,
+    "vel5": 0.8,
+    "vel6": 0.8,
+    "vel7": 0.8
+   }
+  },
+  {
+   "id": 14,
+   "type": "oscillator",
+   "position": {
+    "x": 820.0,
+    "y": 620.0
+   },
+   "controls": {
+    "volume": 0.6,
+    "waveform": 1.0
+   }
+  },
+  {
+   "id": 15,
+   "type": "filter",
+   "position": {
+    "x": 1090.0,
+    "y": 620.0
+   },
+   "controls": {
+    "cutoff": 250.0,
+    "resonance": 0.45,
+    "type": 0.0
+   },
+   "title": "Bass filter"
+  },
+  {
+   "id": 16,
+   "type": "gain",
+   "position": {
+    "x": 1330.0,
+    "y": 620.0
+   },
+   "controls": {
+    "gain": 0.0
+   }
+  },
+  {
+   "id": 17,
+   "type": "notesequencer",
+   "position": {
+    "x": 530.0,
+    "y": 960.0
+   },
+   "controls": {
+    "interval": 0.0,
+    "len0": 1.0,
+    "len1": 1.0,
+    "len2": 1.0,
+    "len3": 1.0,
+    "octave": 3.0,
+    "steps": 4.0,
+    "tone0": 0.0,
+    "tone1": 5.0,
+    "tone2": 3.0,
+    "tone3": 4.0,
+    "vel0": 0.8,
+    "vel1": 0.8,
+    "vel2": 0.8,
+    "vel3": 0.8
+   }
+  },
+  {
+   "id": 18,
+   "type": "chorder",
+   "position": {
+    "x": 820.0,
+    "y": 960.0
+   },
+   "controls": {
+    "chord": 1.0
+   }
+  },
+  {
+   "id": 19,
+   "type": "fmsynth",
+   "position": {
+    "x": 1090.0,
+    "y": 920.0
+   },
+   "controls": {
+    "attack": 30.0,
+    "decay": 400.0,
+    "harmratio": 6.0,
+    "mod": 2.0,
+    "release": 500.0,
+    "sustain": 0.6,
+    "voices": 8.0,
+    "vol": 1.4
+   }
+  },
+  {
+   "id": 20,
+   "type": "filter",
+   "position": {
+    "x": 1330.0,
+    "y": 920.0
+   },
+   "controls": {
+    "cutoff": 500.0,
+    "resonance": 0.2,
+    "type": 0.0
+   },
+   "title": "Chord filter"
+  },
+  {
+   "id": 21,
+   "type": "gain",
+   "position": {
+    "x": 1570.0,
+    "y": 920.0
+   },
+   "controls": {
+    "gain": 0.7
+   }
+  },
+  {
+   "id": 22,
+   "type": "noise",
+   "position": {
+    "x": 1090.0,
+    "y": 1360.0
+   },
+   "controls": {}
+  },
+  {
+   "id": 23,
+   "type": "filter",
+   "position": {
+    "x": 1330.0,
+    "y": 1360.0
+   },
+   "controls": {
+    "cutoff": 400.0,
+    "resonance": 0.5,
+    "type": 1.0
+   }
+  },
+  {
+   "id": 24,
+   "type": "gain",
+   "position": {
+    "x": 1570.0,
+    "y": 1360.0
+   },
+   "controls": {
+    "gain": 0.0
+   }
+  },
+  {
+   "id": 25,
+   "type": "gain",
+   "position": {
+    "x": 1570.0,
+    "y": 1180.0
+   },
+   "controls": {
+    "gain": 0.0
+   }
+  },
+  {
+   "id": 26,
+   "type": "reverb",
+   "position": {
+    "x": 1570.0,
+    "y": 620.0
+   },
+   "controls": {
+    "damping": 0.4,
+    "mix": 0.2,
+    "room": 0.6
+   }
+  },
+  {
+   "id": 27,
+   "type": "output",
+   "position": {
+    "x": 1570.0,
+    "y": 220.0
+   },
+   "controls": {}
+  }
+ ],
+ "connections": [
+  {
+   "source": {
+    "module": 1,
+    "port": 0
+   },
+   "destination": {
+    "module": 2,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 3,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 4,
+    "port": 1
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 1
+   }
+  },
+  {
+   "source": {
+    "module": 1,
+    "port": 0
+   },
+   "destination": {
+    "module": 7,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 0
+   },
+   "destination": {
+    "module": 8,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 1
+   },
+   "destination": {
+    "module": 9,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 2
+   },
+   "destination": {
+    "module": 10,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 7,
+    "port": 3
+   },
+   "destination": {
+    "module": 11,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 8,
+    "port": 0
+   },
+   "destination": {
+    "module": 12,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 9,
+    "port": 0
+   },
+   "destination": {
+    "module": 12,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 10,
+    "port": 0
+   },
+   "destination": {
+    "module": 12,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 11,
+    "port": 0
+   },
+   "destination": {
+    "module": 12,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 12,
+    "port": 0
+   },
+   "destination": {
+    "module": 27,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 13,
+    "port": 0
+   },
+   "destination": {
+    "module": 14,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 14,
+    "port": 0
+   },
+   "destination": {
+    "module": 15,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 15,
+    "port": 0
+   },
+   "destination": {
+    "module": 16,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 16,
+    "port": 0
+   },
+   "destination": {
+    "module": 27,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 17,
+    "port": 0
+   },
+   "destination": {
+    "module": 18,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 18,
+    "port": 0
+   },
+   "destination": {
+    "module": 19,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 19,
+    "port": 0
+   },
+   "destination": {
+    "module": 20,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 20,
+    "port": 0
+   },
+   "destination": {
+    "module": 21,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 21,
+    "port": 0
+   },
+   "destination": {
+    "module": 26,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 26,
+    "port": 0
+   },
+   "destination": {
+    "module": 27,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 22,
+    "port": 0
+   },
+   "destination": {
+    "module": 23,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 23,
+    "port": 0
+   },
+   "destination": {
+    "module": 24,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 24,
+    "port": 0
+   },
+   "destination": {
+    "module": 25,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 25,
+    "port": 0
+   },
+   "destination": {
+    "module": 26,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 0
+   },
+   "destination": {
+    "module": 15,
+    "port": 65536
+   },
+   "param": "cutoff",
+   "depth": 0.35,
+   "bipolar": false,
+   "curve": "exponential"
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 0
+   },
+   "destination": {
+    "module": 20,
+    "port": 65536
+   },
+   "param": "cutoff",
+   "depth": 0.35,
+   "bipolar": false,
+   "curve": "exponential"
+  },
+  {
+   "source": {
+    "module": 6,
+    "port": 1
+   },
+   "destination": {
+    "module": 26,
+    "port": 65538
+   },
+   "param": "mix",
+   "depth": 0.6,
+   "bipolar": false
+  }
+ ],
+ "performance": {
+  "pins": [
+   {
+    "module": 15,
+    "control": "cutoff",
+    "wide": false
+   },
+   {
+    "module": 20,
+    "control": "cutoff",
+    "wide": false
+   },
+   {
+    "module": 12,
+    "control": "gain",
+    "wide": false
+   },
+   {
+    "module": 1,
+    "control": "bpm",
+    "wide": false
+   }
+  ]
+ }
+}

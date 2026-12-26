@@ -25,6 +25,7 @@ import { downloadOfflineWav, renderOfflineWav } from '../samples/offlineExport';
 import { parsePatchFragment, writeShareUrl } from '../samples/patchShare';
 import { importAudioFile } from '../samples/sampleIo';
 import { getLastKeyCodes } from './inputBridge';
+import { readPerformance } from './performance';
 import { readCString, readJson, withCStrings } from './wasmStrings';
 import { loadTuningText, type TuningKind } from '../samples/tuningIo';
 import { deleteTake, listTakes, readTakeFile } from '../recording/takeStore';
@@ -228,6 +229,19 @@ export function createPublicApi(app: BespokeSynthApp) {
         readJson<Partial<ControlRect>>(mod, mod._bespoke_get_control_rect_json(moduleId, ptr), {}),
       );
       return rect.width === undefined ? null : (rect as ControlRect);
+    },
+    /** The pinned controls and every snapshots module's slots, with what plays. */
+    getPerformance: () => {
+      const mod = app.getModule();
+      return mod ? readPerformance(mod) : { pins: [], scenes: [] };
+    },
+    /** Slots count from 0. Returns how many controls were stored, -1 for a bad module or slot. */
+    captureScene: (moduleId: number, slot: number) => app.getModule()?._bespoke_scene_capture(moduleId, slot) ?? -1,
+    recallScene: (moduleId: number, slot: number) => (app.getModule()?._bespoke_scene_recall(moduleId, slot) ?? 0) === 1,
+    setPinned: (moduleId: number, control: string, pinned: boolean) => {
+      const mod = app.getModule();
+      if (!mod) return false;
+      return withCStrings(mod, [control], (ptr) => mod._bespoke_set_pinned(moduleId, ptr, pinned ? 1 : 0)) === 1;
     },
     getModules: () => {
       const mod = app.getModule();

@@ -83,6 +83,8 @@ namespace bespoke
          bool controlScreenRect(int moduleId, const std::string& name, float& x, float& y, float& w,
                                 float& h) const;
          int findFirstModuleOfType(const std::string& type) const;
+         /** Every module of a type, by ascending id. */
+         std::vector<int> moduleIdsOfType(const std::string& type) const;
          int getModuleCount() const { return static_cast<int>(mModules.size()); }
          /** recordUndo=false for MIDI CC / script automation (not user edits). */
          bool setModuleControlValue(int moduleId, const std::string& name, float value, bool recordUndo = true);

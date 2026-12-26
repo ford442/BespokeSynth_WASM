@@ -361,6 +361,7 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgePerformance.cpp
     $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp>
 
     # --- JUCE module wrappers ---

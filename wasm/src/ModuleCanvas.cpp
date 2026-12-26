@@ -245,6 +245,19 @@ namespace bespoke
          return -1;
       }
 
+      std::vector<int> ModuleCanvas::moduleIdsOfType(const std::string& type) const
+      {
+         ReadLock lock(mMutex);
+         std::vector<int> ids;
+         for (const auto& [id, module] : mModules)
+         {
+            if (module->getType() == type)
+               ids.push_back(id);
+         }
+         std::sort(ids.begin(), ids.end());
+         return ids;
+      }
+
       void ModuleCanvas::feedTaps(const TapBus* bus)
       {
          if (!bus)

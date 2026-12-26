@@ -31,7 +31,7 @@ file(GLOB DSP_SRC CONFIGURE_DEPENDS "${WASM}/src/dsp/*.cpp")
 # Browser/Emscripten-only translation units, and the test allocator that replaces operator new.
 set(BROWSER_ONLY
     AudioRemote.cpp AudioWorkletEngine.cpp SDL2AudioBackend.cpp WasmAudioEngine.cpp WasmBridgeAudio.cpp
-    WasmBridgeInit.cpp WasmBridgeInput.cpp WasmBridgeLive.cpp WasmBridgePatch.cpp
+    WasmBridgeInit.cpp WasmBridgeInput.cpp WasmBridgeLive.cpp WasmBridgePatch.cpp WasmBridgePerformance.cpp
     WasmBridgeRender.cpp WasmInputRouter.cpp WasmMain.cpp WasmRuntimeState.cpp WebGL2Context.cpp
     WebGL2Renderer.cpp Render2DShaders.cpp WebGPUContext.cpp GpuPassTimer.cpp WebGPURenderer.cpp
     WebGPURendererPipelines.cpp juce_colour_stub.cpp RtAllocGuard.cpp)

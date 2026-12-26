@@ -457,3 +457,30 @@ keyboarddisplay~a piano keyboard that lights the notes passing through
 ~octaves~how many octaves of keys are shown
 
 chorddisplayer~names the chord held in the notes passing through
+
+snapshots~stores the values of your controls in slots and brings them back: at once, on the next beat or bar, or as a morph. click an empty slot to capture, a filled one to recall, right-click for more
+~quantize~when a recall starts: now, on the next beat, or on the next bar
+~units~whether the morph time is set in milliseconds or in beats
+~ms~how long a morph takes, in milliseconds; 0 recalls at once
+~beats~how long a morph takes, in beats; 0 recalls at once
+~curve~how a morph moves: evenly, starting slowly, ending slowly, or both
+~switchat~how far into a morph choices, switches and whole numbers change over
+~midi~keys that recall slots: off, any channel, or one channel. unused while a cable is in the Recall input
+~basenote~the note that recalls slot 1; the notes above it recall the next slots
+~pad~let the XY pad blend four slots; choosing a slot turns it off
+~x~pad position from left to right; takes modulation cables
+~y~pad position from bottom to top; takes modulation cables
+~corner1~slot at the pad's bottom left corner
+~corner2~slot at the pad's bottom right corner
+~corner3~slot at the pad's top left corner
+~corner4~slot at the pad's top right corner
+
+macro~eight knobs that each move as many controls as you like: drag from a knob's output onto any control, alt-drag there to set how far it moves, right-click it for polarity and curve
+~macro1~turns every control cabled to output 1
+~macro2~turns every control cabled to output 2
+~macro3~turns every control cabled to output 3
+~macro4~turns every control cabled to output 4
+~macro5~turns every control cabled to output 5
+~macro6~turns every control cabled to output 6
+~macro7~turns every control cabled to output 7
+~macro8~turns every control cabled to output 8

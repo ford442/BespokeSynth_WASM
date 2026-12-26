@@ -14,6 +14,7 @@ const piano = new QwertyPiano({
 assert.equal(qwertyPianoOffset('KeyZ'), 0);
 assert.equal(qwertyPianoOffset('KeyQ'), 12);
 assert.equal(qwertyPianoOffset('Slash'), undefined, '"/" stays the spawn-menu shortcut');
+assert.equal(qwertyPianoOffset('KeyP'), undefined, 'P opens the performance view');
 assert.equal(qwertyPianoOffset('KeyA'), undefined);
 
 assert.equal(piano.handleKeyDown(key({ code: 'KeyZ' })), true);

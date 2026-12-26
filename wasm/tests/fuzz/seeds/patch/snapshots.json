@@ -1,0 +1,151 @@
+{
+  "filetype": "bespokesynth",
+  "format": "bespokesynth-wasm-state",
+  "version": 5,
+  "transport": {
+    "bpm": 120,
+    "playing": true
+  },
+  "modules": [
+    {
+      "id": 1,
+      "type": "gain",
+      "position": {
+        "x": 10,
+        "y": 80
+      },
+      "controls": {
+        "gain": 0.5
+      }
+    },
+    {
+      "id": 2,
+      "type": "filter",
+      "position": {
+        "x": 300,
+        "y": 80
+      },
+      "controls": {
+        "cutoff": 900
+      }
+    },
+    {
+      "id": 3,
+      "type": "snapshots",
+      "position": {
+        "x": 10,
+        "y": 300
+      },
+      "controls": {
+        "quantize": 2,
+        "units": 1,
+        "beats": 4,
+        "pad": 1,
+        "x": 0.3,
+        "y": 7,
+        "corner1": 1,
+        "corner4": 99,
+        "midi": -2,
+        "basenote": 500
+      },
+      "extras": {
+        "scenes": "{\"slots\": [{\"slot\": 0, \"name\": \"Intro \\\\ud83d\\\\ude00\", \"color\": 3, \"values\": {\"1\": {\"gain\": 0.25}, \"2\": {\"cutoff\": 200, \"type\": 1}}}, {\"slot\": 1, \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"color\": -9, \"values\": {\"1\": {\"gain\": 1e+38, \"nope\": 1}, \"2\": {\"cutoff\": -5, \"type\": 99}}}, {\"slot\": 99, \"values\": {\"1\": {\"gain\": 1}}}, {\"slot\": -1}, {\"slot\": 1e+300, \"values\": {\"-4\": {}, \"77\": {\"a\": 0}}}, 7], \"scope\": [1, 2, 77, -1, 1e+30, \"a\"]}"
+      }
+    },
+    {
+      "id": 4,
+      "type": "macro",
+      "position": {
+        "x": 300,
+        "y": 300
+      },
+      "controls": {
+        "macro1": 1,
+        "macro8": -3
+      }
+    },
+    {
+      "id": 5,
+      "type": "transport",
+      "position": {
+        "x": 600,
+        "y": 80
+      },
+      "controls": {
+        "bpm": 120
+      }
+    }
+  ],
+  "connections": [
+    {
+      "source": {
+        "module": 1,
+        "port": 0
+      },
+      "destination": {
+        "module": 2,
+        "port": 0
+      }
+    },
+    {
+      "source": {
+        "module": 5,
+        "port": 0
+      },
+      "destination": {
+        "module": 3,
+        "port": 1
+      }
+    },
+    {
+      "source": {
+        "module": 4,
+        "port": 7
+      },
+      "destination": {
+        "module": 2,
+        "port": 65536
+      },
+      "param": "cutoff",
+      "depth": 0.5,
+      "bipolar": false,
+      "curve": "exponential"
+    },
+    {
+      "source": {
+        "module": 4,
+        "port": 0
+      },
+      "destination": {
+        "module": 3,
+        "port": 65545
+      },
+      "param": "x",
+      "depth": 9,
+      "bipolar": true,
+      "curve": "wobbly"
+    }
+  ],
+  "performance": {
+    "pins": [
+      {
+        "module": 1,
+        "control": "gain",
+        "wide": true
+      },
+      {
+        "module": 1,
+        "control": "gain"
+      },
+      {
+        "module": 88,
+        "control": "gain"
+      },
+      {
+        "module": 2,
+        "control": "nope"
+      },
+      5
+    ]
+  }
+}

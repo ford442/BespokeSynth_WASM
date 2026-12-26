@@ -15,6 +15,7 @@ Detailed architecture (SDL vs AudioWorklet, block API, CPU load) lives in [../wa
 | `NoteSource` | stepsequencer, pulsetonote, drumseq | Emit note on/off from beat position and/or Pulse cables |
 | `NoteProcessor` | chorder, arpeggiator, notefilter, noterouter | Take Note events in and emit Note events out, in the same block (see [Note processors](#note-processors)) |
 | `PulseSource` | transport, clockdivider | Emit clock pulses; may also consume Pulse (clockdivider) |
+| `SceneController` | snapshots | Sets other modules' controls on the engine's clock (see [Snapshots and morphs](#snapshots-and-morphs)); no buffers |
 
 ## Port types
 
@@ -58,9 +59,24 @@ Any control with an `.offset` (an audio control) takes modulation cables (`Modul
 - **Rate.** Every control follows at block rate: the node runs on a copy of its params where the modulated values are written at the piece's first sample (then `finalizeParams`). A control flagged `kParamAudioRate` also gets the value per sample through `paramSignal(context, id)` (`gain.gain`, `filter.cutoff`, `panner.pan`, `delay.time`). Add the flag only where `processAudio` reads that buffer.
 - **Order.** Modulation sources are plan steps in the same topological order as audio steps (`PlanStepKind::Modulation`), so an LFO on another LFO's rate runs first. An Audio output can drive a control or a Modulation port; a stereo slot is read as (L + R) / 2.
 - **Event emitters** (note and pulse sources) run before every step, so a cable onto one of their controls reads the value its source held at the end of the previous piece (`kPlanRouteHeld`).
+- **Curve.** A cable shapes its signal before the depth (`ModCurve`: linear, exponential, logarithmic, s-curve; both ends stay put, and a bipolar signal is shaped on each side of zero). Right-click the control to change it (`setModulationCurve`).
+- **Several outputs.** A modulation source may have up to eight Modulation outputs: the first is its audio slot, the rest are `context.auxModulation` (`macro`).
 - **Depth fast path.** A depth change is a `ParamChange` with `paramId = kModDepthParamBase + ordinal`, where the ordinal counts the cables onto that module's controls in connection order. It compiles no plan. Polarity changes and new cables republish.
-- **Patch JSON.** A cable onto a control saves `"param"` (the control name, which wins on load), `"depth"` and `"bipolar"`. A cable saved without `"bipolar"` takes its source's polarity.
+- **Patch JSON.** A cable onto a control saves `"param"` (the control name, which wins on load), `"depth"`, `"bipolar"` and, unless it is linear, `"curve"`. A cable saved without `"bipolar"` takes its source's polarity.
 - **Loops.** A modulation loop (A modulates B, B modulates A) is a [feedback cable](#feedback-cables): the cable that closed it reads its source one 128-frame quantum late.
+
+### Snapshots and morphs
+
+A `snapshots` module holds up to 16 slots of control values. They are recalled, and morphed, by the engine (`AudioGraphScenes.cpp`), not by a stream of `ParamChange` records from the UI thread, so a morph is the same at any host block size, survives a stalled page and exports bit for bit.
+
+- **What crosses to the engine.** `ModuleCanvas::appendScenesLocked` publishes each module as a `SceneBank` (its filled slots) with `SceneTarget`s: one per control that any slot holds, with its value in each slot. The codec (wire version 9) carries them; `planIsWellFormed` checks their ranges. A click sends one `ParamChange` with `paramId = kSceneRecallParam` and the slot as its value.
+- **What can be captured.** Every audio control except the slots modules' own, the transport and scale, commands (`kParamCommand`: a looper's Record) and controls that rebuild the sound (`kParamRepublish`: `oversample`). The last kind is left out of slots; the panel counts them and the performance view lists them. A slot stores values by module id and control name: what no longer exists is skipped.
+- **When.** `quantize` starts a recall now, on the next beat or on the next bar, to the frame: a piece is cut there (`beginScenePiece`). A Note cable, or MIDI when `midi` is on and nothing is cabled, recalls slot `pitch - basenote`; a pulse at **Next** steps to the next filled slot. Both land on the event's own beat, so a clock divider steps scenes on bar lines.
+- **How.** Continuous controls glide over `ms` or `beats` along `curve`, one linear ramp per 128-frame control period; `kParamAudioRate` controls follow it sample by sample. Even a morph of 0 glides for the control's `smoothingMs`, so nothing clicks. Frequencies and times (`.logarithmic`, or a range over 100:1) move in log space. Choices, switches and whole numbers change over at `switchat`.
+- **Who wins.** The user, for that control only: a control turned during a morph (or while a recall waits for its bar) leaves the morph and keeps the user's value; the others carry on. The next recall takes it back. Between two snapshots modules, the last recall wins.
+- **The pad.** With `pad` on, the four corner slots are blended by `x` and `y` every control period; both take modulation cables. Recalling a slot in the panel turns the pad off. Discrete controls follow the nearest corner.
+- **What the patch keeps.** A slot chosen in the panel (or the performance view) is an edit: the controls show the slot's values, and it is one undo step. Recalls from cables, keys and the pad are playback: the knobs keep their own values, and Stop gives those back and rewinds the stepping.
+- Tests: `test_snapshots.cpp`. The "Intro, build, drop" demo is the acceptance patch: rendered live and exported over all four sections, the two are bit-identical.
 
 ### Feedback cables
 
@@ -343,7 +359,7 @@ A visualizer's adapter returns a `tapKind()`; the engine then gives the node one
 | --- | --- | --- |
 | `Audio` | The newest `kTapFrames` (2048) stereo frames of the module's output, plus `writeTapData` | audiometer, waveformviewer, spectraldisplay, lissajous |
 | `Notes` | The velocity of each held pitch | keyboarddisplay |
-| `Data` | Whatever `writeTapData` fills (`kTapDataBytes`) | chorddisplayer, notelooper, playsequencer |
+| `Data` | Whatever `writeTapData` fills (`kTapDataBytes`) | chorddisplayer, notelooper, playsequencer, snapshots |
 
 Taps are read-only: nothing feeds back into the graph, and nothing allocates in `processBlock`. On the main-thread backends the panel reads the engine's bus directly; the worklet engine copies it into a SharedArrayBuffer (`createTapShare`, guarded by a sequence counter) that the UI module reads. While the transport is stopped, panels get an empty tap, so no trace freezes on screen. The scope and spectrum widgets draw through `WidgetPainter`: WebGPU uses the live waveform and spectrum shaders, with up to eight module windows beside the docked analyzer; WebGL2 draws the same data on the CPU.
 

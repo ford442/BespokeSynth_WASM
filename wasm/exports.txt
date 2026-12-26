@@ -191,3 +191,14 @@ bespoke_signal_bus_bytes
 bespoke_get_cable_signal
 bespoke_set_theme
 bespoke_get_theme
+bespoke_get_performance_json
+bespoke_scene_capture
+bespoke_scene_recall
+bespoke_scene_clear
+bespoke_scene_copy
+bespoke_scene_set_name
+bespoke_scene_set_color
+bespoke_set_pinned
+bespoke_move_pin
+bespoke_set_pin_wide
+bespoke_set_canvas_locked

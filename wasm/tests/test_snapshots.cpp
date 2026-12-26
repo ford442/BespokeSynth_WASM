@@ -9,7 +9,10 @@
 #include "BespokeWasm/OfflineRender.h"
 #include "BespokeWasm/WasmPatchState.h"
 
+#include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -100,6 +103,12 @@ namespace
          return value;
       }
    };
+
+   std::string readTestFile(const char* path)
+   {
+      std::ifstream file(path, std::ios::binary);
+      return { std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+   }
 
    bool near(float a, float b, float tolerance)
    {
@@ -629,6 +638,55 @@ namespace
       TEST("Host block size does not matter", drift < 1.0e-4f);
    }
 
+   /** The "Intro, build, drop" demo (scripts/gen_demos.py): four sections from one patch. */
+   void testLiveSet()
+   {
+      const std::string text = readTestFile("/resource/demos/live-set.json");
+      Rig rig;
+      ModuleCanvas::StateSnapshot state;
+      int view = 0;
+      std::string error;
+      TEST("The live set demo loads", deserializePatchState(text, state, view, error) && rig.canvas.applyStateSnapshot(state));
+      TEST("With its pins", rig.canvas.pins().size() == 4);
+      const auto banks = rig.canvas.moduleIdsOfType("snapshots");
+      TEST("And its slots", banks.size() == 2 && rig.canvas.sceneInfo(banks[0]).store.slots[2].name == "Drop");
+
+      constexpr double kSectionSeconds = 16.0 * 60.0 / 126.0;
+      constexpr double kSeconds = 4.0 * kSectionSeconds + 1.0; // round to the intro again
+      std::vector<float> exported;
+      TEST("It exports", renderGraphOfflinePcm(rig.canvas.liveAudioGraphSnapshot(), kSeconds, kRate, exported, error));
+      rig.canvas.setTransportPlaying(true);
+      rig.rewind();
+      const int frames = static_cast<int>(kSeconds * kRate);
+      rig.run(frames);
+      float worst = 0.0f;
+      for (int i = 0; i < frames; ++i)
+         worst = std::max(worst, std::fabs(exported[static_cast<size_t>(2 * i)] - rig.left[static_cast<size_t>(i)]));
+      TEST("The export is what was played, bit for bit, through every section", worst == 0.0f);
+
+      auto loudness = [&rig](double from, double seconds)
+      {
+         double sum = 0.0;
+         const auto first = static_cast<size_t>(from * kRate);
+         const auto count = static_cast<size_t>(seconds * kRate);
+         for (size_t i = first; i < first + count; ++i)
+            sum += static_cast<double>(rig.left[i]) * rig.left[i];
+         return 10.0 * std::log10(sum / static_cast<double>(count) + 1e-12);
+      };
+      const double intro = loudness(1.0, kSectionSeconds - 1.0);
+      const double build = loudness(kSectionSeconds * 1.5, kSectionSeconds * 0.5);
+      const double drop = loudness(kSectionSeconds * 2.0, kSectionSeconds);
+      const double lastBeat = loudness(kSectionSeconds * 2.0 - 0.2, 0.2);
+      const double firstBeat = loudness(kSectionSeconds * 2.0, 0.2);
+      printf("  live set: intro %.1f dB, build %.1f dB, drop %.1f dB; the drop's first 0.2 s %.1f after %.1f\n", intro,
+             build, drop, firstBeat, lastBeat);
+      TEST("It builds, and the drop lands on the bar line", build > intro + 2.0 && drop > build + 1.0 && firstBeat > lastBeat + 2.0);
+      float peak = 0.0f;
+      for (const float sample : rig.left)
+         peak = std::max(peak, std::fabs(sample));
+      TEST("Without leaving full scale", peak <= 1.0f);
+   }
+
    void testMacros()
    {
       Rig rig;
@@ -689,5 +747,6 @@ void test_snapshots()
    testCanvasGestures();
    testPatchState();
    testExportIsLive();
+   testLiveSet();
    testMacros();
 }

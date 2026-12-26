@@ -1427,3 +1427,282 @@ body {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* The performance view: a page over the whole app for playing live (src/ui/performanceView.ts). */
+.perf-view {
+    position: fixed;
+    inset: 0;
+    z-index: 1150;
+    display: flex;
+    flex-direction: column;
+    background: #131418;
+    color: #f0f0f4;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.perf-view[hidden] {
+    display: none;
+}
+
+.perf-view:focus {
+    outline: none;
+}
+
+.perf-view :focus-visible {
+    outline: 3px solid #7fb4ff;
+    outline-offset: 2px;
+}
+
+.perf-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #1e2027;
+    border-bottom: 1px solid #3a3a40;
+}
+
+.perf-btn {
+    min-width: 56px;
+    min-height: 52px;
+    padding: 6px 16px;
+    font: inherit;
+    font-size: 16px;
+    color: #f0f0f4;
+    background: #343845;
+    border: 1px solid #5a5a66;
+    border-radius: 8px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.perf-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.perf-btn[aria-pressed="true"] {
+    border-color: #f0f0f4;
+}
+
+.perf-btn--play {
+    min-width: 96px;
+    font-weight: 600;
+    background: #2e6b32;
+}
+
+.perf-btn--playing {
+    background: #8a2a2a;
+}
+
+.perf-btn--small {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 10px;
+    font-size: 14px;
+}
+
+.perf-position {
+    min-width: 3.4em;
+    font-size: 30px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.perf-tempo {
+    color: #c0c0ca;
+}
+
+.perf-meter {
+    flex: 1 1 120px;
+    height: 20px;
+    border-radius: 4px;
+    background: #2a2d36;
+    overflow: hidden;
+}
+
+.perf-meter::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: #4caf50;
+    transform: scaleX(var(--level, 0));
+    transform-origin: left;
+}
+
+.perf-meter--hot::before {
+    background: #f44336;
+}
+
+.perf-body {
+    flex: 1;
+    overflow: auto;
+    padding: 6px 14px 20px;
+}
+
+.perf-body h2 {
+    margin: 12px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #c0c0ca;
+}
+
+.perf-body p {
+    margin: 8px 0;
+    color: #c0c0ca;
+}
+
+.perf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 12px;
+}
+
+.perf-grid--macros {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+
+.perf-grid--editors,
+.perf-body--arranging .perf-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+
+.perf-wide {
+    grid-column: span 2;
+}
+
+@media (max-width: 340px) {
+    .perf-wide {
+        grid-column: auto;
+    }
+}
+
+.perf-knob {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 150px;
+    padding: 12px;
+    font: inherit;
+    text-align: left;
+    color: #f0f0f4;
+    background: linear-gradient(to top, #24566e calc(var(--level, 0) * 100%), #262932 calc(var(--level, 0) * 100%));
+    border: 1px solid #5a5a66;
+    border-radius: 10px;
+    cursor: ns-resize;
+    touch-action: none;
+}
+
+.perf-knob--held {
+    border-color: #7fd8ff;
+}
+
+.perf-knob--toggle {
+    cursor: pointer;
+}
+
+.perf-knob--toggle[aria-pressed="true"] {
+    background: #24566e;
+}
+
+.perf-knob__name {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.perf-knob__value {
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.perf-slot {
+    position: relative;
+    min-height: 84px;
+    font-size: 18px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    border: 2px solid var(--slot, #5a5a66);
+    background: #262932;
+}
+
+.perf-slot[aria-pressed="true"] {
+    background: #3d4250;
+    box-shadow: 0 0 0 3px var(--slot, #5a5a66);
+}
+
+/* The morph on its way to this slot. */
+.perf-slot::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
+    background: var(--slot, transparent);
+    transform: scaleX(var(--progress, 0));
+    transform-origin: left;
+}
+
+.perf-slot--pending {
+    animation: perf-pending 0.5s steps(2, jump-none) infinite;
+}
+
+@keyframes perf-pending {
+    from { background: #262932; }
+    to { background: #565c6e; }
+}
+
+.perf-slot--empty,
+.perf-slot--store {
+    border-style: dashed;
+}
+
+.perf-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    background: #262932;
+    border: 2px solid var(--slot, #5a5a66);
+    border-radius: 10px;
+}
+
+.perf-tile--target {
+    border-color: #7fd8ff;
+}
+
+.perf-tile__grip {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.perf-tile__actions,
+.perf-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.perf-row {
+    margin-top: 12px;
+}
+
+.perf-view input[type="text"],
+.perf-view select {
+    min-height: 44px;
+    max-width: 100%;
+    padding: 4px 8px;
+    font: inherit;
+    color: #f0f0f4;
+    background: #31353f;
+    border: 1px solid #5a5a66;
+    border-radius: 6px;
+}

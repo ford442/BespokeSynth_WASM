@@ -7,8 +7,8 @@ The page around the canvas (`src/ui/`, `src/export/`).
 One row at every width: Play/Stop, Rec, the patch name with its unsaved dot, the audio status,
 undo/redo, **File** and **Settings** (`src/ui/header.ts`).
 
-- **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Share, Demos, Takes, Download
-  patch file, Export audio.
+- **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Share, Demos, Takes,
+  Performance view, Download patch file, Export audio.
 - **Settings**: MIDI, microphone, auto-save, *Appearance*, and under *Advanced* the renderer, audio
   backend, GPU power, debug mode and screenshot.
 
@@ -28,6 +28,9 @@ undo/redo, **File** and **Settings** (`src/ui/header.ts`).
 `src/ui/popups.ts` has the menu button (arrows, Home/End, Escape, focus return), the non-modal panel
 and the modal `<dialog>`. Each keeps its keys from reaching canvas commands; a panel lets letter keys
 through, so the QWERTY piano keeps playing while it is open.
+
+The [performance view](live-instrument.md#performance-view) covers the header and the canvas while it is
+open; `P` toggles it.
 
 ## Export
 
