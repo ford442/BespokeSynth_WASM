@@ -56,6 +56,11 @@ namespace bespoke
           * modulation cable lands on it.
           */
          kParamRepublish = 1 << 2,
+         /**
+          * A momentary command (a looper's Record, an overwrite switch), not a setting: snapshots
+          * neither capture nor recall it.
+          */
+         kParamCommand = 1 << 3,
       };
 
       /**
@@ -126,6 +131,28 @@ namespace bespoke
          constexpr bool isAudio() const { return offset != kUiOnlyParam; }
          /** Takes modulation cables: an audio control the plan does not depend on. */
          constexpr bool isModulatable() const { return isAudio() && (flags & kParamRepublish) == 0; }
+         /**
+          * Snapshots can capture and recall it: an audio control that is neither part of the plan
+          * (kParamRepublish cannot change without a republish) nor a command.
+          */
+         constexpr bool isSceneParam() const
+         {
+            return isAudio() && (flags & (kParamRepublish | kParamCommand)) == 0;
+         }
+         /** A morph glides it; everything else (choices, integers, switches, step masks) switches. */
+         constexpr bool isContinuous() const
+         {
+            return kind == ParamKind::Float && choices.empty() && display != ParamDisplay::Integer &&
+                   display != ParamDisplay::Choice;
+         }
+         /**
+          * A morph moves it by ratio (octaves), not by difference: a control marked logarithmic, or any
+          * positive range of a decade or more (envelope times, rates, frequencies on a linear slider).
+          */
+         constexpr bool morphsInLogSpace() const
+         {
+            return isContinuous() && minValue > 0.0f && (logarithmic || maxValue >= minValue * 10.0f);
+         }
          constexpr const char* displayLabel() const { return label && *label ? label : name; }
       };
 
@@ -240,7 +267,56 @@ namespace bespoke
          kModRouteNoFlags = 0,
          /** Bipolar: the control moves both ways around its value. Unipolar: up from it (down at depth < 0). */
          kModRouteBipolar = 1 << 0,
+         /** Bits 1 and 2: the cable's ModCurve. */
+         kModRouteCurveShift = 1,
+         kModRouteCurveMask = 3 << kModRouteCurveShift,
       };
+
+      /** How a modulation cable bends its signal on the way to the control (both ends stay put). */
+      enum class ModCurve : uint8_t
+      {
+         Linear = 0,
+         Exponential = 1, // slow start, fast end
+         Logarithmic = 2, // fast start, slow end
+         SCurve = 3, // slow at both ends
+      };
+      constexpr int kModCurveCount = 4;
+
+      [[nodiscard]] constexpr const char* modCurveName(ModCurve curve)
+      {
+         constexpr const char* kNames[kModCurveCount] = { "linear", "exponential", "logarithmic", "s-curve" };
+         return kNames[static_cast<int>(curve)];
+      }
+
+      [[nodiscard]] constexpr ModCurve modCurveOf(uint8_t modFlags)
+      {
+         return static_cast<ModCurve>((modFlags & kModRouteCurveMask) >> kModRouteCurveShift);
+      }
+      [[nodiscard]] constexpr uint8_t modRouteFlags(bool bipolar, ModCurve curve)
+      {
+         return static_cast<uint8_t>((bipolar ? kModRouteBipolar : 0) | (static_cast<int>(curve) << kModRouteCurveShift));
+      }
+      /** `signal` (0..1, or -1..1 for a bipolar cable: the same shape both ways) through `curve`. */
+      [[nodiscard]] inline float shapeModulation(ModCurve curve, float signal)
+      {
+         const float x = std::min(1.0f, std::fabs(signal));
+         float y = x;
+         switch (curve)
+         {
+            case ModCurve::Linear:
+               return signal;
+            case ModCurve::Exponential:
+               y = x * x * x;
+               break;
+            case ModCurve::Logarithmic:
+               y = 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x);
+               break;
+            case ModCurve::SCurve:
+               y = x * x * (3.0f - 2.0f * x);
+               break;
+         }
+         return std::copysign(y, signal);
+      }
 
       /** Depth of a new modulation cable, as a fraction of the control's range. */
       constexpr float kDefaultModDepth = 0.25f;
@@ -261,6 +337,19 @@ namespace bespoke
             return base;
          return std::clamp(value, param.minValue, param.maxValue);
       }
+
+      // --- Snapshots (docs/wasm/audio.md#snapshots-and-morphs) -------------------------------------
+
+      /** Slots of one `snapshots` module. */
+      constexpr int kMaxSceneSlots = 16;
+      /** Most controls one `snapshots` module holds; a saved patch with more keeps the first ones. */
+      constexpr int kMaxSceneTargets = 1024;
+      /**
+       * ParamChange::paramId, addressed to a `snapshots` module, of a recall made in the UI: the value
+       * is the slot. The canvas already set every control to the slot's value, so the engine takes
+       * those as the controls' own values and glides (or waits for the beat) from what it plays.
+       */
+      constexpr ParamId kSceneRecallParam = 0x700;
 
    } // namespace wasm
 } // namespace bespoke

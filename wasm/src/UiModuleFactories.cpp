@@ -20,6 +20,7 @@
 #include "BespokeWasm/modules/VisualizerPanels.h"
 #include "BespokeWasm/modules/NoteSequencerModule.h"
 #include "BespokeWasm/modules/SequencerPanels.h"
+#include "BespokeWasm/modules/SnapshotsModule.h"
 #include "BespokeWasm/modules/WasmModules.h"
 
 namespace bespoke
@@ -677,6 +678,7 @@ namespace bespoke
             { "script", createScriptUi },
             { "seaofgrain", createSeaOfGrainUi },
             { "send", createSendUi },
+            { "snapshots", createGridUi<SnapshotsModule> },
             { "spectraldisplay", createGridUi<SpectralDisplayModule> },
             { "stepsequencer", createStepSequencerUi },
             { "stereowidth", createStereoWidthUi },

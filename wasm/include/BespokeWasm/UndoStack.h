@@ -35,7 +35,22 @@ namespace bespoke
          /** Cables onto a control only. */
          float modDepth = kDefaultModDepth;
          bool modBipolar = true;
+         ModCurve modCurve = ModCurve::Linear;
       };
+
+      /** A control on the performance page, in the order shown. */
+      struct PerformancePin
+      {
+         int moduleId = -1;
+         std::string control;
+         bool wide = false;
+
+         bool operator==(const PerformancePin& other) const
+         {
+            return moduleId == other.moduleId && control == other.control && wide == other.wide;
+         }
+      };
+      constexpr size_t kMaxPerformancePins = 64;
 
       struct UndoModuleState
       {
@@ -64,8 +79,10 @@ namespace bespoke
             MoveModule,
             /** "enabled" / "minimized" (before/after as 0 or 1) or "title" (beforeText/afterText). */
             SetAttribute,
-            /** A modulation cable's depth (before/after) and polarity (beforeBipolar/afterBipolar). */
+            /** A modulation cable's depth (before/after), polarity and curve. */
             SetModulation,
+            /** The pinned controls of the performance page. */
+            SetPins,
             Group,
          };
 
@@ -89,6 +106,10 @@ namespace bespoke
          std::string afterText;
          bool beforeBipolar = true;
          bool afterBipolar = true;
+         ModCurve beforeCurve = ModCurve::Linear;
+         ModCurve afterCurve = ModCurve::Linear;
+         std::vector<PerformancePin> pinsBefore;
+         std::vector<PerformancePin> pinsAfter;
          float fromX = 0.0f;
          float fromY = 0.0f;
          float toX = 0.0f;
@@ -156,6 +177,18 @@ namespace bespoke
             return command;
          }
 
+         /** SetModulation that changes nothing yet: set the `after` fields that differ. */
+         static UndoCommand modulation(const UndoConnection& connection)
+         {
+            UndoCommand command;
+            command.kind = Kind::SetModulation;
+            command.connection = connection;
+            command.before = command.after = connection.modDepth;
+            command.beforeBipolar = command.afterBipolar = connection.modBipolar;
+            command.beforeCurve = command.afterCurve = connection.modCurve;
+            return command;
+         }
+
          static UndoCommand cable(Kind kind, const UndoConnection& connection)
          {
             UndoCommand command;
@@ -206,6 +239,7 @@ namespace bespoke
                {
                   last.after = command.after;
                   last.afterBipolar = command.afterBipolar;
+                  last.afterCurve = command.afterCurve;
                   last.stamp = command.stamp;
                   return;
                }

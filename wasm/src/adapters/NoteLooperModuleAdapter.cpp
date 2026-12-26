@@ -15,9 +15,9 @@ namespace bespoke
       {
          constexpr ParamDescriptor kParams[] = {
             { .id = 0, .name = "bars", .minValue = 1.0f, .maxValue = 8.0f, .defaultValue = 1.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, bars), .flags = kParamClamp, .label = "Bars" },
-            { .id = 1, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, write), .flags = kParamClamp, .label = "Write" },
+            { .id = 1, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, write), .flags = kParamClamp | kParamCommand, .label = "Write" },
             { .id = 2, .name = "mute", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(NoteLooperParams, mute), .flags = kParamClamp, .label = "Del / mute" },
-            { .id = 3, .name = "clear", .minValue = 0.0f, .maxValue = 1000000.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, clear), .flags = kParamClamp, .label = "Clear", .display = ParamDisplay::Hidden },
+            { .id = 3, .name = "clear", .minValue = 0.0f, .maxValue = 1000000.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(NoteLooperParams, clear), .flags = kParamClamp | kParamCommand, .label = "Clear", .display = ParamDisplay::Hidden },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 

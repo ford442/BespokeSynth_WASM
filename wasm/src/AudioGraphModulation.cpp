@@ -45,6 +45,21 @@ namespace bespoke
          }
       }
 
+      void AudioGraphEngine::accumulateRoute(float* dst, const PlanParamRoute& route, float depth, int numSamples)
+      {
+         float scale = 1.0f;
+         float offset = 0.0f;
+         routeMapping(route, scale, offset);
+         const auto curve = static_cast<ModCurve>(route.curve);
+         if (curve == ModCurve::Linear)
+         {
+            accumulateSignal(dst, route.source, scale * depth, offset * depth, numSamples);
+            return;
+         }
+         for (int i = 0; i < numSamples; ++i)
+            dst[i] += depth * shapeModulation(curve, signalSample(route.source, i, numSamples) * scale + offset);
+      }
+
       float AudioGraphEngine::routeDepth(const AudioProcessPlan& plan, uint32_t routeIndex) const
       {
          if (mRouteDepthsLive && routeIndex < mRouteDepth.size())
@@ -181,11 +196,7 @@ namespace bespoke
                   const PlanParamRoute& route = plan.paramRoutes[j];
                   if (route.paramId != first.paramId || !route.source.valid())
                      continue;
-                  float scale = 1.0f;
-                  float offset = 0.0f;
-                  routeMapping(route, scale, offset);
-                  const float depth = routeDepth(plan, j);
-                  accumulateSignal(signal, route.source, scale * depth, offset * depth, numSamples);
+                  accumulateRoute(signal, route, routeDepth(plan, j), numSamples);
                }
                const PieceRamp* ramp = pieceRampFor(nodeIndex, param.offset);
                for (int k = 0; k < numSamples; ++k)
@@ -211,7 +222,7 @@ namespace bespoke
                routeMapping(route, scale, offset);
                const float raw =
                (route.flags & kPlanRouteHeld) != 0 ? mRouteHeld[j] : signalSample(route.source, 0, numSamples);
-               amount += routeDepth(plan, j) * (raw * scale + offset);
+               amount += routeDepth(plan, j) * shapeModulation(static_cast<ModCurve>(route.curve), raw * scale + offset);
             }
             writeParam(params, param, modulateParamValue(param, base, amount));
          }

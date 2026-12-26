@@ -19,7 +19,7 @@ namespace bespoke
          constexpr ParamDescriptor kParams[] = {
             { .id = 0, .name = "interval", .minValue = 0.0f, .maxValue = 7.0f, .defaultValue = 4.0f, .kind = ParamKind::IntRound, .offset = offsetof(PlaySequencerParams, interval), .flags = kParamClamp, .label = "Interval", .choices = kIntervalNames },
             { .id = 1, .name = "measures", .minValue = 0.0f, .maxValue = 4.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(PlaySequencerParams, measures), .flags = kParamClamp, .label = "Measures", .choices = kMeasureNames },
-            { .id = 2, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(PlaySequencerParams, write), .flags = kParamClamp, .label = "Write" },
+            { .id = 2, .name = "write", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(PlaySequencerParams, write), .flags = kParamClamp | kParamCommand, .label = "Write" },
             { .id = 3, .name = "noterepeat", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(PlaySequencerParams, noteRepeat), .flags = kParamClamp, .label = "Note repeat" },
             { .id = 4, .name = "sustain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(PlaySequencerParams, sustain), .flags = kParamClamp, .label = "Sustain" },
             { .id = 5, .name = "velocity", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(PlaySequencerParams, velocity), .flags = kParamClamp, .label = "Velocity" },

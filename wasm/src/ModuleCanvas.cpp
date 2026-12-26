@@ -380,6 +380,7 @@ namespace bespoke
          UndoConnection cable{ conn.sourceModuleId, conn.sourcePortIndex, conn.destModuleId, conn.destPortIndex };
          cable.modDepth = conn.modDepth;
          cable.modBipolar = conn.modBipolar;
+         cable.modCurve = conn.modCurve;
          return cable;
       }
 
@@ -414,6 +415,7 @@ namespace bespoke
          conn.destPortIndex = destPort;
          conn.modDepth = std::isfinite(cable.modDepth) ? std::clamp(cable.modDepth, -1.0f, 1.0f) : kDefaultModDepth;
          conn.modBipolar = cable.modBipolar;
+         conn.modCurve = cable.modCurve;
 
          // Color based on port type
          const Module* srcMod = std::as_const(*this).getModule(sourceId);
@@ -609,6 +611,7 @@ namespace bespoke
          snapshot.scale = mScale;
          snapshot.midiCcMap = mMidiCcMap;
          snapshot.midiNoteChannel = mMidiNoteChannel;
+         snapshot.pins = pins();
          snapshot.modules.reserve(mModules.size());
          snapshot.connections.reserve(mConnections.size());
 
@@ -721,6 +724,21 @@ namespace bespoke
                recordLocked(UndoCommand::cable(UndoCommand::Kind::Connect, cable));
          }
          refreshPlaceholderBadgesLocked();
+         for (const auto& [id, module] : mModules)
+         {
+            if (SnapshotsModule* snapshots = snapshotsLocked(id))
+               snapshots->remapModules(idMap, false);
+         }
+         mPins.clear();
+         for (PerformancePin pin : snapshot.pins)
+         {
+            const auto id = idMap.find(pin.moduleId);
+            if (id == idMap.end() || mPins.size() >= kMaxPerformancePins)
+               continue;
+            pin.moduleId = id->second;
+            if (isPinnableLocked(pin.moduleId, pin.control) && !isPinned(pin.moduleId, pin.control))
+               mPins.push_back(std::move(pin));
+         }
 
          // Stack modules in the order the patch lists them (its saved z-order); anything it does
          // not mention (Transport / Scale in an old patch) stays underneath.

@@ -165,6 +165,8 @@ namespace bespoke
 
       /** Audio outputs an adapter may declare beyond its first (WasmAudioProcessContext::auxOutputs). */
       constexpr int kMaxAuxAudioOutputs = 3;
+      /** Modulation outputs an adapter may declare beyond its first (WasmAudioProcessContext::auxModulation). */
+      constexpr int kMaxAuxModulationOutputs = 7;
 
       struct WasmAudioProcessContext
       {
@@ -194,6 +196,12 @@ namespace bespoke
           */
          float* const* auxOutputs = nullptr;
          int auxOutputCount = 0;
+         /**
+          * Modulation outputs after the first (a macro's knobs 2 to 8), zeroed; the first is the buffer
+          * processMono is given. Null when the adapter has one.
+          */
+         float* const* auxModulation = nullptr;
+         int auxModulationCount = 0;
          bool hasNoteCable = false;
          bool hasPulseCable = false;
          bool hasAudioInput = false;

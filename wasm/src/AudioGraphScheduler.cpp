@@ -486,6 +486,7 @@ namespace bespoke
             {
                mBeatPosition = 0.0;
                mPublishedBeat.store(0.0, std::memory_order_relaxed);
+               releaseScenes(graph);
                resetEventSourceState();
                flushMidiOutHeld();
                mTransportWasPlaying = false;
@@ -533,6 +534,8 @@ namespace bespoke
             // transport) are folded in now, then go out as one event per key.
             absorbQueuedNotesWhileStopped();
             mTransportWasPlaying = true;
+            releaseScenes(graph); // a host that stops calling this with the transport did not see the stop
+            settleSmoothers(graph);
             mControlPhase = 0; // the control grid starts at Play
             clearFeedbackLines(); // a loop starts from silence, not from where it was stopped
          }

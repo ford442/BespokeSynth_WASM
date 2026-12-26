@@ -107,6 +107,7 @@ namespace bespoke
          // The next block re-adopts its snapshot; queued changes stay (they are newer than it).
          mAdoptedGraph = nullptr;
          mLiveParamsValid = false;
+         forgetScenes();
          mRecentParamCount = 0;
          for (auto& smoother : mScratch->smoothers)
             smoother.active = false;
@@ -137,6 +138,12 @@ namespace bespoke
          resolveSignalTaps();
 
          const AudioProcessPlan& plan = graph.processPlan;
+         // A patch that outgrew the slots the host asked for (a macro has eight) gets more here.
+         if (mPreparedBlockSize > 0 &&
+             (plan.bufferSlotCount > mPreparedAudioSlots || plan.modulationSlotCount > mPreparedModulationSlots))
+            prepareForBlock(mPreparedBlockSize, std::max(mPreparedAudioSlots, plan.bufferSlotCount + 8),
+                            std::max(mPreparedModulationSlots, plan.modulationSlotCount + 8));
+         prepareScenes(graph);
          const size_t perSource = static_cast<size_t>(kMaxNoteEventsPerBlock);
          growTo(mNoteSourceScratch, plan.noteSourcePlans.size() * perSource);
          growTo(mNoteSourceCounts, plan.noteSourcePlans.size());
@@ -329,7 +336,7 @@ namespace bespoke
 
       bool prepareSnapshotForOffline(AudioGraphSnapshot& graph, std::string& error)
       {
-         graph.generation = 0; // untracked
+         graph.generation = 1; // tracked: morphs move the live params (the engine is new, so any value will do)
          graph.transportPlaying = true;
          if (graph.transportBPM <= 0.0f)
             graph.transportBPM = 120.0f;

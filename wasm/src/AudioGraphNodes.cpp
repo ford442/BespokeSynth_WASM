@@ -86,54 +86,89 @@ namespace bespoke
                             static_cast<int>(plan.noteSourcePlans.size()),
                             static_cast<int>(plan.pulseSourceNodeIndices.size()) };
 
-         // Emitters run over the whole piece and stamp each event with its frame.
-         runPulseSources(piece);
+         std::fill_n(mPulseSourceCounts.begin(), piece.pulseSourceCount, 0);
+         std::fill_n(mNoteSourceCounts.begin(), piece.noteSourceCount, 0);
+         const bool scenes = mScenesReady && !mSceneBanks.empty();
+         if (scenes)
+            beginScenePiece(piece); // reads the performance notes as played, before the scale snaps them
          // Performance notes are snapped once, before processors and audio modules read them.
          quantizeNotes(graph, mScratch->midiNoteScratch.data(), mMidiNoteCount);
-         runNoteSources(piece);
-
-         // Modules then run in sub-pieces that start where events do, so a note starts on its frame.
-         int splits[kMaxEventSplits];
-         const int splitCount = eventSplitFrames(piece, splits, kMaxEventSplits);
-         int from = 0;
-         for (int k = 0; k <= splitCount; ++k)
+         if (scenes)
          {
-            const int to = k < splitCount ? splits[k] : numSamples;
-            if (to <= from)
-               continue;
-            const int frames = to - from;
-            advanceSmoothers(graph, frames, sampleRate);
-            if (mLiveInput)
-               InputAudioBus::instance().consume(mInputScratch.data(), frames);
-            else
-               std::fill_n(mInputScratch.data(), frames, 0.0f);
-            const Piece sub{ graph,
-                             plan,
-                             offset + from,
-                             frames,
-                             sampleRate,
-                             bpm,
-                             beatStart + static_cast<double>(from) * beatsPerFrame,
-                             beatStart + static_cast<double>(to) * beatsPerFrame,
-                             mAudioTimeSeconds,
-                             piece.noteSourceCount,
-                             piece.pulseSourceCount,
-                             from,
-                             // The last sub-piece also takes anything stamped past the end.
-                             k < splitCount ? to : std::numeric_limits<int>::max() };
-            runSteps(sub);
-            writeHostOutput(sub, output, hostChannels);
-            mAudioTimeSeconds += static_cast<double>(frames) / sampleRate;
-            from = to;
+            // What triggers recalls runs first, so the rest can start over at the frames they fall on.
+            runPulseSources(piece, piece, true);
+            runNoteSources(piece, piece, true);
+            collectSceneEvents(piece);
          }
+
+         // One part, the whole piece, unless a recall or a morph's switch falls inside it: the
+         // emitters after that frame then play with the new values.
+         int partFrom = 0;
+         double partBeat = beatStart;
+         while (partFrom < numSamples)
+         {
+            int partTo = numSamples;
+            double partEndBeat = beatEnd;
+            if (scenes)
+            {
+               runSceneEvents(piece, partFrom, partBeat);
+               partTo = nextSceneFrame(piece, partFrom, partEndBeat);
+            }
+            // Emitters run over the whole part and stamp each event with its frame.
+            Piece part = piece;
+            part.offset = offset + partFrom;
+            part.numSamples = partTo - partFrom;
+            part.beatStart = partBeat;
+            part.beatEnd = partEndBeat;
+            part.eventFrom = partFrom;
+            part.eventTo = partTo < numSamples ? partTo : std::numeric_limits<int>::max();
+            runPulseSources(piece, part, false);
+            runNoteSources(piece, part, false);
+
+            // Modules then run in sub-pieces that start where events do, so a note starts on its frame.
+            int splits[kMaxEventSplits];
+            const int splitCount = eventSplitFrames(piece, partFrom, partTo, splits, kMaxEventSplits);
+            int from = partFrom;
+            for (int k = 0; k <= splitCount; ++k)
+            {
+               const int to = k < splitCount ? splits[k] : partTo;
+               if (to <= from)
+                  continue;
+               const int frames = to - from;
+               Piece sub = piece;
+               sub.offset = offset + from;
+               sub.numSamples = frames;
+               sub.beatStart = beatStart + static_cast<double>(from) * beatsPerFrame;
+               sub.beatEnd = beatStart + static_cast<double>(to) * beatsPerFrame;
+               sub.startSeconds = mAudioTimeSeconds;
+               sub.eventFrom = from;
+               // The last sub-piece also takes anything stamped past the end.
+               sub.eventTo = to < numSamples ? to : std::numeric_limits<int>::max();
+               advanceSmoothers(graph, frames, sampleRate);
+               if (scenes)
+                  advanceScenes(sub, frames, kControlPeriodFrames - mControlPhase - from);
+               if (mLiveInput)
+                  InputAudioBus::instance().consume(mInputScratch.data(), frames);
+               else
+                  std::fill_n(mInputScratch.data(), frames, 0.0f);
+               runSteps(sub);
+               writeHostOutput(sub, output, hostChannels);
+               mAudioTimeSeconds += static_cast<double>(frames) / sampleRate;
+               from = to;
+            }
+            partFrom = partTo;
+            partBeat = partEndBeat;
+         }
+         if (scenes)
+            publishSceneTaps(piece);
       }
 
-      int AudioGraphEngine::eventSplitFrames(const Piece& piece, int* frames, int max) const
+      int AudioGraphEngine::eventSplitFrames(const Piece& piece, int from, int to, int* frames, int max) const
       {
          int count = 0;
          auto add = [&](int frame)
          {
-            if (frame <= 0 || frame >= piece.numSamples)
+            if (frame <= from || frame >= to)
                return;
             int at = count;
             while (at > 0 && frames[at - 1] > frame)
@@ -206,6 +241,16 @@ namespace bespoke
          if (!buffer)
             return;
          std::memset(buffer, 0, static_cast<size_t>(numSamples) * sizeof(float));
+         float* auxModulation[kMaxAuxModulationOutputs] = {};
+         int auxCount = 0;
+         for (int output = 1; output < step.modulationOutputs && auxCount < kMaxAuxModulationOutputs; ++output)
+         {
+            float* aux = modulationSlotBuffer(step.outBufferSlot + output, numSamples);
+            if (!aux)
+               break;
+            std::memset(aux, 0, static_cast<size_t>(numSamples) * sizeof(float));
+            auxModulation[auxCount++] = aux;
+         }
          const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(step.typeIndex);
          void* state = nullptr;
          if (!adapter)
@@ -224,12 +269,17 @@ namespace bespoke
          if (step.hasPulseCable)
             mergePulses(piece, step.pulseSources, piece.pulseSourceCount, context.pulses, context.pulseCount);
          context.modulationBuffer = sumModulation(piece, step);
+         context.auxModulation = auxCount > 0 ? auxModulation : nullptr;
+         context.auxModulationCount = auxCount;
          const void* params = paramsForPiece(piece, step.nodeIndex, node, *adapter, &context);
          adapter->processMono(state, params, buffer, context);
          clearParamSignals(piece, step.nodeIndex);
          if (signalsWatched() && signalHeadOf(step.nodeIndex, node.id) >= 0)
          {
             captureSignal(step.nodeIndex, node.id, SignalTapKind::Modulation, 0, buffer, nullptr, numSamples);
+            for (int aux = 0; aux < auxCount; ++aux)
+               captureSignal(step.nodeIndex, node.id, SignalTapKind::Modulation, aux + 1, auxModulation[aux], nullptr,
+                             numSamples);
             captureSignalPhase(step.nodeIndex, node.id, adapter->tapPhase(state, params, piece.beatEnd));
          }
          sampleHeldRoutes(piece, step);

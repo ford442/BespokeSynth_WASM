@@ -97,7 +97,7 @@ namespace bespoke
          int32_t destNodeIndex = -1;
          uint16_t paramId = 0;
          uint8_t flags = 0;
-         uint8_t pad = 0;
+         uint8_t curve = 0; // ModCurve
          float depth = 0.0f; // the snapshot's depth; ParamChange kModDepthParamBase + ordinal updates it live
       };
 
@@ -144,8 +144,10 @@ namespace bespoke
          int typeIndex = -1;
          WasmAudioRole audioRole = WasmAudioRole::None;
          PlanStepKind kind = PlanStepKind::Audio;
-         /** Audio: the buffer slot of the first Audio output. Modulation: the modulation slot. */
+         /** Audio: the buffer slot of the first Audio output. Modulation: the first output's modulation slot. */
          int outBufferSlot = -1;
+         /** Modulation outputs, in consecutive modulation slots from outBufferSlot (0 for an audio step). */
+         int modulationOutputs = 0;
          PlanRange auxOutputs; // auxOutputSlots: the 2nd, 3rd... Audio outputs (send)
          PlanRange audioInputs; // audioInputSlots / audioInputPorts / audioInputMix
          PlanRange modulationSources; // modulationInputs: cables into Modulation ports, summed
@@ -179,6 +181,21 @@ namespace bespoke
           * ends in a processor: the processor's output is what the patch plays.
           */
          bool reportsToMidiOut = true;
+         /**
+          * A `snapshots` module hears this emitter, directly or through others. It runs before the
+          * rest, so a recall it triggers changes the other emitters from that very frame.
+          */
+         bool feedsScenes = false;
+      };
+
+      /** The Note and Pulse cables into one `snapshots` module (parallel to AudioGraphSnapshot::sceneBanks). */
+      struct SceneSourcePlan
+      {
+         PlanRange noteSources; // noteScratchSlots / notePortFilters
+         PlanRange pulseSources; // pulseScratchSlots
+         bool hasNoteCable = false;
+         bool hasPulseCable = false;
+         uint8_t pad[2] = {};
       };
 
       struct AudioProcessPlan
@@ -235,6 +252,7 @@ namespace bespoke
          /** Largest param table of a modulated node, and most kParamAudioRate controls modulated on one. */
          int maxModulatedParams = 0;
          int maxAudioRateParams = 0;
+         std::vector<SceneSourcePlan> sceneSources; // parallel to AudioGraphSnapshot::sceneBanks
 
          std::span<const int> slice(const std::vector<int>& list, PlanRange range) const
          {
@@ -289,11 +307,36 @@ namespace bespoke
          NoteFrequencyTable noteFrequency{};
       };
 
+      /** The slots of one enabled `snapshots` module. */
+      struct SceneBank
+      {
+         int32_t moduleId = -1;
+         int32_t nodeIndex = -1;
+         PlanRange targets; // sceneTargets
+         /** First of targets.count * kMaxSceneSlots entries of sceneValues: a row of slots per target. */
+         uint32_t valueBegin = 0;
+         uint32_t filledSlots = 0; // bit per slot
+      };
+
+      /** A control a bank's slots hold a value for. Each bank's are sorted by module, then control. */
+      struct SceneTarget
+      {
+         int32_t moduleId = -1;
+         uint16_t paramId = 0;
+         uint16_t pad = 0;
+      };
+
+      inline bool sceneTargetBefore(const SceneTarget& a, const SceneTarget& b)
+      {
+         return a.moduleId != b.moduleId ? a.moduleId < b.moduleId : a.paramId < b.paramId;
+      }
+
       struct AudioGraphSnapshot
       {
          /**
           * Topology publish counter (ModuleCanvas). The engine re-reads the param arena only when it
-          * changes; 0 marks an untracked snapshot (tests, offline), read afresh every block.
+          * changes; 0 marks an untracked snapshot (tests), read afresh every block: no param change,
+          * recall or morph applies to it.
           */
          uint64_t generation = 0;
          /** Last ParamChange::seq reflected in paramArena; later queued changes still apply. */
@@ -304,6 +347,9 @@ namespace bespoke
          std::vector<AudioGraphNode> nodes;
          std::vector<AudioGraphConnection> connections;
          std::vector<uint8_t> paramArena;
+         std::vector<SceneBank> sceneBanks;
+         std::vector<SceneTarget> sceneTargets;
+         std::vector<float> sceneValues; // NaN: the slot does not hold that control
          AudioProcessPlan processPlan;
 
          const void* paramsFor(const AudioGraphNode& node) const

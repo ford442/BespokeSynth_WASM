@@ -30,6 +30,7 @@ namespace bespoke
                   modules.push_back(command.moduleId);
                   return true;
                case UndoCommand::Kind::MoveModule:
+               case UndoCommand::Kind::SetPins:
                   return true;
                case UndoCommand::Kind::SetAttribute:
                   // Bypass changes what the graph contains; minimize and title are UI only.
@@ -168,9 +169,13 @@ namespace bespoke
                      continue;
                   conn.modDepth = forward ? command.after : command.before;
                   conn.modBipolar = forward ? command.afterBipolar : command.beforeBipolar;
+                  conn.modCurve = forward ? command.afterCurve : command.beforeCurve;
                }
                break;
             }
+            case UndoCommand::Kind::SetPins:
+               mPins = forward ? command.pinsAfter : command.pinsBefore;
+               break;
             case UndoCommand::Kind::SetControl:
                if (Module* module = getModule(command.moduleId))
                   module->setControlValue(command.control, forward ? command.after : command.before);

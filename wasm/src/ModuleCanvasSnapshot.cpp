@@ -98,7 +98,7 @@ namespace bespoke
                   continue;
                audioConn.destPortType = PortType::Modulation;
                audioConn.modDepth = conn.modDepth;
-               audioConn.modFlags = conn.modBipolar ? kModRouteBipolar : kModRouteNoFlags;
+               audioConn.modFlags = modRouteFlags(conn.modBipolar, conn.modCurve);
             }
             else
             {
@@ -108,6 +108,7 @@ namespace bespoke
             }
             snapshot.connections.push_back(audioConn);
          }
+         appendScenesLocked(snapshot);
       }
 
       std::map<std::string, float> ModuleCanvas::moduleControlMap(const Module& module) const
@@ -145,6 +146,11 @@ namespace bespoke
                                                   line.destModuleId == conn.destModuleId &&
                                                   line.destPortIndex == conn.destPortIndex;
                                         });
+         }
+         for (const auto& [id, module] : mModules)
+         {
+            if (SnapshotsModule* snapshots = snapshotsLocked(id))
+               snapshots->setLeftOutCount(static_cast<int>(sceneLeftOutLocked(*snapshots).size()));
          }
          snapshot.generation = ++mGeneration;
          snapshot.paramSeq = mParamSeq;
