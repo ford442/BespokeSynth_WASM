@@ -40,6 +40,29 @@ namespace bespoke
          return kInputs;
       }
 
+      float AdsrModuleAdapter::tapPhase(const void* runtimeState, const void* paramsPtr, double beat) const
+      {
+         (void)beat;
+         if (!runtimeState || !paramsPtr)
+            return -1.0f;
+         const auto& state = *static_cast<const AdsrAdapterRuntimeState*>(runtimeState);
+         const float sustain = std::max(0.0f, std::min(1.0f, static_cast<const AdsrParams*>(paramsPtr)->sustain));
+         const float level = std::max(0.0f, std::min(1.0f, state.level));
+         switch (state.stage)
+         {
+            case AdsrAdapterRuntimeState::Stage::Attack:
+               return 0.25f * level;
+            case AdsrAdapterRuntimeState::Stage::Decay:
+               return 0.25f + 0.25f * (sustain < 1.0f ? std::min(1.0f, (1.0f - level) / (1.0f - sustain)) : 1.0f);
+            case AdsrAdapterRuntimeState::Stage::Sustain:
+               return 0.625f;
+            case AdsrAdapterRuntimeState::Stage::Release:
+               return 0.75f + 0.25f * (sustain > 0.0f ? 1.0f - std::min(1.0f, level / sustain) : 1.0f);
+            default:
+               return -1.0f;
+         }
+      }
+
       std::span<const PortDescriptor> AdsrModuleAdapter::outputPorts() const
       {
          return kOutputs;

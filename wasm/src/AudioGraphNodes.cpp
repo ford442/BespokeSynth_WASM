@@ -432,6 +432,8 @@ namespace bespoke
                captureSignal(step.nodeIndex, node.id, SignalTapKind::Audio, aux + 1, auxChannels[aux * 2],
                              auxChannels[aux * 2 + 1], numSamples);
             }
+            if (adapter)
+               captureSignalPhase(step.nodeIndex, node.id, adapter->tapPhase(state, params, piece.beatEnd));
          }
          if (adapter && adapter->tapKind() == WasmTapKind::Audio)
          {

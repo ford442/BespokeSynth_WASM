@@ -62,12 +62,30 @@ namespace bespoke
             const float span = 1.0f - low;
             switch (static_cast<int>(hue))
             {
-               case 0: r += span; g += span * x; break;
-               case 1: r += span * x; g += span; break;
-               case 2: g += span; b += span * x; break;
-               case 3: g += span * x; b += span; break;
-               case 4: r += span * x; b += span; break;
-               default: r += span; b += span * x; break;
+               case 0:
+                  r += span;
+                  g += span * x;
+                  break;
+               case 1:
+                  r += span * x;
+                  g += span;
+                  break;
+               case 2:
+                  g += span;
+                  b += span * x;
+                  break;
+               case 3:
+                  g += span * x;
+                  b += span;
+                  break;
+               case 4:
+                  r += span * x;
+                  b += span;
+                  break;
+               default:
+                  r += span;
+                  b += span * x;
+                  break;
             }
             return Color(r, g, b, 1.0f);
          }

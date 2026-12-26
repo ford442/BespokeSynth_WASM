@@ -136,7 +136,7 @@ namespace bespoke
          static SignalTapBus bus;
          bus = SignalTapBus{};
          const int sources[] = { seqId, oscId, compId, chorusId, pannerId, lfoId };
-         const SignalTapKind kinds[] = { SignalTapKind::Note,  SignalTapKind::Audio, SignalTapKind::Audio,
+         const SignalTapKind kinds[] = { SignalTapKind::Note, SignalTapKind::Audio, SignalTapKind::Audio,
                                          SignalTapKind::Audio, SignalTapKind::Audio, SignalTapKind::Modulation };
          bus.count = 6;
          for (int i = 0; i < 6; ++i)

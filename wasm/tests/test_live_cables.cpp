@@ -97,7 +97,7 @@ namespace
       TEST("A stopped transport watches nothing", scene.canvas.signalWatches().empty() && !scene.canvas.hasLiveContent());
       const auto* cable = coreFrom(plain, *scene.canvas.getModule(scene.osc));
       TEST("A stopped cable is the plain curve", cable && cable->halfWidth == 2.5f &&
-                                                  scene.canvas.cableSignal(scene.osc, 0) == CableSignal::Plain);
+                                                 scene.canvas.cableSignal(scene.osc, 0) == CableSignal::Plain);
 
       // Taps fed while stopped (a backend that still runs) change nothing.
       scene.bus->count = 1;

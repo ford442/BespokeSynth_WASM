@@ -136,7 +136,14 @@ An adapter is the DSP of a type: `paramTable()`, ports, the POD params, runtime 
 | `Selector` | A row cut into one segment per whole value | takes the segment under it |
 | `XY` | A pad over this control (across) and the next one in the list (up) | sets both |
 
-`SliderPanelModule::layoutCells` places the widgets in `Cell`s; drawing, `controlNameAt`, `controlRect` and `controlKnob` all read those cells, so a hit lands on what is drawn (`test_panel_widgets`). A subclass that swaps `mSpecs` calls `layoutCells()` again. Compressor, chorus, distortion and waveshaper use knobs and the panner an XY pad; the hand-drawn panels (oscillator, filter, ADSR) are unchanged.
+`SliderPanelModule::layoutCells` places the widgets in `Cell`s; drawing, `controlNameAt`, `controlRect` and `controlKnob` all read those cells, so a hit lands on what is drawn (`test_panel_widgets`). A subclass that swaps `mSpecs` calls `layoutCells()` again. Compressor, chorus, distortion and waveshaper use knobs and the panner an XY pad.
+
+**Shape editors.** Two hand-drawn panels edit their shape directly, through `handleMouseDown` / `handleMouseDrag`, so a drag is one undo step like any control gesture:
+
+- **Filter**: the response over 20 Hz to 20 kHz (`FilterModule::curveRect`), with one point (`curvePoint`): across is the cutoff by ratio, up the resonance. Only the point is grabbed; the rest of the curve is still the `cutoff` control for a plain drag, MIDI learn and modulation cables.
+- **ADSR**: the envelope (`AdsrModule::graphRect`, `graphPoints`) with three handles: attack; decay across and sustain up; release. Each stretch of the envelope answers `controlNameAt` with the control that shapes it. While playing, a dot shows the envelope's position.
+
+The EQ's curve and the sampler's start, end and loop markers are still set from their rows and cells, not by dragging on the curve or waveform.
 
 **Size record (#148, DSP/UI split).** Release (`-O3`, LTO, closure, SIMD) `wasm/dist`, gzip -9, same tree before and after:
 

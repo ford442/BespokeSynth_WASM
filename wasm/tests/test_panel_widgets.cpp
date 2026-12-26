@@ -116,7 +116,7 @@ namespace
       RecordingRenderer recorder;
       panel->render(recorder, 0.0f, 0.0f, 1.0f);
       TEST("The panel draws four knobs and one switch", recorder.countQuads(ShaderKind::KnobHighlight) == 4 &&
-                                                      recorder.countQuads(ShaderKind::ToggleSwitch) == 1);
+                                                        recorder.countQuads(ShaderKind::ToggleSwitch) == 1);
 
       // A panel with no hints is rows, as before: one every kRowStep.
       const int plainId = canvas.createModule("pingpongdelay", 400, 100);
@@ -292,6 +292,139 @@ namespace
    }
 }
 
+namespace
+{
+   void testFilterCurveEditor()
+   {
+      ModuleCanvas canvas;
+      canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+      const int id = canvas.createModule("filter", 100, 100);
+      auto* filter = dynamic_cast<FilterModule*>(canvas.getModule(id));
+      TEST("The filter has its own panel", filter != nullptr);
+      if (!filter)
+         return;
+      float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f, px = 0.0f, py = 0.0f;
+      filter->curveRect(x, y, w, h);
+      filter->curvePoint(px, py);
+      TEST("The curve and its point are inside the panel",
+           x >= filter->getX() && x + w <= filter->getX() + filter->getWidth() && y + h <= filter->getY() + filter->getHeight() &&
+           px >= x && px <= x + w && py >= y && py <= y + h);
+
+      // The point is drawn where it is grabbed.
+      RecordingRenderer recorder;
+      filter->render(recorder, 0.0f, 0.0f, 1.0f);
+      bool drawnAtPoint = false;
+      for (const auto& call : recorder.calls)
+         drawnAtPoint = drawnAtPoint || (call.op == "circle" && std::fabs(call.x - px) < 0.01f && std::fabs(call.y - py) < 0.01f);
+      TEST("The point is drawn where it is hit", drawnAtPoint);
+
+      TEST("A press on the curve away from the point is still the cutoff control",
+           !filter->handleMouseDown(x + 2.0f, y + 2.0f) && filter->controlNameAt(x + 2.0f, y + 2.0f) == "cutoff");
+      TEST("A press on the point grabs it", filter->handleMouseDown(px + 1.0f, py - 1.0f));
+      // Three quarters across 20 Hz .. 20 kHz by ratio, half way up the reachable height.
+      filter->handleMouseDrag(x + w * 0.75f, y + h * 0.5f, 0.0f, 0.0f);
+      TEST("Across sets the cutoff by ratio, up the resonance",
+           std::fabs(filter->getControlValue("cutoff") - 20.0f * std::pow(1000.0f, 0.75f)) < 1.0f &&
+           std::fabs(filter->getControlValue("resonance") - 0.5f) < 0.001f);
+      filter->handleMouseDrag(x - 50.0f, y - 50.0f, 0.0f, 0.0f);
+      filter->handleMouseUp();
+      TEST("The point stops at the ends of both ranges",
+           filter->getControlValue("cutoff") == 20.0f && filter->getControlValue("resonance") == 1.0f);
+
+      // Through the canvas the drag is one undo step and reaches the engine's params.
+      canvas.setModuleControlValue(id, "cutoff", 1000.0f);
+      canvas.setModuleControlValue(id, "resonance", 0.5f);
+      const int depth = canvas.undoDepth();
+      filter->curvePoint(px, py);
+      const float top = 40.0f; // the canvas starts under its toolbar
+      canvas.onMouseDown(px, py + top, 0);
+      canvas.onMouseMove(px + 20.0f, py + top - 4.0f, px, py + top);
+      canvas.onMouseUp(px + 20.0f, py + top - 4.0f, 0);
+      TEST("Dragging the point on the canvas is one undoable edit",
+           canvas.getModule(id)->getControlValue("cutoff") > 1000.0f && canvas.undoDepth() == depth + 1);
+      canvas.undo();
+      TEST("Undo puts cutoff and resonance back",
+           std::fabs(canvas.getModule(id)->getControlValue("cutoff") - 1000.0f) < 0.01f &&
+           std::fabs(canvas.getModule(id)->getControlValue("resonance") - 0.5f) < 0.001f);
+   }
+
+   void testAdsrEditor()
+   {
+      ModuleCanvas canvas;
+      const int id = canvas.createModule("adsr", 100, 100);
+      auto* adsr = dynamic_cast<AdsrModule*>(canvas.getModule(id));
+      TEST("The ADSR has its own panel", adsr != nullptr);
+      if (!adsr)
+         return;
+      float xs[5], ys[5], gx = 0.0f, gy = 0.0f, gw = 0.0f, gh = 0.0f;
+      adsr->graphRect(gx, gy, gw, gh);
+      adsr->graphPoints(xs, ys);
+      bool ordered = xs[0] == gx && xs[4] <= gx + gw;
+      for (int i = 1; i < 5; ++i)
+         ordered = ordered && xs[i] > xs[i - 1];
+      TEST("The envelope runs left to right inside its box, with every handle apart", ordered && ys[1] < ys[2] && ys[2] == ys[3]);
+      // The graph starts below the Gate port's row, so no label is drawn over it.
+      TEST("The editor is clear of the port labels", gy > adsr->portWorldY(1) + Module::kPortRadius &&
+                                                     gy + gh < adsr->getY() + adsr->getHeight());
+
+      // Each stretch names the control that shapes it, and each control has a place for a cable to land.
+      const float midY = gy + gh * 0.5f;
+      float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+      TEST("Each stretch of the envelope is its control",
+           adsr->controlNameAt((xs[0] + xs[1]) * 0.5f, midY) == "attack" && adsr->controlNameAt((xs[1] + xs[2]) * 0.5f, midY) == "decay" &&
+           adsr->controlNameAt((xs[2] + xs[3]) * 0.5f, midY) == "sustain" && adsr->controlNameAt((xs[3] + xs[4]) * 0.5f, midY) == "release");
+      TEST("Every control has a rect", adsr->controlRect("attack", x, y, w, h) && adsr->controlRect("decay", x, y, w, h) &&
+                                       adsr->controlRect("sustain", x, y, w, h) && adsr->controlRect("release", x, y, w, h) &&
+                                       adsr->controlRect("legato", x, y, w, h));
+
+      RecordingRenderer recorder;
+      adsr->render(recorder, 0.0f, 0.0f, 1.0f);
+      int handles = 0;
+      for (const auto& call : recorder.calls)
+      {
+         for (const int point : { 1, 2, 4 })
+            handles += call.op == "circle" && std::fabs(call.x - xs[point]) < 0.01f && std::fabs(call.y - ys[point]) < 0.01f ? 1 : 0;
+      }
+      TEST("The three handles are drawn where they are grabbed (fill and outline)", handles == 6);
+
+      TEST("A press between the handles is not a grab", !adsr->handleMouseDown((xs[2] + xs[3]) * 0.5f, ys[2] - 12.0f));
+      const float attack = adsr->getControlValue("attack");
+      TEST("The attack handle can be grabbed", adsr->handleMouseDown(xs[1], ys[1]));
+      adsr->handleMouseDrag(xs[1] + 10.0f, ys[1] + 30.0f, 0.0f, 0.0f);
+      adsr->handleMouseUp();
+      TEST("Dragging it right lengthens the attack and nothing else",
+           adsr->getControlValue("attack") > attack * 2.0f && adsr->getControlValue("sustain") == 0.7f &&
+           adsr->getControlValue("decay") == 120.0f);
+
+      adsr->graphPoints(xs, ys);
+      adsr->handleMouseDown(xs[2], ys[2]);
+      adsr->handleMouseDrag(xs[2] - 6.0f, ys[0] - (ys[0] - ys[1]) * 0.25f, 0.0f, 0.0f);
+      adsr->handleMouseUp();
+      TEST("The middle handle sets decay across and sustain up",
+           adsr->getControlValue("decay") < 120.0f && std::fabs(adsr->getControlValue("sustain") - 0.25f) < 0.001f);
+
+      adsr->graphPoints(xs, ys);
+      adsr->handleMouseDown(xs[4], ys[4]);
+      adsr->handleMouseDrag(gx + gw + 200.0f, ys[4], 0.0f, 0.0f);
+      adsr->handleMouseUp();
+      adsr->graphPoints(xs, ys);
+      TEST("The release handle stops at the top of its range, still inside the box",
+           std::fabs(adsr->getControlValue("release") - 4000.0f) < 0.5f && xs[4] <= gx + gw + 0.01f);
+
+      // While it plays, a dot shows where the envelope is: half way down the decay here.
+      adsr->setLivePhase(0.375f);
+      RecordingRenderer live;
+      adsr->render(live, 0.0f, 0.0f, 1.0f);
+      bool dot = false;
+      for (const auto& call : live.calls)
+      {
+         dot = dot || (call.op == "circle" && std::fabs(call.x - (xs[1] + xs[2]) * 0.5f) < 0.01f &&
+                       std::fabs(call.y - (ys[1] + ys[2]) * 0.5f) < 0.01f);
+      }
+      TEST("A playing envelope shows its position on the shape", dot && live.count("circle") == recorder.count("circle") + 1);
+   }
+}
+
 void test_panel_widgets()
 {
    printf("\n=== Panel widgets and themes ===\n");
@@ -300,4 +433,6 @@ void test_panel_widgets()
    testXYPad();
    testThemes();
    testTitleIsCentred();
+   testFilterCurveEditor();
+   testAdsrEditor();
 }

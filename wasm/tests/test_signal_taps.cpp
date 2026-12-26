@@ -222,7 +222,7 @@ namespace
       const std::vector<float> ra = a.render(24000);
       const std::vector<float> rb = b.render(24000);
       TEST("A watched patch renders bit-identical audio", ra.size() == rb.size() &&
-                                                         std::memcmp(ra.data(), rb.data(), ra.size() * sizeof(float)) == 0);
+                                                          std::memcmp(ra.data(), rb.data(), ra.size() * sizeof(float)) == 0);
       float peak = 0.0f;
       for (float s : ra)
          peak = std::max(peak, std::fabs(s));
