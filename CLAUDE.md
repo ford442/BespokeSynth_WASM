@@ -53,7 +53,7 @@ npm run test:glsl          # generated GLSL is current
 
 Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftShader Vulkan),
 `firefox` (headed, under `xvfb-run`) and `webkit`. `render-baselines.spec.ts` compares
-`?renderTest=1/2/3` against `tests/fixtures/render-baseline-*.png`; refresh with
+`?renderTest=1/2/3/4` against `tests/fixtures/render-baseline-*.png`; refresh with
 `UPDATE_RENDER_BASELINES=1` ([gpu-testing.md](docs/wasm/gpu-testing.md#pixel-baselines)).
 
 ## Rules
@@ -72,13 +72,21 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 - An offline render uses `prepareSnapshotForOffline` and `setLiveInput(false)`: it must not touch
   what is playing.
 - Don't infer "audio works" from a backend having started: ask `src/audio/audioStatus.ts`.
+- Signal taps (`SignalTaps.h`) are read-only and cost nothing unwatched: capture goes through
+  `captureSignal*`, never allocates, and never changes a sample (`test_signal_taps`). Only outputs
+  with a cable on screen are watched. A module that has a cycle to show implements `tapPhase`.
 
 ### Canvas, patches and UI
 
 - New canvas edits go through `createModule` / `deleteModule` / `connectModules` /
   `setModuleControlValue` (or record a command) so they can be undone.
 - Hit tests and drawing share geometry (`zOrder()`, `CableCurve`, `Module::portWorldX/Y`,
-  `Module::controlRect`); keep them shared.
+  `Module::controlRect`, `SliderPanelModule` cells); keep them shared.
+- A generated panel's widgets come from `ParamDescriptor::widget`; don't draw controls by hand in a
+  `SliderPanelModule` subclass. Colours come from `UITheme` (the active theme), sizes from its type
+  and spacing scales; a new themed colour is a `ThemeColorId` slot with a row in every preset.
+- Live drawing (cables, modulation marks, playheads) happens only while the transport plays and
+  Cable activity is not Off: a stopped patch draws plain cables and asks for no frames.
 - A new module has a description and a tooltip per control (`scripts/bake_module_help.py --check`).
 - Every way of replacing the patch goes through `PatchSessionController`; don't call
   `bespoke_load_state_json` from UI code. Save and auto-save write only to `session.id`.
@@ -124,7 +132,7 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 | Renderers, audio threading, heap, patches, debugging | [runtime-notes.md](docs/wasm/runtime-notes.md) |
 | Header, export, accessibility | [app-shell.md](docs/wasm/app-shell.md) |
 | Audio graph | [audio.md](docs/wasm/audio.md), [wasm-audio.md](docs/wasm-audio.md) |
-| MIDI, QWERTY, MPE, undo, canvas editing | [live-instrument.md](docs/wasm/live-instrument.md) |
+| MIDI, QWERTY, MPE, undo, canvas editing, live cables | [live-instrument.md](docs/wasm/live-instrument.md) |
 | Sessions, recovery, share links | [patches-and-sessions.md](docs/wasm/patches-and-sessions.md) |
 | Samples, recording | [samples.md](docs/wasm/samples.md) |
 | Adding modules | [module-porting.md](docs/wasm/module-porting.md) |
