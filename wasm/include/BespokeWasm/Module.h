@@ -111,6 +111,18 @@ namespace bespoke
           * the module shows no such control. The default scans controlNameAt over the body.
           */
          virtual bool controlRect(const std::string& name, float& x, float& y, float& w, float& h) const;
+         /**
+          * A control drawn as a knob: its centre and radius in world units. The canvas then draws a
+          * modulation's range and live value as a ring around it, not as a bar under controlRect.
+          */
+         virtual bool controlKnob(const std::string& name, float& cx, float& cy, float& radius) const
+         {
+            (void)name;
+            (void)cx;
+            (void)cy;
+            (void)radius;
+            return false;
+         }
          /** UI range for `name`; false lets the canvas use its fallback table. */
          virtual bool controlRange(const std::string& name, float& minValue, float& maxValue) const
          {
@@ -143,6 +155,14 @@ namespace bespoke
           */
          virtual bool absorbTap(const ModuleTap& /*tap*/) { return false; }
 
+         /**
+          * Where the module is in its cycle while it plays, 0..1 (WasmModuleAdapter::tapPhase), from
+          * the canvas once per host frame; negative when stopped or not watched. Panels that have
+          * something to move (an LFO's dot, a sequencer's step) draw from livePhase().
+          */
+         void setLivePhase(float phase) { mLivePhase = phase; }
+         float livePhase() const { return mLivePhase; }
+
          virtual bool handleMouseDown(float /*worldX*/, float /*worldY*/) { return false; }
          virtual bool handleMouseDrag(float /*worldX*/, float /*worldY*/, float /*dx*/, float /*dy*/) { return false; }
          virtual void handleMouseUp() {}
@@ -168,6 +188,7 @@ namespace bespoke
          bool mEnabled;
          bool mMinimized;
          bool mStemArmed = false;
+         float mLivePhase = -1.0f;
          std::vector<Port> mInputs;
          std::vector<Port> mOutputs;
          std::string mTitle;

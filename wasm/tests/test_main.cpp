@@ -65,6 +65,8 @@ int main()
    test_golden_wave5();
    test_engine_foundation();
    test_widget_painter();
+   test_live_cables();
+   test_panel_widgets();
    test_fft();
    test_fft_benchmark();
    test_catalog_wave4_registration();
@@ -103,6 +105,7 @@ int main()
    test_modulation();
    test_feedback();
    test_stems();
+   test_signal_taps();
    test_param_ramps();
    test_latency();
    test_sound_quality();

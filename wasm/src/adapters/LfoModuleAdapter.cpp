@@ -60,6 +60,13 @@ namespace bespoke
          return {};
       }
 
+      float LfoModuleAdapter::tapPhase(const void* runtimeState, const void* params, double beat) const
+      {
+         (void)params;
+         (void)beat;
+         return runtimeState ? static_cast<const LfoAdapterRuntimeState*>(runtimeState)->phase / kTwoPi : -1.0f;
+      }
+
       std::span<const PortDescriptor> LfoModuleAdapter::outputPorts() const
       {
          return kOutputs;

@@ -550,7 +550,17 @@ namespace bespoke
             const ParamTable table = adapter ? adapter->paramTable() : ParamTable{};
             const ParamId id = paramIdOfPort(conn.destPortIndex);
             if (!dest.isMinimized() && id < table.size() && dest.controlRect(table[id].name, cx, cy, cw, ch))
+            {
                cy += ch * 0.5f;
+               // A knob can sit anywhere in its grid: its cable ends on the module's edge, level with
+               // it, where it can be seen (the ring around the knob says which one it moves).
+               float knobX = 0.0f, knobY = 0.0f, knobR = 0.0f;
+               if (dest.controlKnob(table[id].name, knobX, knobY, knobR))
+               {
+                  cx = dest.getX();
+                  cy = knobY;
+               }
+            }
             x2 = worldToScreenX(cx);
             y2 = worldToScreenY(cy);
             return true;

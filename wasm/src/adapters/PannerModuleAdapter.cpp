@@ -20,7 +20,7 @@ namespace bespoke
          constexpr int kChunk = 64;
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "pan", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(PannerParams, pan), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp | kParamAudioRate },
+            { .id = 0, .name = "pan", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(PannerParams, pan), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp | kParamAudioRate, .widget = ParamWidget::XY },
             { .id = 1, .name = "gain", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(PannerParams, gain), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
          };
          static_assert(paramTableIdsAreIndices(kParams));

@@ -68,6 +68,15 @@ namespace bespoke
             renderer.line(wfX + t1 * wfW, wfY + wfH * 0.5f - y1 * wfH,
                           wfX + t2 * wfW, wfY + wfH * 0.5f - y2 * wfH);
          }
+         // While it plays: a dot riding the wave at the LFO's phase.
+         if (mLivePhase >= 0.0f)
+         {
+            const float phase = std::min(mLivePhase, 1.0f);
+            const float y = waveformSample(mShape, phase) * 0.5f * mDepth;
+            renderer.fillColor(UITheme::kTextPrimary);
+            renderer.circle(wfX + phase * wfW, wfY + wfH * 0.5f - y * wfH, std::max(1.5f, 3.0f * scale));
+            renderer.fill();
+         }
       }
 
       std::string LFOModule::controlNameAt(float worldX, float worldY) const

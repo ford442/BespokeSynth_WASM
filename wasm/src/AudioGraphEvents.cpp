@@ -173,6 +173,8 @@ namespace bespoke
             if (mTailMode)
                pulseCount = 0;
             stampPulseFrames(piece, pulseSourceEvents(pulseSlot), pulseCount);
+            if (signalsWatched() && pulseCount > 0)
+               captureSignalPulses(pulseNodeIndex, node.id, pulseCount);
          }
       }
 
@@ -254,6 +256,12 @@ namespace bespoke
             {
                if (ModuleTap* tap = tapFor(sourcePlan.nodeIndex, node.id))
                   adapter->writeTapData(state, liveParamsFor(graph, node), tap->data);
+            }
+            if (signalsWatched() && signalHeadOf(sourcePlan.nodeIndex, node.id) >= 0)
+            {
+               captureSignalNotes(sourcePlan.nodeIndex, node.id, emitted, noteCount);
+               captureSignalPhase(sourcePlan.nodeIndex, node.id,
+                                  adapter->tapPhase(state, liveParamsFor(graph, node), piece.beatEnd));
             }
             if (sourcePlan.reportsToMidiOut)
                pushMidiOut(emitted, noteCount);

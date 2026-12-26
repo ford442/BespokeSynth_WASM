@@ -14,10 +14,10 @@ namespace bespoke
       namespace
       {
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "drive", .minValue = 1.0f, .maxValue = 20.0f, .defaultValue = 2.0f, .offset = offsetof(WaveshaperParams, drive), .flags = kParamClamp },
+            { .id = 0, .name = "drive", .minValue = 1.0f, .maxValue = 20.0f, .defaultValue = 2.0f, .offset = offsetof(WaveshaperParams, drive), .flags = kParamClamp, .widget = ParamWidget::Knob },
             { .id = 1, .name = "mode", .minValue = 0.0f, .maxValue = 3.0f, .defaultValue = static_cast<float>(kWaveshaperTanh), .kind = ParamKind::IntRound, .offset = offsetof(WaveshaperParams, mode), .flags = kParamClamp },
-            { .id = 2, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(WaveshaperParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 3, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(WaveshaperParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 2, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(WaveshaperParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 3, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.7f, .offset = offsetof(WaveshaperParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
             { .id = 4, .name = "oversample", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(WaveshaperParams, oversample), .flags = kParamClamp | kParamRepublish },
          };
          static_assert(paramTableIdsAreIndices(kParams));

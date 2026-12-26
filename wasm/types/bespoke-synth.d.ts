@@ -157,6 +157,18 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     /** Remote mode: where to copy the worklet engine's module taps, and their size. */
     _bespoke_tap_mirror_ptr(): number;
     _bespoke_tap_bus_bytes(): number;
+    /** Live cables: 0 Off, 1 Subtle, 2 Full. Reduced motion shows Off whatever is set. */
+    _bespoke_set_cable_activity(activity: number): void;
+    _bespoke_get_cable_activity(): number;
+    /** Changes when the outputs the canvas wants watched do; then read them with _bespoke_signal_watches. */
+    _bespoke_signal_watch_generation(): number;
+    /** Writes up to `maxWatches` (moduleId, port) int pairs to `out`; returns the number of watches. */
+    _bespoke_signal_watches(out: number, maxWatches: number): number;
+    /** Remote mode: where to copy the worklet engine's signal taps, and the most bytes they take. */
+    _bespoke_signal_mirror_ptr(): number;
+    _bespoke_signal_bus_bytes(): number;
+    /** How the last frame drew the cables from an output: 0 plain, 1 silent, 2 active. */
+    _bespoke_get_cable_signal(sourceModuleId: number, sourcePort: number): number;
     _bespoke_push_analysis_samples(samples: number, count: number): void;
     /** Installed by the host while the worklet engine is live (src/audio/workletEngineBackend.ts). */
     bespokeAudioRemote?: BespokeAudioRemoteHooks;
@@ -177,6 +189,9 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     // Theming
     _bespoke_set_theme_color(colorId: number, r: number, g: number, b: number, a: number): void;
     _bespoke_reset_theme(): void;
+    /** Theme preset: 0 Dark, 1 Classic Bespoke, 2 High contrast. */
+    _bespoke_set_theme(preset: number): void;
+    _bespoke_get_theme(): number;
 
     // Renderer backend selection
     _bespoke_set_renderer_backend(backend: number): void;

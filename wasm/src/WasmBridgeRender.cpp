@@ -17,6 +17,8 @@
 
 #if defined(BESPOKE_WASM_RENDER_TESTS)
 #include "test_scenes/RenderTestScenes.h"
+#include <algorithm>
+#include <vector>
 #endif
 
 #include <atomic>
@@ -235,6 +237,36 @@ namespace
          canvas->feedTaps(playingTapBus());
    }
 
+   // Live cables: the outputs the last frame drew go to the engine that plays, its taps come back.
+   // The worklet engine's list travels through the host (bespoke_signal_watches); a render-test
+   // scene feeds its own frozen taps.
+   void feedSignalTaps()
+   {
+      auto& state = runtimeState();
+      auto* canvas = state.canvas.get();
+      if (!canvas || state.renderTestMode)
+         return;
+      const auto activity = state.reducedMotion ? ModuleCanvas::CableActivity::Off
+                                                : static_cast<ModuleCanvas::CableActivity>(state.cableActivity);
+      if (canvas->cableActivity() != activity)
+         canvas->setCableActivity(activity);
+      if (state.remoteAudioActive)
+      {
+         state.localSignalWatchGeneration = -1;
+      }
+      else if (state.audioGraphEngine)
+      {
+         const int64_t generation = canvas->signalWatchGeneration();
+         if (generation != state.localSignalWatchGeneration)
+         {
+            const std::vector<SignalWatch> watches = canvas->signalWatches();
+            state.audioGraphEngine->setSignalWatches(watches.data(), static_cast<int>(watches.size()));
+            state.localSignalWatchGeneration = generation;
+         }
+      }
+      canvas->feedSignals(playingSignalBus(), emscripten_get_now() / 1000.0);
+   }
+
    // The three facts RedrawGovernor decides from; the canvas owns them.
    bool wantsFrame(double nowMs)
    {
@@ -250,6 +282,7 @@ EMSCRIPTEN_KEEPALIVE void bespoke_render(void)
    if (!canDrawFrame())
       return;
    feedModuleTaps();
+   feedSignalTaps();
    drawFrame();
 }
 
@@ -259,6 +292,7 @@ EMSCRIPTEN_KEEPALIVE int bespoke_render_if_needed(void)
       return 0;
    auto& state = runtimeState();
    feedModuleTaps();
+   feedSignalTaps();
    if (!wantsFrame(emscripten_get_now()))
    {
       state.redraw.noteSkipped();
@@ -295,6 +329,60 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_reduced_motion(int enabled)
 {
    runtimeState().reducedMotion = enabled != 0;
    requestRedraw();
+}
+
+/** Live cables: 0 Off, 1 Subtle, 2 Full (reduced motion shows Off whatever is set). */
+EMSCRIPTEN_KEEPALIVE void bespoke_set_cable_activity(int activity)
+{
+   runtimeState().cableActivity = activity < 0 ? 0 : (activity > 2 ? 2 : activity);
+   requestRedraw();
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_cable_activity(void)
+{
+   const auto& state = runtimeState();
+   return state.reducedMotion ? 0 : state.cableActivity;
+}
+
+/** Changes whenever the outputs the canvas wants watched do (bespoke_signal_watches). */
+EMSCRIPTEN_KEEPALIVE int bespoke_signal_watch_generation(void)
+{
+   const auto& state = runtimeState();
+   return state.canvas ? static_cast<int>(state.canvas->signalWatchGeneration()) : 0;
+}
+
+/** Writes up to `maxWatches` (moduleId, port) pairs to `out`; returns the number of watches. */
+EMSCRIPTEN_KEEPALIVE int bespoke_signal_watches(int* out, int maxWatches)
+{
+   const auto& state = runtimeState();
+   if (!state.canvas || !out || maxWatches <= 0)
+      return 0;
+   const std::vector<SignalWatch> watches = state.canvas->signalWatches();
+   const int count = std::min(static_cast<int>(watches.size()), maxWatches);
+   for (int i = 0; i < count; ++i)
+   {
+      out[i * 2] = watches[static_cast<size_t>(i)].moduleId;
+      out[i * 2 + 1] = watches[static_cast<size_t>(i)].port;
+   }
+   return count;
+}
+
+/** Host, remote mode: where to copy the worklet engine's signal taps, and the most bytes they take. */
+EMSCRIPTEN_KEEPALIVE unsigned char* bespoke_signal_mirror_ptr(void)
+{
+   return reinterpret_cast<unsigned char*>(&remoteSignalMirror());
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_signal_bus_bytes(void)
+{
+   return static_cast<int>(sizeof(SignalTapBus));
+}
+
+/** How the last frame drew the cables from an output: 0 plain, 1 silent (thin and dim), 2 active. */
+EMSCRIPTEN_KEEPALIVE int bespoke_get_cable_signal(int sourceModuleId, int sourcePort)
+{
+   const auto& state = runtimeState();
+   return state.canvas ? static_cast<int>(state.canvas->cableSignal(sourceModuleId, sourcePort)) : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE double bespoke_get_edit_generation(void)
@@ -342,6 +430,8 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_render_test_mode(int scene)
 #if defined(BESPOKE_WASM_RENDER_TESTS)
    if (scene == 2)
       state.canvas->setupDrumRenderTestScene();
+   else if (scene == 4)
+      state.canvas->setupLiveRenderTestScene();
    else
       state.canvas->setupCanonicalRenderTestScene();
 #else

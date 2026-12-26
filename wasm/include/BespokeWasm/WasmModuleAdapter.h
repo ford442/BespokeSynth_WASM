@@ -352,6 +352,19 @@ namespace bespoke
           */
          virtual WasmTapKind tapKind() const { return WasmTapKind::None; }
          /**
+          * Signal taps (SignalTaps.h): where the module is in its cycle, 0..1, for its panel to show
+          * (an LFO's phase, a sequencer's step, an envelope's stage); negative when it has none.
+          * `beat` is the transport at the end of the piece just rendered. Read after the module ran;
+          * must not allocate or change `runtimeState`.
+          */
+         virtual float tapPhase(const void* runtimeState, const void* params, double beat) const
+         {
+            (void)runtimeState;
+            (void)params;
+            (void)beat;
+            return -1.0f;
+         }
+         /**
           * Data and Audio taps: fill `data` (kTapDataBytes) after processNotes / processAudio.
           * Must not allocate.
           */

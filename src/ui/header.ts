@@ -9,6 +9,7 @@ import { setupMidiPanel } from './midiPanel';
 import { setupPatchPanel } from './patchPanel';
 import { createMenuButton, createPanel, type MenuItemSpec } from './popups';
 import { createAdvancedSettings, type AdvancedSettingsOptions } from './rendererPanel';
+import { createAppearanceSettings } from './appearancePanel';
 import { setupScriptPanel, type ScriptPanelHandle } from './scriptPanel';
 import { setupTakesPanel, type TakesPanelHandle } from './takesPanel';
 import { setupTouchKeyboard } from './touchKeyboard';
@@ -171,6 +172,7 @@ export function setupHeader(options: HeaderOptions): HeaderHandle {
     midi,
     section('Audio input', createMicButton(options.mic, options.onToggleMic)),
     section('Patches', patchPanel.autoSaveRow),
+    section('Appearance', ...createAppearanceSettings(options.getModule)),
     advanced,
     version,
   );

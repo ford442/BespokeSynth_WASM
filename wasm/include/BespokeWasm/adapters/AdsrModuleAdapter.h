@@ -60,6 +60,8 @@ namespace bespoke
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> inputPorts() const override;
          std::span<const PortDescriptor> outputPorts() const override;
+         /** A quarter of the way per stage: attack, decay, sustain, release. */
+         float tapPhase(const void* runtimeState, const void* params, double beat) const override;
 
          void processAudio(void* runtimeState,
                            const void* params,

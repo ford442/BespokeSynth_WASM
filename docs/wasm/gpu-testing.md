@@ -99,8 +99,10 @@ same spec subset as Firefox passes.
 ## Pixel baselines
 
 `tests/e2e/render-baselines.spec.ts` captures `?renderTest=1` (synth voice), `?renderTest=2`
-(drum bus) and `?renderTest=3` (every widget at three sizes and fractional positions, cables, clip
-rects; drawn by `drawPrimitivesTestScene`) at 1280x720, DPR 1. Render-test scenes keep shader time at 0, so frames are
+(drum bus), `?renderTest=3` (every widget at three sizes and fractional positions, cables, clip
+rects; drawn by `drawPrimitivesTestScene`) and `?renderTest=4` (knob, selector and XY panels, playing,
+with frozen signal taps: a loud and a quiet waveform, silent cables, a modulation dot and ring, a
+note on its way, the hover scope) at 1280x720, DPR 1. Render-test scenes keep shader time at 0, so frames are
 deterministic. Captures are `canvas.toDataURL()` right after `__bespoke.renderFrame()`.
 
 - **Against a baseline**: `tests/fixtures/render-baseline-<webgl|webgpu|firefox-webgl|webkit-webgl>-scene<N>.png`.

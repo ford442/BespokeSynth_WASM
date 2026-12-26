@@ -14,6 +14,7 @@
 #include "BespokeWasm/Module.h"
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/Renderer2D.h"
+#include "BespokeWasm/SignalTaps.h"
 #include "BespokeWasm/UndoStack.h"
 #include "BespokeWasm/WasmParams.h"
 #include "BespokeWasm/WidgetPainter.h"
@@ -339,6 +340,37 @@ namespace bespoke
           */
          void feedTaps(const TapBus* bus);
 
+         // --- Live cables (ModuleCanvasLive.cpp) --------------------------------------------------
+         /** How much of the signal the cables show while the transport plays. */
+         enum class CableActivity
+         {
+            Off, // the plain cable, always
+            Subtle, // width and brightness from level, values and notes as dots
+            Full // and the waveform along every audio cable
+         };
+         void setCableActivity(CableActivity activity);
+         CableActivity cableActivity() const;
+         /**
+          * The outputs whose cables the last render() drew (at most kMaxSignalTaps, none while
+          * stopped or with activity Off): what the engine should watch. The generation changes with
+          * the list.
+          */
+         std::vector<SignalWatch> signalWatches() const;
+         uint32_t signalWatchGeneration() const;
+         /**
+          * The playing engine's signal taps (UI thread, once per host frame; `bus` may be null) and
+          * the time the frame is drawn at. The canvas keeps a copy, so the bus may change afterwards.
+          */
+         void feedSignals(const SignalTapBus* bus, double nowSeconds);
+         /** How the last frame drew the cables from output `sourcePort` of `sourceId`. */
+         enum class CableSignal
+         {
+            Plain, // no live drawing: stopped, activity Off, off screen, or not fed yet
+            Silent, // thin and dim: nothing comes out
+            Active
+         };
+         CableSignal cableSignal(int sourceId, int sourcePort) const;
+
          void clearUserModules();
          void setViewTransform(float offsetX, float offsetY, float scale);
          // Render-test scenes (src/test_scenes, built with BESPOKE_WASM_RENDER_TESTS).
@@ -346,6 +378,8 @@ namespace bespoke
          void setupCanonicalRenderTestScene();
          /** ?renderTest=2: transport → drumseq → kick/snare/hat → mixer → compressor → output. */
          void setupDrumRenderTestScene();
+         /** ?renderTest=4: knob, selector and XY panels, playing, with frozen signal taps on the cables. */
+         void setupLiveRenderTestScene();
 
          bool isSpawnMenuOpen() const { return mSpawnMenuOpen; }
          void openSpawnMenu(float x, float y);
@@ -502,6 +536,37 @@ namespace bespoke
          bool cableScreenEnds(const Connection& conn, float& x1, float& y1, float& x2, float& y2) const;
          /** Index into mConnections of the cable drawn under a screen point, or -1. */
          int connectionAtScreenLocked(float screenX, float screenY) const;
+
+         /** A dot drawn over the cables: a modulation value, a note on its way. */
+         struct CableDot
+         {
+            float x, y, radius;
+            Color color;
+         };
+         /** Notes seen on one watched output, each travelling down its cables for kPulseSeconds. */
+         struct PulseTrack
+         {
+            int32_t moduleId = -1;
+            int32_t port = 0;
+            uint32_t seen = 0;
+            int next = 0;
+            double start[4] = { -1.0e9, -1.0e9, -1.0e9, -1.0e9 };
+            uint8_t pitch[4] = {};
+            uint8_t velocity[4] = {};
+            bool pulse = false; // a Pulse output: drawn in the cable's colour
+         };
+         static constexpr double kPulseSeconds = 0.32;
+         bool liveCablesLocked() const;
+         /** The fed tap of an output, or nullptr (not watched yet, stopped, activity Off). */
+         const SignalTap* signalTapLocked(int moduleId, int port) const;
+         /** Slot of the output in this frame's watch list, added when there is room; -1 otherwise. */
+         int watchSlotLocked(int moduleId, int port);
+         /** Restyles `cable` from what its source plays and queues its dots. */
+         void styleLiveCableLocked(const Connection& conn, Cable& cable);
+         void renderCableDots(Renderer2D& renderer);
+         void renderCableScope(Renderer2D& renderer, int viewWidth, int viewHeight);
+         /** Sum over the control's cables of depth * signal, from the taps; false when none is fed yet. */
+         bool liveModulationAmountLocked(int moduleId, int destPort, float& amount) const;
          void buildAudioGraphSnapshotLocked(AudioGraphSnapshot& snapshot) const;
          void publishAudioGraphSnapshotLocked();
          /**
@@ -566,6 +631,21 @@ namespace bespoke
          UndoConnection mRedragOriginal;
          RenderStats mRenderStats;
          std::vector<Cable> mCableScratch; // this frame's cables, kept for its capacity
+         CableActivity mCableActivity = CableActivity::Full;
+         std::unique_ptr<SignalTapBus> mSignals; // copy of the fed bus (count 0: nothing fed)
+         double mLiveNow = 0.0;
+         std::vector<SignalWatch> mSignalWatches; // drawn by the last frame
+         std::vector<SignalWatch> mWatchScratch; // being collected by this frame
+         std::vector<uint8_t> mWatchStateScratch; // CableSignal, parallel to mWatchScratch
+         std::vector<uint8_t> mWatchStates; // parallel to mSignalWatches
+         uint32_t mSignalWatchGeneration = 0;
+         std::vector<float> mWaveScratch; // this frame's waveforms, kMaxWavePoints per cable
+         std::vector<CableDot> mCableDots;
+         std::vector<PulseTrack> mPulseTracks;
+         std::vector<PulseTrack> mPulseScratch;
+         std::vector<int> mPhasedModules; // given a live phase by the last feedSignals
+         int mHoverCable = -1; // index into mConnections while the pointer is on a live cable
+         static constexpr int kMaxWavePoints = CableCurve::kMaxSegments + 1;
          int mViewHeight = 0;
 
          enum class MenuMode

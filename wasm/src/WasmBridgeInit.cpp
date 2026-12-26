@@ -215,33 +215,6 @@ namespace bespoke
    } // namespace wasm
 } // namespace bespoke
 
-bespoke::wasm::Color bespoke::wasm::RuntimeTheme::resolve(bespoke::wasm::ThemeColorId id) const
-{
-   using namespace bespoke::wasm::UITheme;
-   int i = static_cast<int>(id);
-   if (i >= 0 && i < static_cast<int>(bespoke::wasm::ThemeColorId::Count) && active[i])
-      return colors[i];
-   switch (id)
-   {
-      case bespoke::wasm::ThemeColorId::BgDark: return kBgDark;
-      case bespoke::wasm::ThemeColorId::BgPanel: return kBgPanel;
-      case bespoke::wasm::ThemeColorId::BgTrack: return kBgTrack;
-      case bespoke::wasm::ThemeColorId::BgElevated: return kBgElevated;
-      case bespoke::wasm::ThemeColorId::TextPrimary: return kTextPrimary;
-      case bespoke::wasm::ThemeColorId::TextSecondary: return kTextSecondary;
-      case bespoke::wasm::ThemeColorId::TextValue: return kTextValue;
-      case bespoke::wasm::ThemeColorId::AccentCyan: return kAccentCyan;
-      case bespoke::wasm::ThemeColorId::AccentMagenta: return kAccentMagenta;
-      case bespoke::wasm::ThemeColorId::AccentAmber: return kAccentAmber;
-      case bespoke::wasm::ThemeColorId::AccentGreen: return kAccentGreen;
-      case bespoke::wasm::ThemeColorId::KnobBg: return kKnobBg;
-      case bespoke::wasm::ThemeColorId::KnobFg: return kKnobFg;
-      case bespoke::wasm::ThemeColorId::KnobIndicator: return kKnobIndicator;
-      case bespoke::wasm::ThemeColorId::KnobRim: return kKnobRim;
-      default: return kTextPrimary;
-   }
-}
-
 /** Context + renderer on #canvas; leaves initPhase alone so a recovery can reuse it. */
 static bool createWebGL2RendererOnCanvas(std::string& error)
 {
@@ -529,6 +502,19 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_theme_color(int colorId, float r, float g,
    auto id = static_cast<ThemeColorId>(colorId);
    runtimeState().theme.setColor(id, Color(r, g, b, a));
    requestRedraw();
+}
+
+/** 0 Dark, 1 Classic Bespoke, 2 High contrast; slots set with bespoke_set_theme_color stay on top. */
+EMSCRIPTEN_KEEPALIVE void bespoke_set_theme(int preset)
+{
+   const bool known = preset >= 0 && preset < static_cast<int>(ThemePreset::Count);
+   runtimeState().theme.setPreset(known ? static_cast<ThemePreset>(preset) : ThemePreset::Dark);
+   requestRedraw();
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_get_theme(void)
+{
+   return static_cast<int>(runtimeState().theme.preset);
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_reset_theme(void)

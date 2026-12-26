@@ -55,6 +55,7 @@ import {
   createScriptChannel,
   createStatusBlock,
   createTapShare,
+  MAX_SIGNAL_WATCHES,
   readAnalysisRing,
   ringDrainWords,
   EventRingWriter,
@@ -184,6 +185,10 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let status: StatusBlock | null = null;
   let taps: TapShare | null = null;
   let tapSeq = 0;
+  /** Signal taps for the live cables: the same share layout, a sequence number and the bus bytes. */
+  let signals: TapShare | null = null;
+  let signalSeq = 0;
+  let sentWatchGeneration = -1;
   let flushScheduled = false;
   let pendingReset = false;
   /** Generation of each sample id the engine holds (index = id; 0 or absent = none). */
@@ -366,6 +371,9 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       status = createStatusBlock();
       taps = createTapShare(module._bespoke_tap_bus_bytes());
       tapSeq = 0;
+      signals = createTapShare(module._bespoke_signal_bus_bytes());
+      signalSeq = 0;
+      sentWatchGeneration = -1;
       sentGenerations = [];
       sampleTransfers.clear();
       analysisTotal = 0;
@@ -385,6 +393,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
             analysis: analysis.sab,
             status: status.sab,
             taps: taps.sab,
+            signals: signals.sab,
           },
         });
         node.onprocessorerror = () => {
@@ -578,6 +587,24 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         // The first call allocates the mirror (and may grow the heap): read HEAPU8 after it.
         const mirror = module._bespoke_tap_mirror_ptr();
         module.HEAPU8.set(taps.bytes, mirror);
+      }
+      // Live cables: tell the engine which outputs are on screen, and mirror what it heard.
+      const watchGeneration = module._bespoke_signal_watch_generation();
+      if (node && watchGeneration !== sentWatchGeneration) {
+        sentWatchGeneration = watchGeneration;
+        const ptr = scratch(MAX_SIGNAL_WATCHES * 8);
+        const count = module._bespoke_signal_watches(ptr, MAX_SIGNAL_WATCHES);
+        const watches = new Int32Array(count * 2);
+        watches.set(new Int32Array(module.HEAPU8.buffer, ptr, count * 2));
+        node.port.postMessage({ type: 'signalWatches', watches }, [watches.buffer]);
+      }
+      const signalNow = signals ? Atomics.load(signals.seq, 0) : signalSeq;
+      if (signals && signalNow !== signalSeq) {
+        signalSeq = signalNow;
+        // Word 1 of the header: the bytes the processor last published (the watched slots only).
+        const used = Math.min(Atomics.load(signals.seq, 1), signals.bytes.length);
+        const mirror = module._bespoke_signal_mirror_ptr();
+        module.HEAPU8.set(signals.bytes.subarray(0, used), mirror);
       }
     },
 

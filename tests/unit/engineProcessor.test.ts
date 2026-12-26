@@ -217,6 +217,25 @@ class FakeEngine {
     }
   }
 
+  /** Signal taps: a 16-byte header then 8 bytes a watch; the first slot byte is the block count. */
+  signalWatches: number[] = [];
+  signalPtr = 0;
+
+  _bespoke_audio_set_signal_watches(ptr: number, count: number): number {
+    this.signalWatches = count > 0 ? Array.from(new Int32Array(this.HEAPU8.buffer, ptr, count * 2)) : [];
+    if (!this.signalPtr) this.signalPtr = this._malloc(16 + 64 * 8);
+    return count;
+  }
+
+  _bespoke_audio_signal_bus(): number {
+    if (this.signalPtr) this.HEAPU8[this.signalPtr + 16] = this.blocks & 0xff;
+    return this.signalPtr;
+  }
+
+  _bespoke_audio_signal_used_bytes(): number {
+    return this.signalPtr ? 16 + (this.signalWatches.length / 2) * 8 : 0;
+  }
+
   /** Where the fake's module taps are; 0 while nothing is watched. */
   tapPtr = 0;
 
@@ -641,6 +660,45 @@ assert.ok(
   for (let i = 0; i < 12; i += 1) render(watcher);
   assert.equal(Atomics.load(taps.seq, 0), 2, 'one copy every six quanta');
   assert.deepEqual(Array.from(taps.bytes), [1, 2, 3, 4, 5, 6, 7, 8], 'the bus bytes arrive');
+}
+
+// Signal taps: the watch list arrives as a message; only the watched slots are copied, every few
+// quanta, and nothing at all while the list is empty.
+{
+  fake = new FakeEngine();
+  const shared = makeShared();
+  const signals = createTapShare(16 + 64 * 8);
+  const proc = new Engine!({
+    processorOptions: {
+      wasmModule: {},
+      wireAbi: 77,
+      events: shared.events.sab,
+      status: shared.status.sab,
+      analysis: shared.analysis.sab,
+      signals: signals.sab,
+    },
+  });
+  await tick();
+  for (let i = 0; i < 12; i += 1) render(proc);
+  assert.equal(Atomics.load(signals.seq, 0), 0, 'nothing watched, nothing copied');
+  assert.equal(fake.signalPtr, 0, 'and the engine was never asked for its bus');
+
+  proc.port.onmessage?.({ data: { type: 'signalWatches', watches: new Int32Array([3, 0, 7, 1]) } });
+  assert.deepEqual(fake.signalWatches, [3, 0, 7, 1], 'the (module, port) pairs reach the engine');
+  render(proc);
+  assert.equal(Atomics.load(signals.seq, 0), 1, 'the first quantum after a new list publishes');
+  assert.equal(Atomics.load(signals.seq, 1), 16 + 2 * 8, 'the header says how many bytes are in use');
+  const firstBlock = signals.bytes[16];
+  for (let i = 0; i < 6; i += 1) render(proc);
+  assert.equal(Atomics.load(signals.seq, 0), 2, 'then one copy every six quanta');
+  assert.equal(signals.bytes[16], (firstBlock + 6) & 0xff, 'with the newest slot bytes');
+
+  proc.port.onmessage?.({ data: { type: 'signalWatches', watches: new Int32Array(0) } });
+  assert.deepEqual(fake.signalWatches, []);
+  assert.equal(Atomics.load(signals.seq, 0), 3, 'an emptied list is published once, so the UI stops drawing');
+  assert.equal(Atomics.load(signals.seq, 1), 16, 'as a bus with no slots');
+  for (let i = 0; i < 12; i += 1) render(proc);
+  assert.equal(Atomics.load(signals.seq, 0), 3, 'and then nothing more is copied');
 }
 
 // Wrong pairing: the UI and audio modules come from different builds.

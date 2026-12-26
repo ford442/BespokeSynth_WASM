@@ -73,6 +73,10 @@ namespace bespoke::wasm
       float renderTime = 0.0f;
       /** The system asks for less motion: shader animation holds still. */
       bool reducedMotion = false;
+      /** ModuleCanvas::CableActivity the user chose (0 Off, 1 Subtle, 2 Full); reduced motion overrides it to Off. */
+      int cableActivity = 2;
+      /** signalWatchGeneration() last handed to this module's own engine; -1 forces a resend. */
+      int64_t localSignalWatchGeneration = -1;
       /** Whether a frame is drawn at all: idle patches draw nothing (bespoke_render_if_needed). */
       RedrawGovernor redraw;
       /** Adapter preference for the next WebGPU init: 0 = low power (default), 1 = high performance. */
@@ -83,7 +87,7 @@ namespace bespoke::wasm
       bool gpuProfiling = false;
       bool initialized = false;
       bool renderTestMode = false;
-      int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus (?renderTest=2)
+      int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus, 3 = primitives, 4 = live cables and widgets
       bool fontTestVisible = false;
       bool webGLPreserveDrawingBuffer = false;
    };

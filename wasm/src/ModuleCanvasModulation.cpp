@@ -41,6 +41,13 @@ namespace bespoke
             return param && param->isModulatable() ? param : nullptr;
          }
 
+         /** The live-value mark: the cable's colour, lifted toward white so it reads on the bar. */
+         Color mixLive(const Color& cable)
+         {
+            return Color(cable.r + (1.0f - cable.r) * 0.45f, cable.g + (1.0f - cable.g) * 0.45f,
+                         cable.b + (1.0f - cable.b) * 0.45f, 1.0f);
+         }
+
          /** Where `value` sits on the control's slider, 0..1 (log controls by octave). */
          float sliderPosition(const ParamDescriptor& param, float value)
          {
@@ -428,18 +435,64 @@ namespace bespoke
             const float t0 = sliderPosition(param, modulateParamValue(param, base, low));
             const float t1 = sliderPosition(param, modulateParamValue(param, base, high));
             const float tb = sliderPosition(param, base);
+            float amount = 0.0f;
+            const bool hasLive = liveModulationAmountLocked(moduleId, first.destPortIndex, amount);
+            const float tl = hasLive ? sliderPosition(param, modulateParamValue(param, base, amount)) : tb;
+            Color accent = first.color;
+            accent.a = 0.9f;
+
+            float knobX = 0.0f, knobY = 0.0f, knobR = 0.0f;
+            if (module.controlKnob(param.name, knobX, knobY, knobR))
+            {
+               // A knob: the swept range as a ring in the cable's colour, the live value as a dot on
+               // it. The knob's own pointer is the set value.
+               constexpr float kStart = 0.75f * 3.14159265f;
+               constexpr float kSweep = 1.5f * 3.14159265f;
+               const float cx = toScreenX(knobX);
+               const float cy = toScreenY(knobY);
+               const float ringR = (knobR + 3.5f) * mScale;
+               const int pieces = std::max(1, static_cast<int>(std::ceil((t1 - t0) * 24.0f)));
+               renderer.strokeColor(accent);
+               renderer.strokeWidth(std::max(1.5f, 2.5f * mScale));
+               for (int i = 0; i < pieces; ++i)
+               {
+                  const float a0 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(i) / static_cast<float>(pieces));
+                  const float a1 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(i + 1) / static_cast<float>(pieces));
+                  renderer.line(cx + std::cos(a0) * ringR, cy + std::sin(a0) * ringR, cx + std::cos(a1) * ringR,
+                                cy + std::sin(a1) * ringR);
+               }
+               if (hasLive)
+               {
+                  const float angle = kStart + kSweep * tl;
+                  renderer.fillColor(mixLive(first.color));
+                  renderer.circle(cx + std::cos(angle) * ringR, cy + std::sin(angle) * ringR, std::max(2.0f, 2.6f * mScale));
+                  renderer.fill();
+               }
+               continue;
+            }
+
+            // A bar: the swept range in the cable's colour under it, the set value in white, the live value on top.
             const float barH = std::max(2.0f, 3.0f * mScale);
             const float sx = toScreenX(x);
             const float sw = w * mScale;
             const float sy = toScreenY(y + h) - barH;
-            Color accent = UITheme::kAccentMagenta;
-            accent.a = 0.9f;
             renderer.fillColor(accent);
             renderer.rect(sx + sw * t0, sy, std::max(1.5f, sw * (t1 - t0)), barH);
             renderer.fill();
             renderer.fillColor(Color(1.0f, 1.0f, 1.0f, 0.9f));
             renderer.rect(sx + sw * tb - 0.75f, sy - barH * 0.5f, 1.5f, barH * 1.5f);
             renderer.fill();
+            if (hasLive)
+            {
+               const float markW = std::max(2.5f, 3.0f * mScale);
+               const float lx = std::clamp(sx + sw * tl - markW * 0.5f, sx, sx + sw - markW);
+               renderer.fillColor(Color(0.0f, 0.0f, 0.0f, 0.55f));
+               renderer.rect(lx - 1.0f, toScreenY(y) - 1.0f, markW + 2.0f, h * mScale + 2.0f);
+               renderer.fill();
+               renderer.fillColor(mixLive(first.color));
+               renderer.rect(lx, toScreenY(y), markW, h * mScale);
+               renderer.fill();
+            }
          }
 
          // The depth being dragged, next to the control.

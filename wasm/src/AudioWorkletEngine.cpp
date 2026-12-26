@@ -642,6 +642,35 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_tap_bus_bytes(void)
 }
 
 /**
+ * Live cables: from the next block the engine watches the listed outputs (`count` pairs of
+ * moduleId, port; AudioGraphEngine::setSignalWatches). Called from the processor's message
+ * handler, outside process(). Returns the number watched.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_set_signal_watches(const int* pairs, int count)
+{
+   auto& w = worklet();
+   if (!w.engine)
+      return 0;
+   static_assert(sizeof(SignalWatch) == 2 * sizeof(int));
+   return w.engine->setSignalWatches(reinterpret_cast<const SignalWatch*>(pairs), pairs ? count : 0);
+}
+
+/** The engine's signal taps (SignalTaps.h), which the processor copies to the UI module; 0 before any watch. */
+EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_audio_signal_bus(void)
+{
+   auto& w = worklet();
+   return w.engine ? reinterpret_cast<const unsigned char*>(w.engine->signalTapBus()) : nullptr;
+}
+
+/** Bytes of the bus that hold its watched slots: what one publish copies (the header alone with none). */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_signal_used_bytes(void)
+{
+   auto& w = worklet();
+   const SignalTapBus* bus = w.engine ? w.engine->signalTapBus() : nullptr;
+   return bus ? signalTapBusBytes(bus->count) : 0;
+}
+
+/**
  * Fills `count` AudioEngineStatusSlot values. Peaks are taken (reset) by this call, so the
  * host folds them into its own running maximum.
  */

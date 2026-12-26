@@ -490,6 +490,7 @@ namespace bespoke
          mHoverModuleId = -1;
          mHoverControl.clear();
          mHoverTitleBar = false;
+         mHoverCable = -1;
          // No tooltip while a gesture, a menu or a text field owns the pointer.
          if (mSpawnMenuOpen || mContextMenuModuleId >= 0 || mTextEditKind != TextEditKind::None || mControlModuleId >= 0 ||
              mDraggedModuleId >= 0 || mIsPanning || mIsMarquee || mIsConnecting || mModDepthModuleId >= 0 ||
@@ -499,7 +500,12 @@ namespace bespoke
          const float worldY = canvasToWorldY(y);
          const int id = moduleAtWorldLocked(worldX, worldY);
          if (id < 0)
+         {
+            // A cable that shows its signal gets a scope under the pointer.
+            if (liveCablesLocked())
+               mHoverCable = connectionAtScreenLocked(x, y);
             return;
+         }
          const Module& module = *mModules[id];
          mHoverModuleId = id;
          mHoverTitleBar = worldY < module.getY() + Module::kTitleBarHeight;

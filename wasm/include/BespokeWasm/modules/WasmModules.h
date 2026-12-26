@@ -88,13 +88,25 @@ namespace bespoke
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
+         /** A press on the response curve moves its point: across is the cutoff, up the resonance. */
+         bool handleMouseDown(float worldX, float worldY) override;
+         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
+         void handleMouseUp() override;
+
+         /** The response curve's box and the point on it, in world units (drawing and hit tests share them). */
+         void curveRect(float& x, float& y, float& w, float& h) const;
+         void curvePoint(float& x, float& y) const;
 
       private:
          float contentOffset() const;
+         /** Response in dB at `hz` for the shape drawn (two poles; Q from the resonance). */
+         float responseDb(float hz) const;
+         void setFromCurve(float worldX, float worldY);
 
          float mCutoff = 1000.0f;
          float mResonance = 0.5f;
          int mType = 0;
+         bool mDraggingCurve = false;
       };
 
       class LFOModule : public Module
@@ -124,12 +136,26 @@ namespace bespoke
          void handleMouseUp() override;
          std::string controlNameAt(float worldX, float worldY) const override;
 
+         /** The envelope editor's box in world units. */
+         void graphRect(float& x, float& y, float& w, float& h) const;
+         /**
+          * The envelope as drawn, in world units: start, attack peak, end of decay, end of the sustain
+          * plateau, end of release. Points 1, 2 and 4 are the handles (attack; decay and sustain; release).
+          */
+         void graphPoints(float xs[5], float ys[5]) const;
+
       private:
+         /** Where a time sits in its control's range, 0..1 by ratio, and back. */
+         static float timePosition(float ms, float maxMs);
+         static float timeAt(float position, float maxMs);
+         void dragHandle(float worldX, float worldY);
+
          float mAttack = 10.0f;
          float mDecay = 120.0f;
          float mSustain = 0.7f;
          float mRelease = 200.0f;
          PanelCells mCells{ "adsr" };
+         int mDragHandle = -1; // 1, 2 or 4 while a handle is held
       };
 
       class DelayModule : public Module

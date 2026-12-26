@@ -256,6 +256,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphModulation.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphFeedback.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphLatency.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphSignalTaps.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphStems.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphTaps.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
@@ -286,6 +287,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasLive.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasModulation.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasUndo.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp
@@ -298,6 +300,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
+    ${BESPOKE_WASM_DIR}/src/Theme.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ExpressionControls.cpp
@@ -681,6 +684,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_graph_engine.cpp
     ${BESPOKE_WASM_DIR}/tests/test_modulation.cpp
     ${BESPOKE_WASM_DIR}/tests/test_feedback.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_signal_taps.cpp
     ${BESPOKE_WASM_DIR}/tests/test_stems.cpp
     ${BESPOKE_WASM_DIR}/tests/test_param_ramps.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
@@ -706,6 +710,8 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_runtime_safety.cpp
     ${BESPOKE_WASM_DIR}/tests/test_golden.cpp
     ${BESPOKE_WASM_DIR}/tests/test_engine_foundation.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_live_cables.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_panel_widgets.cpp
     ${BESPOKE_WASM_DIR}/tests/test_widget_painter.cpp
     ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave4.cpp

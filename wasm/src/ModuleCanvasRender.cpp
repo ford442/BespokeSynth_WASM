@@ -26,23 +26,7 @@ namespace bespoke
    {
       Color ModuleCanvas::getCategoryColor(ModuleCategory cat)
       {
-         switch (cat)
-         {
-            case ModuleCategory::Instrument:
-               return Color(0.2f, 0.5f, 0.8f, 1.0f);
-            case ModuleCategory::NoteEffect:
-               return Color(0.6f, 0.3f, 0.7f, 1.0f);
-            case ModuleCategory::Synth:
-               return Color(0.3f, 0.7f, 0.5f, 1.0f);
-            case ModuleCategory::AudioEffect:
-               return Color(0.8f, 0.5f, 0.2f, 1.0f);
-            case ModuleCategory::Modulator:
-               return Color(0.7f, 0.7f, 0.2f, 1.0f);
-            case ModuleCategory::Pulse:
-               return Color(0.8f, 0.3f, 0.3f, 1.0f);
-            default:
-               return Color(0.4f, 0.4f, 0.45f, 1.0f);
-         }
+         return categoryColor(cat);
       }
 
       void ModuleCanvas::renderTitleBar(Renderer2D& renderer, int viewWidth)
@@ -50,7 +34,7 @@ namespace bespoke
          float w = static_cast<float>(viewWidth);
 
          // Title bar background
-         renderer.fillColor(Color(0.1f, 0.1f, 0.12f, 1.0f));
+         renderer.fillColor(UITheme::kToolbarBg);
          renderer.rect(0, 0, w, kTitleBarHeight);
          renderer.fill();
 
@@ -58,7 +42,7 @@ namespace bespoke
          // pixel has both neighbouring pixel centres on its edges, and GL (origin bottom-left)
          // and WebGPU (origin top-left) break that tie on opposite rows; centring it on the
          // pixel row draws the same row on both backends.
-         renderer.strokeColor(Color(0.3f, 0.3f, 0.35f, 1.0f));
+         renderer.strokeColor(UITheme::kToolbarBorder);
          renderer.strokeWidth(1.0f);
          renderer.line(0, kTitleBarHeight + 0.5f, w, kTitleBarHeight + 0.5f);
 
@@ -254,7 +238,8 @@ namespace bespoke
             if (module->wantsLiveFrames(playing) && moduleOnScreenLocked(*module))
                return true;
          }
-         return false;
+         // Cables on screen that show their signal (none while stopped or with activity Off).
+         return !mSignalWatches.empty();
       }
 
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
@@ -271,12 +256,12 @@ namespace bespoke
          const float viewH = static_cast<float>(viewHeight);
 
          // Canvas background with grid
-         renderer.fillColor(Color(0.09f, 0.09f, 0.1f, 1.0f));
+         renderer.fillColor(UITheme::kCanvasBg);
          renderer.rect(0, canvasTop, viewW, canvasHeight);
          renderer.fill();
 
          // Grid dots: one shader quad on the batched backends, however far out the view is zoomed.
-         renderer.fillColor(Color(0.2f, 0.2f, 0.22f, 0.5f));
+         renderer.fillColor(UITheme::kCanvasGrid);
          renderer.drawDotGrid(0.0f, canvasTop, viewW, canvasHeight, 50.0f * mScale, mOffsetX * mScale,
                               mOffsetY * mScale + canvasTop, 1.0f);
 
@@ -291,6 +276,17 @@ namespace bespoke
          // Cables: collected first, so the whole scene's glows and cores are one batch each.
          std::vector<Cable>& cables = mCableScratch;
          cables.clear();
+         const bool live = liveCablesLocked();
+         mWatchScratch.clear();
+         mWatchStateScratch.clear();
+         mCableDots.clear();
+         if (live)
+         {
+            // Sized before any cable points into them.
+            cables.reserve(mConnections.size() + 1);
+            if (mCableActivity == CableActivity::Full)
+               mWaveScratch.resize((mConnections.size() + 1) * static_cast<size_t>(kMaxWavePoints));
+         }
          for (const auto& conn : mConnections)
          {
             float srcX = 0.0f, srcY = 0.0f, dstX = 0.0f, dstY = 0.0f;
@@ -306,8 +302,23 @@ namespace bespoke
             }
             ++mRenderStats.cablesDrawn;
             cables.push_back({ curve, conn.color, 2.5f * mScale, conn.feedback });
+            if (live)
+               styleLiveCableLocked(conn, cables.back());
          }
          const size_t connected = cables.size();
+         // What the engine should watch from now on: the outputs just drawn.
+         const bool sameWatches = mWatchScratch.size() == mSignalWatches.size() &&
+                                  std::equal(mWatchScratch.begin(), mWatchScratch.end(), mSignalWatches.begin(),
+                                             [](const SignalWatch& a, const SignalWatch& b)
+                                             {
+                                                return a.moduleId == b.moduleId && a.port == b.port;
+                                             });
+         if (!sameWatches)
+         {
+            mSignalWatches = mWatchScratch;
+            ++mSignalWatchGeneration;
+         }
+         mWatchStates = mWatchStateScratch;
 
          // The connection being dragged
          if (mIsConnecting)
@@ -337,6 +348,7 @@ namespace bespoke
             renderer.circle(midX, midY, 4.0f * mScale);
             renderer.fill();
          }
+         renderCableDots(renderer);
 
          // Draw modules bottom to top, so the last one raised is drawn (and hit-tested) first.
          for (const int id : mZOrder)
@@ -424,6 +436,7 @@ namespace bespoke
          renderSpawnMenu(renderer, viewWidth, viewHeight);
          renderContextMenu(renderer, viewWidth, viewHeight);
          renderHoverHelp(renderer, viewWidth, viewHeight);
+         renderCableScope(renderer, viewWidth, viewHeight);
 
          // Draw zoom indicator (right-aligned)
          renderer.fontSize(10.0f);

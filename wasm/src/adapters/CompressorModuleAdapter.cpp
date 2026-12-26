@@ -18,12 +18,12 @@ namespace bespoke
          constexpr int kPortSidechain = 1;
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "threshold", .minValue = -60.0f, .maxValue = 0.0f, .defaultValue = -18.0f, .offset = offsetof(CompressorParams, thresholdDb), .flags = kParamClamp },
-            { .id = 1, .name = "ratio", .minValue = 1.0f, .maxValue = 20.0f, .defaultValue = 4.0f, .offset = offsetof(CompressorParams, ratio), .flags = kParamClamp },
-            { .id = 2, .name = "attack", .minValue = 0.1f, .maxValue = 100.0f, .defaultValue = 5.0f, .offset = offsetof(CompressorParams, attackMs), .flags = kParamClamp },
-            { .id = 3, .name = "release", .minValue = 10.0f, .maxValue = 1000.0f, .defaultValue = 120.0f, .offset = offsetof(CompressorParams, releaseMs), .flags = kParamClamp },
-            { .id = 4, .name = "makeup", .minValue = 0.0f, .maxValue = 24.0f, .defaultValue = 0.0f, .offset = offsetof(CompressorParams, makeupDb), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 5, .name = "knee", .minValue = 0.0f, .maxValue = 24.0f, .defaultValue = 6.0f, .offset = offsetof(CompressorParams, kneeDb), .flags = kParamClamp },
+            { .id = 0, .name = "threshold", .minValue = -60.0f, .maxValue = 0.0f, .defaultValue = -18.0f, .offset = offsetof(CompressorParams, thresholdDb), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 1, .name = "ratio", .minValue = 1.0f, .maxValue = 20.0f, .defaultValue = 4.0f, .offset = offsetof(CompressorParams, ratio), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 2, .name = "attack", .minValue = 0.1f, .maxValue = 100.0f, .defaultValue = 5.0f, .offset = offsetof(CompressorParams, attackMs), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 3, .name = "release", .minValue = 10.0f, .maxValue = 1000.0f, .defaultValue = 120.0f, .offset = offsetof(CompressorParams, releaseMs), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 4, .name = "makeup", .minValue = 0.0f, .maxValue = 24.0f, .defaultValue = 0.0f, .offset = offsetof(CompressorParams, makeupDb), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 5, .name = "knee", .minValue = 0.0f, .maxValue = 24.0f, .defaultValue = 6.0f, .offset = offsetof(CompressorParams, kneeDb), .flags = kParamClamp, .widget = ParamWidget::Knob },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 

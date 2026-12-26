@@ -142,6 +142,14 @@ namespace bespoke
             renderer.rect(left, y + 0.5f * scale, cellW * static_cast<float>(steps), cellH - 1.0f * scale);
             renderer.fill();
          }
+         // While it plays: the column of the step that sounds now.
+         if (mLivePhase >= 0.0f)
+         {
+            const int now = std::min(steps - 1, static_cast<int>(mLivePhase * static_cast<float>(steps)));
+            renderer.fillColor(Color(1.0f, 1.0f, 1.0f, 0.12f));
+            renderer.rect(left + static_cast<float>(now) * cellW, top, cellW, kGridHeight * scale);
+            renderer.fill();
+         }
          for (int step = 0; step < steps; ++step)
          {
             const float x = left + static_cast<float>(step) * cellW;

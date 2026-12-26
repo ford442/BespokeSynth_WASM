@@ -182,3 +182,12 @@ bespoke_get_analyzer_cpu_fft_count
 bespoke_get_analyzer_gpu_fft_count
 malloc
 free
+bespoke_set_cable_activity
+bespoke_get_cable_activity
+bespoke_signal_watch_generation
+bespoke_signal_watches
+bespoke_signal_mirror_ptr
+bespoke_signal_bus_bytes
+bespoke_get_cable_signal
+bespoke_set_theme
+bespoke_get_theme

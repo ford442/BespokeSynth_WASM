@@ -68,6 +68,17 @@ namespace bespoke
             renderer.roundedRect(cx, cy, cell, cell, 2.0f * scale);
             renderer.fill();
          }
+         // While it plays: the step that sounds now.
+         if (mLivePhase >= 0.0f && mSteps > 0)
+         {
+            const int step = std::min(mSteps - 1, static_cast<int>(mLivePhase * static_cast<float>(mSteps)));
+            const float cx = textX + (step % 8) * (cell + gap);
+            const float cy = gridTop + static_cast<float>(step / 8) * (cell + gap);
+            renderer.strokeColor(UITheme::kTextPrimary);
+            renderer.strokeWidth(std::max(1.0f, 1.5f * scale));
+            renderer.roundedRect(cx - 1.0f * scale, cy - 1.0f * scale, cell + 2.0f * scale, cell + 2.0f * scale, 3.0f * scale);
+            renderer.stroke();
+         }
       }
 
       bool StepSequencerModule::handleMouseDown(float worldX, float worldY)
