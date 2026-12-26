@@ -45,6 +45,8 @@ namespace bespoke
          int segments() const;
          /** Distance from (px, py) to the tessellated curve (the same segments() pieces that are drawn). */
          float distanceTo(float px, float py) const;
+         /** Unit vector across the curve at `t`: up on screen for a cable running right. */
+         void normal(float t, float& nx, float& ny) const;
          /** Bounding box of the curve (its control polygon's hull). */
          void bounds(float& minX, float& minY, float& maxX, float& maxY) const;
       };
@@ -56,6 +58,15 @@ namespace bespoke
          float thickness;
          /** A feedback cable (the engine delays it one quantum). */
          bool dashed = false;
+         /**
+          * A signal drawn along the cable instead of its plain curve: `waveCount` (2 to
+          * CableCurve::kMaxSegments + 1) values, the first at the source end, each moving the
+          * centre line `waveHeight` px per unit across the curve (positive is up on a cable running
+          * right). The ends are tapered so the cable still meets its ports.
+          */
+         const float* wave = nullptr;
+         int waveCount = 0;
+         float waveHeight = 0.0f;
       };
 
       class WidgetPainter

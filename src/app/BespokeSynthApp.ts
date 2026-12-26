@@ -37,6 +37,7 @@ import { writeShareUrl } from '../samples/patchShare';
 import { createExportDialog } from '../export/exportDialog';
 import { setupParamOutline } from '../ui/paramOutline';
 import { followReducedMotion } from './reducedMotion';
+import { applyCableActivity, resolveCableActivity } from '../appearance';
 import { LiveInstrument } from './liveInstrument';
 import type { ScriptPanelHandle } from '../ui/scriptPanel';
 import { TakeRecorder } from '../recording/takeRecorder';
@@ -284,6 +285,7 @@ export class BespokeSynthApp {
     this.canvasHost.startRenderLoop();
     this.canvasHost.installExtras(canvas);
     followReducedMotion(module);
+    applyCableActivity(module, resolveCableActivity());
     if (canvas.parentElement) setupParamOutline(canvas.parentElement, () => this.module);
     this.disposers.push(installTakeDropTarget(canvas, () => this.module, this.notify));
 

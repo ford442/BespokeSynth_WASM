@@ -287,6 +287,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasLive.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasModulation.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasUndo.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasMidi.cpp

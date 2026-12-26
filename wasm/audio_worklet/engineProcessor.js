@@ -122,6 +122,12 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._tapBytes = o.taps ? new Uint8Array(o.taps, TAP_HEADER_BYTES) : null;
     this._tapView = null;
     this._tapCountdown = 0;
+    // Signal taps (SignalTaps.h): word 0 of the header is a sequence number, word 1 the bytes published.
+    this._signalHeader = o.signals ? new Int32Array(o.signals, 0, 2) : null;
+    this._signalBytes = o.signals ? new Uint8Array(o.signals, TAP_HEADER_BYTES) : null;
+    this._signalView = null;
+    this._signalCountdown = 0;
+    this._signalsWatched = false;
     this._bitsF = new Float32Array(1);
     this._bitsI = new Int32Array(this._bitsF.buffer);
     this._midiCapture = 0;
@@ -329,6 +335,8 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
       this._sampleChunk(m, data);
     } else if (data.type === 'evictSample') {
       m._bespoke_audio_evict_sample(data.id);
+    } else if (data.type === 'signalWatches') {
+      this._setSignalWatches(m, data.watches);
     } else if (data.type === 'recordStart') {
       this._recordStart(m, data);
     } else if (data.type === 'recordStop') {
@@ -541,6 +549,44 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     Atomics.store(this._analysisHeader, 0, total);
   }
 
+  /** The outputs whose cables are on screen: (moduleId, port) pairs. Runs outside process(). */
+  _setSignalWatches(m, watches) {
+    const count = watches ? watches.length >> 1 : 0;
+    let watched = 0;
+    if (count > 0) {
+      const ptr = m._malloc(count * 8);
+      if (ptr) {
+        new Int32Array(m.HEAPU8.buffer, ptr, count * 2).set(watches.subarray(0, count * 2));
+        watched = m._bespoke_audio_set_signal_watches(ptr, count);
+        m._free(ptr);
+      }
+    } else {
+      m._bespoke_audio_set_signal_watches(0, 0);
+    }
+    const had = this._signalsWatched;
+    this._signalsWatched = watched > 0;
+    this._signalCountdown = 0;
+    // One last publish of an empty bus, so the UI stops drawing what it last saw.
+    if (had && !this._signalsWatched) this._publishSignals(m, true);
+  }
+
+  /** Copies the watched slots to the UI every TAP_QUANTA quanta; nothing at all with none watched. */
+  _publishSignals(m, force) {
+    if (!this._signalBytes) return;
+    if (!force && (!this._signalsWatched || --this._signalCountdown > 0)) return;
+    this._signalCountdown = TAP_QUANTA;
+    const ptr = m._bespoke_audio_signal_bus();
+    if (!ptr) return;
+    const used = Math.min(m._bespoke_audio_signal_used_bytes(), this._signalBytes.length);
+    const view = this._signalView;
+    if (!view || view.buffer !== m.HEAPU8.buffer || view.byteOffset !== ptr) {
+      this._signalView = new Uint8Array(m.HEAPU8.buffer, ptr, this._signalBytes.length);
+    }
+    this._signalBytes.set(this._signalView.subarray(0, used));
+    Atomics.store(this._signalHeader, 1, used);
+    Atomics.add(this._signalHeader, 0, 1);
+  }
+
   _publishTaps(m) {
     if (!this._tapBytes || --this._tapCountdown > 0) return;
     this._tapCountdown = TAP_QUANTA;
@@ -592,6 +638,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._publishAnalysis(this._leftView, this._rightView, frames);
     this._drainMidiOut(m);
     this._publishTaps(m);
+    this._publishSignals(m, false);
     this._publishStatus(m);
     if (blockFrame >= 0) this._publishScriptClocks(this._statusView, blockFrame + frames);
     return true;

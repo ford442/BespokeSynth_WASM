@@ -254,7 +254,8 @@ namespace bespoke
             if (module->wantsLiveFrames(playing) && moduleOnScreenLocked(*module))
                return true;
          }
-         return false;
+         // Cables on screen that show their signal (none while stopped or with activity Off).
+         return !mSignalWatches.empty();
       }
 
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
@@ -291,6 +292,17 @@ namespace bespoke
          // Cables: collected first, so the whole scene's glows and cores are one batch each.
          std::vector<Cable>& cables = mCableScratch;
          cables.clear();
+         const bool live = liveCablesLocked();
+         mWatchScratch.clear();
+         mWatchStateScratch.clear();
+         mCableDots.clear();
+         if (live)
+         {
+            // Sized before any cable points into them.
+            cables.reserve(mConnections.size() + 1);
+            if (mCableActivity == CableActivity::Full)
+               mWaveScratch.resize((mConnections.size() + 1) * static_cast<size_t>(kMaxWavePoints));
+         }
          for (const auto& conn : mConnections)
          {
             float srcX = 0.0f, srcY = 0.0f, dstX = 0.0f, dstY = 0.0f;
@@ -306,8 +318,23 @@ namespace bespoke
             }
             ++mRenderStats.cablesDrawn;
             cables.push_back({ curve, conn.color, 2.5f * mScale, conn.feedback });
+            if (live)
+               styleLiveCableLocked(conn, cables.back());
          }
          const size_t connected = cables.size();
+         // What the engine should watch from now on: the outputs just drawn.
+         const bool sameWatches = mWatchScratch.size() == mSignalWatches.size() &&
+                                  std::equal(mWatchScratch.begin(), mWatchScratch.end(), mSignalWatches.begin(),
+                                             [](const SignalWatch& a, const SignalWatch& b)
+                                             {
+                                                return a.moduleId == b.moduleId && a.port == b.port;
+                                             });
+         if (!sameWatches)
+         {
+            mSignalWatches = mWatchScratch;
+            ++mSignalWatchGeneration;
+         }
+         mWatchStates = mWatchStateScratch;
 
          // The connection being dragged
          if (mIsConnecting)
@@ -337,6 +364,7 @@ namespace bespoke
             renderer.circle(midX, midY, 4.0f * mScale);
             renderer.fill();
          }
+         renderCableDots(renderer);
 
          // Draw modules bottom to top, so the last one raised is drawn (and hit-tested) first.
          for (const int id : mZOrder)
@@ -424,6 +452,7 @@ namespace bespoke
          renderSpawnMenu(renderer, viewWidth, viewHeight);
          renderContextMenu(renderer, viewWidth, viewHeight);
          renderHoverHelp(renderer, viewWidth, viewHeight);
+         renderCableScope(renderer, viewWidth, viewHeight);
 
          // Draw zoom indicator (right-aligned)
          renderer.fontSize(10.0f);

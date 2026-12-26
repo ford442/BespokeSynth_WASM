@@ -87,6 +87,23 @@ namespace bespoke
          y = inv * inv * y1 + 2.0f * inv * t * cy + t * t * y2;
       }
 
+      void CableCurve::normal(float t, float& nx, float& ny) const
+      {
+         float cx = 0.0f, cy = 0.0f;
+         control(cx, cy);
+         const float dx = (1.0f - t) * (cx - x1) + t * (x2 - cx);
+         const float dy = (1.0f - t) * (cy - y1) + t * (y2 - cy);
+         const float length = std::hypot(dx, dy);
+         if (!(length > 1e-6f))
+         {
+            nx = 0.0f;
+            ny = -1.0f;
+            return;
+         }
+         nx = dy / length;
+         ny = -dx / length;
+      }
+
       int CableCurve::segments() const
       {
          // n equal pieces of a quadratic stay within |P0 - 2C + P2| / (4 n^2) of it.
@@ -141,10 +158,23 @@ namespace bespoke
             for (size_t c = 0; c < count; ++c)
             {
                const Cable& cable = cables[c];
-               const int segments = cable.curve.segments();
+               const bool wave = cable.wave && cable.waveCount >= 2;
+               const int segments = wave ? std::min(cable.waveCount - 1, CableCurve::kMaxSegments) : cable.curve.segments();
                float points[(CableCurve::kMaxSegments + 1) * 2];
                for (int i = 0; i <= segments; ++i)
-                  cable.curve.point(static_cast<float>(i) / static_cast<float>(segments), points[i * 2], points[i * 2 + 1]);
+               {
+                  const float t = static_cast<float>(i) / static_cast<float>(segments);
+                  cable.curve.point(t, points[i * 2], points[i * 2 + 1]);
+                  if (!wave)
+                     continue;
+                  // Full height over the middle of the cable, none where it meets a port.
+                  const float taper = std::min(1.0f, 6.0f * std::min(t, 1.0f - t));
+                  float nx = 0.0f, ny = 0.0f;
+                  cable.curve.normal(t, nx, ny);
+                  const float offset = cable.wave[i] * cable.waveHeight * taper;
+                  points[i * 2] += nx * offset;
+                  points[i * 2 + 1] += ny * offset;
+               }
                CableStrip strip;
                strip.points = points;
                strip.count = segments + 1;

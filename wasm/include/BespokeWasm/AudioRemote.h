@@ -43,6 +43,10 @@ namespace bespoke
       const TapBus* playingTapBus();
       /** Remote mode: where the host copies the worklet engine's tap bus (allocated on first use). */
       TapBus& remoteTapMirror();
+      /** Signal taps of whichever engine plays; nullptr while nothing was ever watched. */
+      const SignalTapBus* playingSignalBus();
+      /** Remote mode: where the host copies the worklet engine's signal taps (allocated on first use). */
+      SignalTapBus& remoteSignalMirror();
 
    } // namespace wasm
 } // namespace bespoke

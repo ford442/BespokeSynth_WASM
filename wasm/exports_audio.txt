@@ -25,3 +25,6 @@ bespoke_audio_tap_bus
 bespoke_audio_tap_bus_bytes
 malloc
 free
+bespoke_audio_set_signal_watches
+bespoke_audio_signal_bus
+bespoke_audio_signal_used_bytes

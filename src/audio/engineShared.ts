@@ -358,9 +358,12 @@ export interface TapShare {
 /** Bytes before the bus in a TapShare; must match engineProcessor.js. */
 export const TAP_HEADER_BYTES = 16;
 
+/** Most outputs watched at once (kMaxSignalTaps in SignalTaps.h). */
+export const MAX_SIGNAL_WATCHES = 64;
+
 export function createTapShare(busBytes: number): TapShare {
   const sab = new SharedArrayBuffer(TAP_HEADER_BYTES + busBytes);
-  return { sab, seq: new Int32Array(sab, 0, 1), bytes: new Uint8Array(sab, TAP_HEADER_BYTES) };
+  return { sab, seq: new Int32Array(sab, 0, TAP_HEADER_BYTES / 4), bytes: new Uint8Array(sab, TAP_HEADER_BYTES) };
 }
 
 /** Reads and clears a peak the worklet folds in with an atomic max of the float's bits. */

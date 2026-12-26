@@ -41,6 +41,13 @@ namespace bespoke
             return param && param->isModulatable() ? param : nullptr;
          }
 
+         /** The live-value mark: the cable's colour, lifted toward white so it reads on the bar. */
+         Color mixLive(const Color& cable)
+         {
+            return Color(cable.r + (1.0f - cable.r) * 0.45f, cable.g + (1.0f - cable.g) * 0.45f,
+                         cable.b + (1.0f - cable.b) * 0.45f, 1.0f);
+         }
+
          /** Where `value` sits on the control's slider, 0..1 (log controls by octave). */
          float sliderPosition(const ParamDescriptor& param, float value)
          {
@@ -432,7 +439,8 @@ namespace bespoke
             const float sx = toScreenX(x);
             const float sw = w * mScale;
             const float sy = toScreenY(y + h) - barH;
-            Color accent = UITheme::kAccentMagenta;
+            // The swept range in the cable's colour, the set value in white, the live value on top.
+            Color accent = first.color;
             accent.a = 0.9f;
             renderer.fillColor(accent);
             renderer.rect(sx + sw * t0, sy, std::max(1.5f, sw * (t1 - t0)), barH);
@@ -440,6 +448,19 @@ namespace bespoke
             renderer.fillColor(Color(1.0f, 1.0f, 1.0f, 0.9f));
             renderer.rect(sx + sw * tb - 0.75f, sy - barH * 0.5f, 1.5f, barH * 1.5f);
             renderer.fill();
+            float amount = 0.0f;
+            if (liveModulationAmountLocked(moduleId, first.destPortIndex, amount))
+            {
+               const float tl = sliderPosition(param, modulateParamValue(param, base, amount));
+               const float markW = std::max(2.5f, 3.0f * mScale);
+               const float lx = std::clamp(sx + sw * tl - markW * 0.5f, sx, sx + sw - markW);
+               renderer.fillColor(Color(0.0f, 0.0f, 0.0f, 0.55f));
+               renderer.rect(lx - 1.0f, toScreenY(y) - 1.0f, markW + 2.0f, h * mScale + 2.0f);
+               renderer.fill();
+               renderer.fillColor(mixLive(first.color));
+               renderer.rect(lx, toScreenY(y), markW, h * mScale);
+               renderer.fill();
+            }
          }
 
          // The depth being dragged, next to the control.

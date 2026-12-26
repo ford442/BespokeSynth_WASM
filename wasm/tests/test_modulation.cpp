@@ -594,7 +594,10 @@ namespace
       {
          const auto& call = recorder.calls[i];
          const auto& next = recorder.calls[i + 1];
-         if (call.op == "rect" && next.op == "fill" && isModColor(next.color))
+         // The range is drawn in the modulation cable's colour.
+         const Color& c = next.color;
+         if (call.op == "rect" && next.op == "fill" && std::fabs(c.r - 0.5f) < 0.01f && std::fabs(c.g - 0.9f) < 0.01f &&
+             std::fabs(c.b - 0.4f) < 0.01f)
             return &call;
       }
       return nullptr;

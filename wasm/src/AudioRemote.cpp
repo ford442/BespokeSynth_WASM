@@ -52,6 +52,7 @@ namespace bespoke
          }
 
          std::unique_ptr<TapBus> sRemoteTaps;
+         std::unique_ptr<SignalTapBus> sRemoteSignals;
 
          bool sendExpression(const AudioGraphEngine::NoteMessage& note, int32_t flags, int frame)
          {
@@ -166,6 +167,21 @@ namespace bespoke
          if (state.remoteAudioActive)
             return sRemoteTaps.get();
          return state.audioGraphEngine ? state.audioGraphEngine->tapBus() : nullptr;
+      }
+
+      const SignalTapBus* playingSignalBus()
+      {
+         const auto& state = runtimeState();
+         if (state.remoteAudioActive)
+            return sRemoteSignals.get();
+         return state.audioGraphEngine ? state.audioGraphEngine->signalTapBus() : nullptr;
+      }
+
+      SignalTapBus& remoteSignalMirror()
+      {
+         if (!sRemoteSignals)
+            sRemoteSignals = std::make_unique<SignalTapBus>();
+         return *sRemoteSignals;
       }
 
       TapBus& remoteTapMirror()
