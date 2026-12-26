@@ -347,6 +347,18 @@ A visualizer's adapter returns a `tapKind()`; the engine then gives the node one
 
 Taps are read-only: nothing feeds back into the graph, and nothing allocates in `processBlock`. On the main-thread backends the panel reads the engine's bus directly; the worklet engine copies it into a SharedArrayBuffer (`createTapShare`, guarded by a sequence counter) that the UI module reads. While the transport is stopped, panels get an empty tap, so no trace freezes on screen. The scope and spectrum widgets draw through `WidgetPainter`: WebGPU uses the live waveform and spectrum shaders, with up to eight module windows beside the docked analyzer; WebGL2 draws the same data on the CPU.
 
+### Signal taps
+
+The cables show what they carry, so the engine also keeps a short history of each output that has a cable on screen (`SignalTaps.h`, `AudioGraphSignalTaps.cpp`). It is separate from the module taps above: those record one visualizer module each in full, these record up to `kMaxSignalTaps` (64) outputs, decimated.
+
+- **What is watched.** `ModuleCanvas::render` lists the outputs whose cables it drew (`signalWatches()`, with a generation that changes with the list): none while the transport is stopped, with Cable activity Off, or for cables off screen. The host hands the list to the engine that plays (`AudioGraphEngine::setSignalWatches`). With an empty list `processBlock` does one `count > 0` test per step and nothing else.
+- **What a slot holds.** For an Audio or Modulation output: `kSignalTapFrames` (128) frames of min, max and mean square over `kSignalTapDecimation` (8) samples each (about 21 ms at 48 kHz; stereo is read as its mid), and the newest sample. For a Note or Pulse output: a count and the last `kSignalTapEvents` (8) note-ons. Every slot also carries `phase`, from `WasmModuleAdapter::tapPhase`: where the module is in its cycle (an LFO's phase, a sequencer's step, an envelope's stage), which its panel draws.
+- **Rules.** Slots are in watch-list order and an output that stays listed keeps its history. `prepareRuntimeStates` ties each slot to its node; capture is a loop over the node's own slots, with no allocation and no lock. The engine never reads a tap, and a watched patch renders bit-identical audio (`test_signal_taps`). A stop clears the history.
+- **Transport to the UI.** The main-thread players (`ring`, `port`, SDL) run the engine in the UI module, so the canvas reads its bus directly (`port` posts audio blocks to its worklet, but the graph and its taps stay on the main thread). The worklet engine gets the watch list as a `signalWatches` message and copies the used slots into a SharedArrayBuffer every `TAP_QUANTA` quanta (`_publishSignals`; word 0 of the header is a sequence number, word 1 the bytes published); `syncToMain` mirrors them into the UI module (`bespoke_signal_mirror_ptr`). `ModuleCanvas::feedSignals` copies the bus once per host frame, so drawing never reads memory the engine is writing.
+- **Cost.** On the 64-node acceptance patch (`test_engine_acceptance_cpu_budget`, 128-frame blocks at 44.1 kHz, Release): p50 0.108 ms unwatched, 0.125 ms with all 64 slots watched, against a 2.9 ms period. The run prints both and CI collects them (`engine_64_node_block_tapped`).
+
+How the canvas draws from the taps is in [live-instrument.md](live-instrument.md#live-cables).
+
 ## Per-note expression
 
 A note can belong to a **gesture**: one finger on an MPE controller, one pointer on the on-screen keyboard. The gesture has a note id, and its pitch bend, pressure and slide are the note's own (`NoteExpression.h`). Id 0 is a note without expression (sequencers, QWERTY, plain MIDI), which plays exactly as it did before.

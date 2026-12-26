@@ -62,6 +62,19 @@ export function createPublicApi(app: BespokeSynthApp) {
     setThemeColor: (colorId: number, r: number, g: number, b: number, a = 1.0) =>
       app.getModule()?._bespoke_set_theme_color(colorId, r, g, b, a),
     resetTheme: () => app.getModule()?._bespoke_reset_theme(),
+    /** Theme preset: 0 Dark, 1 Classic Bespoke, 2 High contrast. */
+    setTheme: (preset: number) => app.getModule()?._bespoke_set_theme(preset),
+    getTheme: () => app.getModule()?._bespoke_get_theme() ?? 0,
+    /** Live cables: 0 Off, 1 Subtle, 2 Full (what is shown; reduced motion shows 0). */
+    setCableActivity: (activity: number) => app.getModule()?._bespoke_set_cable_activity(activity),
+    getCableActivity: () => app.getModule()?._bespoke_get_cable_activity() ?? 0,
+    /** How the last frame drew the cables from output `port` of a module. */
+    getCableSignal: (moduleId: number, port = 0): 'plain' | 'silent' | 'active' => {
+      const drawn = app.getModule()?._bespoke_get_cable_signal(moduleId, port) ?? 0;
+      return drawn === 2 ? 'active' : drawn === 1 ? 'silent' : 'plain';
+    },
+    /** The outputs the canvas asks the engine to watch: the ones with a cable on screen while playing. */
+    getSignalWatchGeneration: () => app.getModule()?._bespoke_signal_watch_generation() ?? 0,
     captureScreenshot: async (options?: CaptureScreenshotOptions) => app.captureScreenshot(options ?? {}),
     downloadScreenshot,
     onScreenshotCaptured,

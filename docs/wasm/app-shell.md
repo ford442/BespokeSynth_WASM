@@ -9,8 +9,21 @@ undo/redo, **File** and **Settings** (`src/ui/header.ts`).
 
 - **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Share, Demos, Takes, Download
   patch file, Export audio.
-- **Settings**: MIDI, microphone, auto-save, and under *Advanced* the renderer, audio backend, GPU
-  power, debug mode and screenshot.
+- **Settings**: MIDI, microphone, auto-save, *Appearance*, and under *Advanced* the renderer, audio
+  backend, GPU power, debug mode and screenshot.
+
+**Appearance** (`src/appearance.ts`, `src/ui/appearancePanel.ts`) applies at once and is stored:
+
+- **Theme** (`?theme=dark|classic|contrast`): Dark, Classic Bespoke (the desktop app's greys and
+  category colours) and High contrast (black and white, saturated accents, 2 px borders). A theme
+  is a table of `ThemeColorId` slots (`wasm/src/Theme.cpp`) written into `UITheme`, which every
+  panel draws from; `bespoke_set_theme_color` still overrides single slots on top. The Dark and High
+  contrast category colours follow Okabe and Ito's palette: `test_panel_widgets` simulates
+  protanopia, deuteranopia and tritanopia and requires every pair to stay 15 CIE76 units apart
+  (the colours used before came as close as 10.5). Module titles are centred in their bar and
+  drawn in black or white, whichever contrasts with the category colour. The signal-type colours of
+  ports and cables are not part of a theme.
+- **Cable activity**: Off / Subtle / Full; see [live-instrument.md](live-instrument.md#live-cables).
 
 `src/ui/popups.ts` has the menu button (arrows, Home/End, Escape, focus return), the non-modal panel
 and the modal `<dialog>`. Each keeps its keys from reaching canvas commands; a panel lets letter keys

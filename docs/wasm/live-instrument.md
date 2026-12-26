@@ -157,3 +157,21 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 - MPE (#159): `mpeInput.test.ts`, `mpeOutput.test.ts`, `touchKeys.test.ts`, `mpeGesture.test.ts`, C++ `test_expression.cpp`, and `tests/e2e/mpe.spec.ts` (a mocked controller bends one note of a held chord, pen pressure opens a filter, MPE output to a loopback port).
 - Playwright (`tests/e2e/audio-engine-timing.spec.ts`): Script notes during a 2 s main-thread stall; QWERTY notes carry start frames.
 - Playwright (`tests/e2e/live-instrument.spec.ts`): learn → reload (opened with `?recover=0`, see [patches-and-sessions.md](patches-and-sessions.md)); QWERTY pitch under Scale quantization; MIDI out to a stubbed loopback port; 20 undos while playing; `.scl` drop; touch drag/pinch/long-press through CDP (Chromium); script beat-1 control and blocked `fetch`; hung-script restart.
+
+## Live cables
+
+While the transport plays, a cable draws what its source puts out, from the engine's [signal taps](audio.md#signal-taps) (`ModuleCanvasLive.cpp`).
+
+| Cable | Shows |
+| --- | --- |
+| Audio | Its waveform along the curve, newest at the source end, held still on a rising zero crossing. Width and brightness follow the level; a quiet signal is drawn taller than it is, so its shape can still be read. |
+| Modulation | A dot at the current value: the source end is the bottom of the output's range, the far end the top. |
+| Note, Pulse | A dot per note-on travelling the cable for `kPulseSeconds`, coloured by pitch class (a pulse in the cable's colour) and sized by velocity. |
+| Any, silent | Thin, grey and dim: peak under -80 dB, or a source the engine does not run. A patch that makes no sound shows where it stops. |
+
+- **Hover** a cable for a scope of its tap: the min / max band with peak and RMS in dB, the value of a modulation cable, or the last note.
+- **A modulated control** shows three things: its set value, the range its cables sweep in the cable's colour, and its live value. On a slider row those are the slider, a bar under it and a mark on it; on a knob, the pointer, a ring around it and a dot on the ring (`Module::controlKnob`). The live value is computed from the taps with the engine's own mapping (`modulateParamValue`).
+- **On their modules**: the LFO's dot rides its wave, the step and note sequencers mark the step that sounds, and a generated panel with a cycle (the envelope's four stages) moves a mark along a hairline under its title (`Module::livePhase`).
+- **Cable activity** (Settings > Appearance, `?cables=off|subtle|full`): Off draws plain cables; Subtle leaves out the waveform; Full is the default. `prefers-reduced-motion` shows Off whatever is stored.
+- **Stopped** means plain cables and no frames: nothing is watched, `hasLiveContent()` is false, and fed taps are ignored. More than 64 watched outputs on screen leaves the rest plain.
+- The waveform is the cable's own strip with its centre line moved (`Cable::wave`, `WidgetPainter::drawCables`), so live cables are still one glow and one core batch on both backends, and hit testing keeps using the plain `CableCurve`.

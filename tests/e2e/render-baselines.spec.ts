@@ -26,8 +26,11 @@ import { testRenderer, waitForBespokeReady } from './helpers';
 import { comparePngs, pixelAt, type PixelDiff } from './pixelDiff';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
-/** 1: synth voice, 2: drum bus, 3: every widget at three sizes, cables and clip rects. */
-const SCENES = [1, 2, 3] as const;
+/**
+ * 1: synth voice, 2: drum bus, 3: every widget at three sizes, cables and clip rects,
+ * 4: knob panels and live cables over frozen signal taps.
+ */
+const SCENES = [1, 2, 3, 4] as const;
 
 // Same baseline on any host: fixed CSS size, 1x DPR.
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });

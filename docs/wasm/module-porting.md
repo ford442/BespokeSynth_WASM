@@ -115,7 +115,7 @@ The adapter boundary is implemented in code:
 4. Add graph and/or adapter unit tests in `wasm/tests/` (pick the matching `test_*.cpp`, declare in `test_common.h`, call from `test_main.cpp`).
 5. Saved patches stay control-name JSON; bump `kPatchSchemaVersion` only when the on-disk map changes, and extend `migratePatchState()`.
 
-For a flat list of ranged controls, write no UI at all: give each `ParamDescriptor` its presentation (`.label`, `.display` (`ParamDisplay::Percent`, `Hertz`, `Choice`, ..., `Hidden`), `.choices`, `.logarithmic`) and add no UI factory; `ModuleFactory` builds the panel with `slidersFromParams(paramTable())` (`createGeneratedPanel`; `Bitcrush` is the example). MIDI learn takes its range from the same descriptor (`ModuleCanvas::controlRangeFor`), so a learned CC reaches the whole range. `slidersFromParams(adapter.paramTable(), { ... })` in `UiModuleFactories.cpp` still picks and orders rows by hand where a type wants that. Multi-port audio, multi-output notes and pulse processors are covered in [wasm/audio.md](audio.md#per-port-routing); note processors (`WasmAudioRole::NoteProcessor`, `processNotes`) in [wasm/audio.md](audio.md#note-processors).
+For a flat list of ranged controls, write no UI at all: give each `ParamDescriptor` its presentation (`.label`, `.display` (`ParamDisplay::Percent`, `Hertz`, `Choice`, ..., `Hidden`), `.choices`, `.logarithmic`, `.widget`) and add no UI factory; `ModuleFactory` builds the panel with `slidersFromParams(paramTable())` (`createGeneratedPanel`; `Bitcrush` is the example). MIDI learn takes its range from the same descriptor (`ModuleCanvas::controlRangeFor`), so a learned CC reaches the whole range. `slidersFromParams(adapter.paramTable(), { ... })` in `UiModuleFactories.cpp` still picks and orders rows by hand where a type wants that. Multi-port audio, multi-output notes and pulse processors are covered in [wasm/audio.md](audio.md#per-port-routing); note processors (`WasmAudioRole::NoteProcessor`, `processNotes`) in [wasm/audio.md](audio.md#note-processors).
 
 ### DSP and UI
 
@@ -124,6 +124,19 @@ An adapter is the DSP of a type: `paramTable()`, ports, the POD params, runtime 
 - `ModuleFactory::createModule(type, id)` (UI module only) looks the type up in `builtInUiFactories()` (`wasm/src/UiModuleFactories.cpp`: a custom canvas class, or a `SliderPanelModule` with hand-picked rows) and otherwise builds the panel generated from the descriptors. `ModuleFactory::registerUi` replaces one at run time (tests).
 - CMake builds two object libraries: `bespoke_dsp` (engine, plan, codec, params, sample and looper stores, every adapter) and `bespoke_ui` (`Module`, the canvas, panels and per-type canvas classes, patch JSON, fonts, `WidgetPainter`, `BatchedRenderer2D`). The app links both plus the bridge and renderers; the AudioWorklet engine links `bespoke_dsp` and `AudioWorkletEngine.cpp` only; the unit tests link both. Object libraries rather than static archives, because adapters register from static initializers.
 - Shared enums (`PortType`, `WasmAudioRole`, `ModuleCategory`) live in `PortTypes.h`; `ModuleTypes.h` adds the canvas `Port` and `Connection`.
+
+**Widgets.** `ParamDescriptor::widget` (`ParamWidget`) says what a control is drawn as in a `SliderPanelModule`, generated or listed:
+
+| Widget | Drawn as | The pointer |
+| --- | --- | --- |
+| `Auto` | A `Toggle` for a two-way `Bool`, a `Selector` for a control with choices, else a `Slider` | |
+| `Slider` | A full-width bar with "Label value" on it | sets the value under it |
+| `Knob` | A knob with its label and value below; a run of knobs fills a grid, as many columns as fit at 44 px | drags up and down, the whole range in 120 px; a click alone changes nothing |
+| `Toggle` | A row with a switch | flips it on a click |
+| `Selector` | A row cut into one segment per whole value | takes the segment under it |
+| `XY` | A pad over this control (across) and the next one in the list (up) | sets both |
+
+`SliderPanelModule::layoutCells` places the widgets in `Cell`s; drawing, `controlNameAt`, `controlRect` and `controlKnob` all read those cells, so a hit lands on what is drawn (`test_panel_widgets`). A subclass that swaps `mSpecs` calls `layoutCells()` again. Compressor, chorus, distortion and waveshaper use knobs and the panner an XY pad; the hand-drawn panels (oscillator, filter, ADSR) are unchanged.
 
 **Size record (#148, DSP/UI split).** Release (`-O3`, LTO, closure, SIMD) `wasm/dist`, gzip -9, same tree before and after:
 
