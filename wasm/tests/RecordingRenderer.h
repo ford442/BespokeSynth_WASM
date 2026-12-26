@@ -1,6 +1,9 @@
 // CPU reference Renderer2D for widget tests: records every primitive call instead of drawing.
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+
 #include "BespokeWasm/Renderer2D.h"
 #include <string>
 #include <vector>
@@ -25,7 +28,20 @@ namespace bespoke
             std::string text;
          };
 
+         /** A drawCableStrip call in full: the "cableGlow" / "cableCore" entry of `calls` keeps a summary. */
+         struct Strip
+         {
+            CablePass pass = CablePass::Core;
+            size_t count = 0;
+            float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+            float firstX = 0.0f, firstY = 0.0f, lastX = 0.0f, lastY = 0.0f;
+            float halfWidth = 0.0f;
+            float length = 0.0f; // of the polyline
+            Color color;
+         };
+
          std::vector<Call> calls;
+         std::vector<Strip> strips;
          WebGLDebugMode debugMode = WebGLDebugMode::Normal;
 
          size_t count(const std::string& op) const
@@ -59,6 +75,7 @@ namespace bespoke
             (void)pixelRatio;
             (void)time;
             calls.clear();
+            strips.clear();
          }
          void endFrame() override {}
 
@@ -171,7 +188,33 @@ namespace bespoke
             // x, y: the lowest point of the strip; w: half width; h: dash period.
             float lowX = 0.0f;
             float lowY = -1e9f;
-            for (size_t i = 0; i < strip.count; ++i)
+            Strip record;
+            record.pass = pass;
+            record.count = static_cast<size_t>(strip.count);
+            record.halfWidth = strip.halfWidth;
+            record.color = strip.color;
+            for (size_t i = 0; i < static_cast<size_t>(strip.count); ++i)
+            {
+               const float px = strip.points[i * 2];
+               const float py = strip.points[i * 2 + 1];
+               record.minX = i == 0 ? px : std::min(record.minX, px);
+               record.maxX = i == 0 ? px : std::max(record.maxX, px);
+               record.minY = i == 0 ? py : std::min(record.minY, py);
+               record.maxY = i == 0 ? py : std::max(record.maxY, py);
+               if (i == 0)
+               {
+                  record.firstX = px;
+                  record.firstY = py;
+               }
+               else
+               {
+                  record.length += std::hypot(px - record.lastX, py - record.lastY);
+               }
+               record.lastX = px;
+               record.lastY = py;
+            }
+            strips.push_back(record);
+            for (size_t i = 0; i < static_cast<size_t>(strip.count); ++i)
             {
                if (strip.points[i * 2 + 1] > lowY)
                {

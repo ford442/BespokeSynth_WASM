@@ -169,6 +169,7 @@ void test_golden_demos();
 void test_golden_wave5();
 void test_engine_foundation();
 void test_widget_painter();
+void test_live_cables();
 void test_fft();
 void test_fft_benchmark();
 void test_catalog_wave4_registration();

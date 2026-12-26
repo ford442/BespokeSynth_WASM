@@ -65,6 +65,7 @@ int main()
    test_golden_wave5();
    test_engine_foundation();
    test_widget_painter();
+   test_live_cables();
    test_fft();
    test_fft_benchmark();
    test_catalog_wave4_registration();

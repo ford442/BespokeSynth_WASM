@@ -709,6 +709,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_runtime_safety.cpp
     ${BESPOKE_WASM_DIR}/tests/test_golden.cpp
     ${BESPOKE_WASM_DIR}/tests/test_engine_foundation.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_live_cables.cpp
     ${BESPOKE_WASM_DIR}/tests/test_widget_painter.cpp
     ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave4.cpp
