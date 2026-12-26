@@ -26,23 +26,7 @@ namespace bespoke
    {
       Color ModuleCanvas::getCategoryColor(ModuleCategory cat)
       {
-         switch (cat)
-         {
-            case ModuleCategory::Instrument:
-               return Color(0.2f, 0.5f, 0.8f, 1.0f);
-            case ModuleCategory::NoteEffect:
-               return Color(0.6f, 0.3f, 0.7f, 1.0f);
-            case ModuleCategory::Synth:
-               return Color(0.3f, 0.7f, 0.5f, 1.0f);
-            case ModuleCategory::AudioEffect:
-               return Color(0.8f, 0.5f, 0.2f, 1.0f);
-            case ModuleCategory::Modulator:
-               return Color(0.7f, 0.7f, 0.2f, 1.0f);
-            case ModuleCategory::Pulse:
-               return Color(0.8f, 0.3f, 0.3f, 1.0f);
-            default:
-               return Color(0.4f, 0.4f, 0.45f, 1.0f);
-         }
+         return categoryColor(cat);
       }
 
       void ModuleCanvas::renderTitleBar(Renderer2D& renderer, int viewWidth)
@@ -50,7 +34,7 @@ namespace bespoke
          float w = static_cast<float>(viewWidth);
 
          // Title bar background
-         renderer.fillColor(Color(0.1f, 0.1f, 0.12f, 1.0f));
+         renderer.fillColor(UITheme::kToolbarBg);
          renderer.rect(0, 0, w, kTitleBarHeight);
          renderer.fill();
 
@@ -58,7 +42,7 @@ namespace bespoke
          // pixel has both neighbouring pixel centres on its edges, and GL (origin bottom-left)
          // and WebGPU (origin top-left) break that tie on opposite rows; centring it on the
          // pixel row draws the same row on both backends.
-         renderer.strokeColor(Color(0.3f, 0.3f, 0.35f, 1.0f));
+         renderer.strokeColor(UITheme::kToolbarBorder);
          renderer.strokeWidth(1.0f);
          renderer.line(0, kTitleBarHeight + 0.5f, w, kTitleBarHeight + 0.5f);
 
@@ -272,12 +256,12 @@ namespace bespoke
          const float viewH = static_cast<float>(viewHeight);
 
          // Canvas background with grid
-         renderer.fillColor(Color(0.09f, 0.09f, 0.1f, 1.0f));
+         renderer.fillColor(UITheme::kCanvasBg);
          renderer.rect(0, canvasTop, viewW, canvasHeight);
          renderer.fill();
 
          // Grid dots: one shader quad on the batched backends, however far out the view is zoomed.
-         renderer.fillColor(Color(0.2f, 0.2f, 0.22f, 0.5f));
+         renderer.fillColor(UITheme::kCanvasGrid);
          renderer.drawDotGrid(0.0f, canvasTop, viewW, canvasHeight, 50.0f * mScale, mOffsetX * mScale,
                               mOffsetY * mScale + canvasTop, 1.0f);
 

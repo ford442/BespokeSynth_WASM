@@ -104,47 +104,23 @@ namespace bespoke
          float h = kTitleBarHeight * scale;
 
          // Title bar background - color-coded by category
-         Color catColor;
-         switch (mCategory)
-         {
-            case ModuleCategory::Instrument:
-               catColor = Color(0.2f, 0.5f, 0.8f, 1.0f);
-               break;
-            case ModuleCategory::NoteEffect:
-               catColor = Color(0.6f, 0.3f, 0.7f, 1.0f);
-               break;
-            case ModuleCategory::Synth:
-               catColor = Color(0.3f, 0.7f, 0.5f, 1.0f);
-               break;
-            case ModuleCategory::AudioEffect:
-               catColor = Color(0.8f, 0.5f, 0.2f, 1.0f);
-               break;
-            case ModuleCategory::Modulator:
-               catColor = Color(0.7f, 0.7f, 0.2f, 1.0f);
-               break;
-            case ModuleCategory::Pulse:
-               catColor = Color(0.8f, 0.3f, 0.3f, 1.0f);
-               break;
-            default:
-               catColor = Color(0.4f, 0.4f, 0.45f, 1.0f);
-               break;
-         }
+         const Color catColor = categoryColor(mCategory);
 
          renderer.fillColor(catColor);
          renderer.roundedRect(screenX, screenY, w, h, 4.0f * scale);
          renderer.fill();
 
          // Module name (theme) — ellipsize when wider than title bar
-         const float titleFont = 11.0f * scale;
+         const float titleFont = UITheme::kTitleFontSize * scale;
          const float titlePad = 5.0f * scale;
          const float titleRightPad = (mEnabled ? 16.0f : 8.0f) * scale;
          char titleBuf[64];
          renderer.fontSize(titleFont);
          truncateWithEllipsis(renderer, displayName().c_str(), w - titlePad - titleRightPad,
                               titleBuf, sizeof(titleBuf));
-         drawText(renderer, screenX + titlePad,
-                  textBaselineFromTop(renderer, screenY + 2 * scale),
-                  titleBuf, UITheme::kTextPrimary, titleFont);
+         // Centred in the bar, in whichever of black and white reads on the category colour.
+         drawText(renderer, screenX + titlePad, textBaselineCentered(screenY + h * 0.5f, titleFont), titleBuf,
+                  readableTextOn(catColor), titleFont);
 
          // Enabled indicator
          if (!mEnabled)
@@ -249,13 +225,13 @@ namespace bespoke
          float h = mHeight * scale;
 
          // Module body
-         renderer.fillColor(Color(0.16f, 0.16f, 0.18f, 0.95f));
+         renderer.fillColor(UITheme::kModuleBody);
          renderer.roundedRect(screenX, screenY, w, h, 6.0f * scale);
          renderer.fill();
 
          // Module border
-         renderer.strokeColor(Color(0.35f, 0.35f, 0.4f, 1.0f));
-         renderer.strokeWidth(1.0f);
+         renderer.strokeColor(UITheme::kModuleBorder);
+         renderer.strokeWidth(themeBorderWidth());
          renderer.roundedRect(screenX, screenY, w, h, 6.0f * scale);
          renderer.stroke();
 
@@ -270,8 +246,8 @@ namespace bespoke
          const float screenX = (mX + offsetX) * scale;
          const float screenY = (mY + offsetY) * scale;
          renderTitleBar(renderer, screenX, screenY, scale);
-         renderer.strokeColor(Color(0.35f, 0.35f, 0.4f, 1.0f));
-         renderer.strokeWidth(1.0f);
+         renderer.strokeColor(UITheme::kModuleBorder);
+         renderer.strokeWidth(themeBorderWidth());
          renderer.roundedRect(screenX, screenY, mWidth * scale, kTitleBarHeight * scale, 4.0f * scale);
          renderer.stroke();
          // Every port sits on the bar's ends, so cables still meet the module.

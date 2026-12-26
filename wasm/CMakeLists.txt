@@ -300,6 +300,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
+    ${BESPOKE_WASM_DIR}/src/Theme.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
     ${BESPOKE_WASM_DIR}/src/modules/ExpressionControls.cpp
@@ -710,6 +711,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_golden.cpp
     ${BESPOKE_WASM_DIR}/tests/test_engine_foundation.cpp
     ${BESPOKE_WASM_DIR}/tests/test_live_cables.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_panel_widgets.cpp
     ${BESPOKE_WASM_DIR}/tests/test_widget_painter.cpp
     ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
     ${BESPOKE_WASM_DIR}/tests/test_catalog_wave4.cpp

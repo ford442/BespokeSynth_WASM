@@ -351,9 +351,9 @@ namespace
       ModuleCanvas canvas;
       canvas.setViewTransform(0.0f, 0.0f, 1.0f);
       const int lfo = canvas.createModule("lfo", 20, 60);
-      const int comp = canvas.createModule("compressor", 320, 60);
-      canvas.connectModulation(lfo, 0, comp, "threshold", 0.5f);
-      canvas.setModuleControlValue(comp, "threshold", -45.0f);
+      const int comp = canvas.createModule("pingpongdelay", 320, 60);
+      canvas.connectModulation(lfo, 0, comp, "mix", 0.5f);
+      canvas.setModuleControlValue(comp, "mix", 0.25f);
       canvas.setTransportPlaying(true);
       RecordingRenderer first;
       canvas.render(first, 1280, 720);
@@ -367,8 +367,8 @@ namespace
       RecordingRenderer live;
       canvas.render(live, 1280, 720);
       float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-      const bool hasRect = canvas.getModule(comp)->controlRect("threshold", x, y, w, h);
-      // A quarter of the way up -60..0 dB plus half the range: the mark sits three quarters along the row.
+      const bool hasRect = canvas.getModule(comp)->controlRect("mix", x, y, w, h);
+      // 0.25 plus half of a 0..1 control: the mark sits three quarters along the row.
       bool markAtLiveValue = false;
       for (const auto& call : live.calls)
       {
@@ -377,6 +377,35 @@ namespace
       }
       TEST("A modulated control marks its live value over its set value",
            hasRect && markAtLiveValue && live.count("rect") == plainRects + 2);
+
+      // A knob shows the same as a ring around it: the swept range, and a dot at the live value.
+      ModuleCanvas knobs;
+      knobs.setViewTransform(0.0f, 0.0f, 1.0f);
+      const int source = knobs.createModule("lfo", 20, 60);
+      const int compressor = knobs.createModule("compressor", 320, 60);
+      knobs.connectModulation(source, 0, compressor, "ratio", 0.5f);
+      knobs.setTransportPlaying(true);
+      RecordingRenderer still;
+      knobs.render(still, 1280, 720);
+      float cx = 0.0f, cy = 0.0f, radius = 0.0f;
+      const bool isKnob = knobs.getModule(compressor)->controlKnob("ratio", cx, cy, radius);
+      const float ring = radius + 3.5f;
+      const auto onRing = [&](const RecordingRenderer::Call& call, float px, float py)
+      {
+         (void)call;
+         return std::fabs(std::hypot(px - cx, py - (cy + 40.0f)) - ring) < 0.05f;
+      };
+      size_t ringLines = 0;
+      for (const auto& call : still.calls)
+         ringLines += call.op == "line" && onRing(call, call.x, call.y) && onRing(call, call.x + call.w, call.y + call.h) ? 1 : 0;
+      bus.taps[0].moduleId = source;
+      knobs.feedSignals(&bus, 1.0);
+      RecordingRenderer moving;
+      knobs.render(moving, 1280, 720);
+      size_t ringDots = 0;
+      for (const auto& call : moving.calls)
+         ringDots += call.op == "circle" && call.w < 4.0f && onRing(call, call.x, call.y) ? 1 : 0;
+      TEST("A modulated knob has a depth ring, and a dot on it at its live value", isKnob && ringLines >= 6 && ringDots == 1);
    }
 }
 

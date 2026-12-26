@@ -66,6 +66,7 @@ int main()
    test_engine_foundation();
    test_widget_painter();
    test_live_cables();
+   test_panel_widgets();
    test_fft();
    test_fft_benchmark();
    test_catalog_wave4_registration();

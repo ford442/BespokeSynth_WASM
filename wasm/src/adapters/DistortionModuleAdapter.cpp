@@ -17,11 +17,11 @@ namespace bespoke
 
          constexpr ParamDescriptor kParams[] = {
             { .id = 0, .name = "type", .minValue = 0.0f, .maxValue = 6.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(DistortionParams, type), .flags = kParamClamp },
-            { .id = 1, .name = "clip", .minValue = 0.001f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, clip), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 2, .name = "preamp", .minValue = 1.0f, .maxValue = 10.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, preamp), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 3, .name = "fuzz", .minValue = -1.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .offset = offsetof(DistortionParams, fuzz), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 1, .name = "clip", .minValue = 0.001f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, clip), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 2, .name = "preamp", .minValue = 1.0f, .maxValue = 10.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, preamp), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 3, .name = "fuzz", .minValue = -1.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .offset = offsetof(DistortionParams, fuzz), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
             { .id = 4, .name = "centerInput", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.0f, .kind = ParamKind::Bool, .offset = offsetof(DistortionParams, centerInput) },
-            { .id = 5, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 5, .name = "level", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(DistortionParams, level), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
             { .id = 6, .name = "oversample", .minValue = 0.0f, .maxValue = 2.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(DistortionParams, oversample), .flags = kParamClamp | kParamRepublish },
          };
          static_assert(paramTableIdsAreIndices(kParams));

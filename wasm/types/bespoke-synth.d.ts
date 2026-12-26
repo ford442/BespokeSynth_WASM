@@ -189,6 +189,9 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     // Theming
     _bespoke_set_theme_color(colorId: number, r: number, g: number, b: number, a: number): void;
     _bespoke_reset_theme(): void;
+    /** Theme preset: 0 Dark, 1 Classic Bespoke, 2 High contrast. */
+    _bespoke_set_theme(preset: number): void;
+    _bespoke_get_theme(): number;
 
     // Renderer backend selection
     _bespoke_set_renderer_backend(backend: number): void;

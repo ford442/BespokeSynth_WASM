@@ -189,3 +189,5 @@ bespoke_signal_watches
 bespoke_signal_mirror_ptr
 bespoke_signal_bus_bytes
 bespoke_get_cable_signal
+bespoke_set_theme
+bespoke_get_theme

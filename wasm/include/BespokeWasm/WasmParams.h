@@ -78,6 +78,25 @@ namespace bespoke
          Hidden,
       };
 
+      /**
+       * Which widget the generated panel draws a control as (SliderPanelModule). Auto picks a
+       * Toggle for a Bool, a Selector for a control with choices and a Slider otherwise.
+       */
+      enum class ParamWidget : uint8_t
+      {
+         Auto,
+         /** A full-width bar: the value is where the pointer is. */
+         Slider,
+         /** A knob with its label and value under it; consecutive knobs fill a grid. Drag up and down. */
+         Knob,
+         /** A switch: a click flips it. */
+         Toggle,
+         /** A row cut into one segment per whole value (a choice): the value is where the pointer is. */
+         Selector,
+         /** A pad over this control (across) and the next one in the table (up); the next gets no widget of its own. */
+         XY,
+      };
+
       /** Offset of a serialized control the audio side never reads (transport bpm, scale root). */
       constexpr uint32_t kUiOnlyParam = 0xFFFFFFFFu;
 
@@ -102,6 +121,7 @@ namespace bespoke
          std::span<const char* const> choices = {};
          /** Equal drag distance per octave / decade (frequencies). Requires minValue > 0. */
          bool logarithmic = false;
+         ParamWidget widget = ParamWidget::Auto;
 
          constexpr bool isAudio() const { return offset != kUiOnlyParam; }
          /** Takes modulation cables: an audio control the plan does not depend on. */

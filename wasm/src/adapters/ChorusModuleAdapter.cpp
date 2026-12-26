@@ -18,12 +18,12 @@ namespace bespoke
          constexpr float kMaxExcursionMs = 6.0f;
 
          constexpr ParamDescriptor kParams[] = {
-            { .id = 0, .name = "rate", .minValue = 0.05f, .maxValue = 5.0f, .defaultValue = 0.8f, .offset = offsetof(ChorusParams, rateHz), .flags = kParamClamp },
-            { .id = 1, .name = "depth", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(ChorusParams, depth), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 2, .name = "delay", .minValue = 5.0f, .maxValue = 30.0f, .defaultValue = 15.0f, .offset = offsetof(ChorusParams, delayMs), .flags = kParamClamp },
-            { .id = 3, .name = "feedback", .minValue = 0.0f, .maxValue = 0.9f, .defaultValue = 0.0f, .offset = offsetof(ChorusParams, feedback), .flags = kParamClamp },
-            { .id = 4, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(ChorusParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
-            { .id = 5, .name = "width", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(ChorusParams, width), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
+            { .id = 0, .name = "rate", .minValue = 0.05f, .maxValue = 5.0f, .defaultValue = 0.8f, .offset = offsetof(ChorusParams, rateHz), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 1, .name = "depth", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(ChorusParams, depth), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 2, .name = "delay", .minValue = 5.0f, .maxValue = 30.0f, .defaultValue = 15.0f, .offset = offsetof(ChorusParams, delayMs), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 3, .name = "feedback", .minValue = 0.0f, .maxValue = 0.9f, .defaultValue = 0.0f, .offset = offsetof(ChorusParams, feedback), .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 4, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 0.5f, .offset = offsetof(ChorusParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
+            { .id = 5, .name = "width", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(ChorusParams, width), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp, .widget = ParamWidget::Knob },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 

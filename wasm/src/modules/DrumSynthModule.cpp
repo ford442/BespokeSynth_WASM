@@ -65,6 +65,7 @@ namespace bespoke
          for (const SliderSpec& spec : mSpecs)
             mValues.push_back(mAll[spec.name].value);
          mDragRow = -1;
+         layoutCells();
       }
 
       void DrumSynthModule::setControlValue(const std::string& name, float value)

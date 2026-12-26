@@ -111,6 +111,18 @@ namespace bespoke
           * the module shows no such control. The default scans controlNameAt over the body.
           */
          virtual bool controlRect(const std::string& name, float& x, float& y, float& w, float& h) const;
+         /**
+          * A control drawn as a knob: its centre and radius in world units. The canvas then draws a
+          * modulation's range and live value as a ring around it, not as a bar under controlRect.
+          */
+         virtual bool controlKnob(const std::string& name, float& cx, float& cy, float& radius) const
+         {
+            (void)name;
+            (void)cx;
+            (void)cy;
+            (void)radius;
+            return false;
+         }
          /** UI range for `name`; false lets the canvas use its fallback table. */
          virtual bool controlRange(const std::string& name, float& minValue, float& maxValue) const
          {
