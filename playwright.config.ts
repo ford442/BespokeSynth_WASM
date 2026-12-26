@@ -44,7 +44,7 @@ export default defineConfig({
       // is destroyed on the first present. WebGL2 pages in this project use ANGLE on Vulkan.
       name: 'chromium-webgpu',
       metadata: { renderer: 'webgpu' },
-      testMatch: [...GPU_SPECS, 'runtime-safety.spec.ts'],
+      testMatch: [...GPU_SPECS, 'runtime-safety.spec.ts', 'live-cables-perf.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
