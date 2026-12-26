@@ -418,6 +418,21 @@ namespace bespoke
          char valueText[32];
          char line[64];
 
+         // While it plays, a module with a cycle (an envelope's stages) shows where it is: a mark
+         // moving along a hairline under the title bar.
+         if (mLivePhase >= 0.0f)
+         {
+            const float stripY = screenY + (kTitleBarHeight + 2.5f) * scale;
+            const float stripX = screenX + kSidePad * scale;
+            const float stripW = (mWidth - 2.0f * kSidePad) * scale;
+            renderer.strokeColor(UITheme::kSliderTrack);
+            renderer.strokeWidth(std::max(1.0f, 1.5f * scale));
+            renderer.line(stripX, stripY, stripX + stripW, stripY);
+            renderer.fillColor(UITheme::kTextPrimary);
+            renderer.circle(stripX + std::min(mLivePhase, 1.0f) * stripW, stripY, std::max(1.5f, 2.5f * scale));
+            renderer.fill();
+         }
+
          for (const Cell& cell : mCells)
          {
             const SliderSpec& spec = mSpecs[static_cast<size_t>(cell.spec)];
@@ -482,8 +497,13 @@ namespace bespoke
                case ParamWidget::XY:
                {
                   const float up = positionOf(cell.specY, mValues[static_cast<size_t>(cell.specY)]);
+                  // The dot stays inside the pad at both ends of each range.
+                  const float inset = std::min(6.0f, w * 0.5f);
                   renderer.fillColor(UITheme::kSliderTrack);
-                  painter.drawXYPad(x, y, w, h, t, 1.0f - up);
+                  painter.drawPanel(x, y, w, h, true);
+                  renderer.fillColor(UITheme::kAccentCyan);
+                  renderer.circle(x + inset + t * (w - 2.0f * inset), y + inset + (1.0f - up) * (h - 2.0f * inset), 5.0f * scale);
+                  renderer.fill();
                   char upText[32];
                   formatValue(cell.specY, upText, sizeof(upText));
                   snprintf(line, sizeof(line), "%s %s / %s %s", spec.label, valueText,

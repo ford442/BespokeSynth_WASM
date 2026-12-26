@@ -60,6 +60,29 @@ namespace bespoke
          return kOutputs;
       }
 
+      float EnvelopeModuleAdapter::tapPhase(const void* runtimeState, const void* paramsPtr, double beat) const
+      {
+         (void)beat;
+         if (!runtimeState || !paramsPtr)
+            return -1.0f;
+         const auto& state = *static_cast<const EnvelopeAdapterRuntimeState*>(runtimeState);
+         const float sustain = std::max(0.0f, std::min(1.0f, static_cast<const EnvelopeParams*>(paramsPtr)->sustain));
+         const float level = std::max(0.0f, std::min(1.0f, state.envelope.level()));
+         switch (state.envelope.stage())
+         {
+            case dsp::Envelope::Stage::Attack:
+               return 0.25f * level;
+            case dsp::Envelope::Stage::Decay:
+               return 0.25f + 0.25f * (sustain < 1.0f ? std::min(1.0f, (1.0f - level) / (1.0f - sustain)) : 1.0f);
+            case dsp::Envelope::Stage::Sustain:
+               return 0.625f;
+            case dsp::Envelope::Stage::Release:
+               return 0.75f + 0.25f * (sustain > 0.0f ? 1.0f - std::min(1.0f, level / sustain) : 1.0f);
+            default:
+               return -1.0f;
+         }
+      }
+
       void EnvelopeModuleAdapter::processAudio(void* runtimeState,
                                                const void* paramsPtr,
                                                float* const* channels,

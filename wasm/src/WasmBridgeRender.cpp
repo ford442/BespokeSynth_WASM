@@ -430,6 +430,8 @@ EMSCRIPTEN_KEEPALIVE void bespoke_set_render_test_mode(int scene)
 #if defined(BESPOKE_WASM_RENDER_TESTS)
    if (scene == 2)
       state.canvas->setupDrumRenderTestScene();
+   else if (scene == 4)
+      state.canvas->setupLiveRenderTestScene();
    else
       state.canvas->setupCanonicalRenderTestScene();
 #else

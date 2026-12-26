@@ -87,7 +87,7 @@ namespace bespoke::wasm
       bool gpuProfiling = false;
       bool initialized = false;
       bool renderTestMode = false;
-      int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus (?renderTest=2)
+      int renderTestScene = 0; // 1 = canonical synth voice, 2 = drum bus, 3 = primitives, 4 = live cables and widgets
       bool fontTestVisible = false;
       bool webGLPreserveDrawingBuffer = false;
    };

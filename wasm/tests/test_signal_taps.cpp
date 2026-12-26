@@ -147,8 +147,17 @@ namespace
       TEST("A modulation tap follows the LFO", lfo.frames == osc.frames && lfoHigh - lfoLow > 0.2f &&
                                                lfo.value >= lfoLow - 0.2f && lfo.value <= lfoHigh + 0.2f);
 
+      TEST("An LFO's tap carries its phase, an audio tap none",
+           lfo.phase >= 0.0f && lfo.phase < 1.0f && osc.phase < 0.0f);
+      const float phaseBefore = lfo.phase;
+      player.render(kBlock);
+      // 8 Hz for 128 frames at 48 kHz is 0.0213 of a cycle.
+      const float advanced = std::fmod(lfo.phase - phaseBefore + 1.0f, 1.0f);
+      TEST("The phase advances with the LFO", std::fabs(advanced - 8.0f * kBlock / kRate) < 1.0e-3f);
+
       const SignalTap& seq = player.tap(2);
       const int lastEvent = static_cast<int>((seq.events - 1u) % kSignalTapEvents);
+      TEST("A sequencer's tap carries its place in the pattern", seq.phase >= 0.0f && seq.phase < 1.0f);
       TEST("A note tap counts note-ons and keeps the last pitch",
            seq.events >= 2 && seq.eventPitch[lastEvent] > 0 && seq.eventVelocity[lastEvent] > 0 && seq.frames == 0);
    }

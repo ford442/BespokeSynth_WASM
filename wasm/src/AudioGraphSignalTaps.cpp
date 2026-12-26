@@ -212,6 +212,12 @@ namespace bespoke
          }
       }
 
+      void AudioGraphEngine::captureSignalPhase(int nodeIndex, int moduleId, float phase)
+      {
+         for (int slot = signalHeadOf(nodeIndex, moduleId); slot >= 0; slot = mSignalNext[slot])
+            mSignalBus->taps[slot].phase = phase;
+      }
+
       void AudioGraphEngine::clearSignalTaps()
       {
          if (!mSignalBus)

@@ -64,6 +64,11 @@ namespace bespoke
          uint32_t frames = 0; // min / max frames completed since the slot was taken (wraps)
          uint32_t events = 0; // note-ons or pulses since the slot was taken (wraps)
          float value = 0.0f; // the newest sample
+         /**
+          * Where the module is in its cycle, 0..1 (WasmModuleAdapter::tapPhase: an LFO's phase, a
+          * sequencer's step, an envelope's stage), negative when it has none.
+          */
+         float phase = -1.0f;
          // The frame being filled.
          float accLow = 0.0f;
          float accHigh = 0.0f;

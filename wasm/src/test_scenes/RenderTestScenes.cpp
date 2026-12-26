@@ -9,6 +9,7 @@
 #include "RenderTestScenes.h"
 #include "BespokeWasm/Theme.h"
 #include "BespokeWasm/WidgetPainter.h"
+#include <cmath>
 
 namespace bespoke
 {
@@ -82,6 +83,102 @@ namespace bespoke
             connectModules(lfoId, 0, filterId, 1);
 
          publishAudioGraphSnapshotLocked();
+      }
+
+      void ModuleCanvas::setupLiveRenderTestScene()
+      {
+         int seqId = 0, oscId = 0, compId = 0, chorusId = 0, pannerId = 0, outputId = 0, lfoId = 0;
+         {
+            Lock lock(mMutex);
+            UndoSuppressor suppress(mUndoSuppressDepth);
+            mUndoStack.clear();
+            clearUserModules();
+            setViewTransform(0.0f, 0.0f, 1.0f);
+            mCableActivity = CableActivity::Full;
+
+            if (mTransport)
+            {
+               mTransport->setPosition(20.0f, 50.0f);
+               mTransport->setBPM(120.0f);
+               mTransport->setControlValue("swing", 0.0f);
+               // Playing, so the cables draw their taps; nothing starts audio in a render test.
+               mTransport->setPlaying(true);
+            }
+            if (mScaleModule)
+            {
+               mScaleModule->setPosition(290.0f, 50.0f);
+               mScaleModule->setControlValue("root", 0.0f);
+               mScaleModule->setControlValue("type", 0.0f);
+            }
+
+            seqId = createModule("stepsequencer", 20.0f, 170.0f);
+            oscId = createModule("oscillator", 250.0f, 160.0f);
+            compId = createModule("compressor", 470.0f, 150.0f);
+            chorusId = createModule("chorus", 690.0f, 150.0f);
+            pannerId = createModule("panner", 910.0f, 150.0f);
+            outputId = createModule("output", 1110.0f, 170.0f);
+            lfoId = createModule("lfo", 250.0f, 360.0f);
+            const int distortionId = createModule("distortion", 690.0f, 330.0f);
+            (void)distortionId;
+
+            connectModules(seqId, 0, oscId, 0);
+            connectModules(oscId, 0, compId, 0);
+            connectModules(compId, 0, chorusId, 0);
+            connectModules(chorusId, 0, pannerId, 0);
+            connectModules(pannerId, 0, outputId, 0);
+            UndoConnection modulation = defaultCableLocked(lfoId, 0, compId, controlPortOf(*mModules.at(compId), "ratio"));
+            modulation.modDepth = 0.4f;
+            connectLocked(modulation);
+            publishAudioGraphSnapshotLocked();
+         }
+
+         // Frozen taps: a loud tone, a quieter one, silence after the chorus, an LFO value, a note on its way.
+         static SignalTapBus bus;
+         bus = SignalTapBus{};
+         const int sources[] = { seqId, oscId, compId, chorusId, pannerId, lfoId };
+         const SignalTapKind kinds[] = { SignalTapKind::Note,  SignalTapKind::Audio, SignalTapKind::Audio,
+                                         SignalTapKind::Audio, SignalTapKind::Audio, SignalTapKind::Modulation };
+         bus.count = 6;
+         for (int i = 0; i < 6; ++i)
+            resetSignalTap(bus.taps[i], sources[i], 0, kinds[i]);
+         const auto tone = [](SignalTap& tap, float amplitude, float cyclesPerFrame)
+         {
+            float samples[kSignalTapFrames * kSignalTapDecimation];
+            for (int i = 0; i < kSignalTapFrames * kSignalTapDecimation; ++i)
+            {
+               const float phase = cyclesPerFrame * static_cast<float>(i) / static_cast<float>(kSignalTapDecimation);
+               samples[i] = amplitude * std::sin(6.2831853f * phase) * (0.75f + 0.25f * std::sin(6.2831853f * phase * 3.0f));
+            }
+            writeSignalTap(tap, samples, nullptr, kSignalTapFrames * kSignalTapDecimation);
+         };
+         tone(bus.taps[1], 0.8f, 0.07f);
+         tone(bus.taps[2], 0.25f, 0.07f);
+         // The LFO's last quarter cycle, ending at 0.4, three eighths of the way through its wave.
+         {
+            float samples[kSignalTapFrames * kSignalTapDecimation];
+            for (int i = 0; i < kSignalTapFrames * kSignalTapDecimation; ++i)
+               samples[i] = 0.4f + 0.5f * (1.0f - static_cast<float>(i + 1) / static_cast<float>(kSignalTapFrames * kSignalTapDecimation));
+            writeSignalTap(bus.taps[5], samples, nullptr, kSignalTapFrames * kSignalTapDecimation);
+         }
+         bus.taps[5].phase = 0.375f;
+         bus.taps[0].phase = 4.5f / 16.0f; // the sequencer is on its fifth step
+         feedSignals(&bus, 0.0);
+         writeSignalTapEvent(bus.taps[0], 64, 0.9f);
+         feedSignals(&bus, 0.0);
+         feedSignals(&bus, kPulseSeconds * 0.45);
+
+         // The pointer rests on the LFO's cable: its scope is part of the frame.
+         Lock lock(mMutex);
+         const auto lfo = mModules.find(lfoId);
+         const auto comp = mModules.find(compId);
+         if (lfo != mModules.end() && comp != mModules.end() && mConnections.size() == 6)
+         {
+            float x1 = 0.0f, y1 = 0.0f, x2 = 0.0f, y2 = 0.0f;
+            cableScreenEnds(mConnections[5], x1, y1, x2, y2);
+            CableCurve(x1, y1, x2, y2, kCableSag).point(0.45f, mLastMouseX, mLastMouseY);
+            mHoverModuleId = -1;
+            mHoverCable = 5; // the modulation cable, connected last
+         }
       }
 
       void ModuleCanvas::setupDrumRenderTestScene()

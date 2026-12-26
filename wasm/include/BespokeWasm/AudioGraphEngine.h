@@ -452,6 +452,8 @@ namespace bespoke
                             int numSamples);
          void captureSignalNotes(int nodeIndex, int moduleId, const WasmNoteEvent* notes, int count);
          void captureSignalPulses(int nodeIndex, int moduleId, int count);
+         /** WasmModuleAdapter::tapPhase of the node, onto each of its taps. */
+         void captureSignalPhase(int nodeIndex, int moduleId, float phase);
          /** Forgets every tap's history (transport stop, clock reset). */
          void clearSignalTaps();
 

@@ -72,13 +72,14 @@ export function isRenderTestRequested(search: string = window.location.search): 
 
 /**
  * Render-test scene id: 0 when absent, 2 for `?renderTest=2` (drum bus), 3 for `?renderTest=3`
- * (widgets, cables and clipping, drawn without a patch), otherwise 1 (canonical synth voice — also for a bare `?renderTest`).
+ * (widgets, cables and clipping, drawn without a patch), 4 for `?renderTest=4` (knob panels and
+ * live cables over frozen signal taps), otherwise 1 (canonical synth voice — also for a bare `?renderTest`).
  */
 export function getRenderTestScene(search: string = window.location.search): number {
   const params = new URLSearchParams(search);
   if (!params.has('renderTest')) return 0;
   const scene = params.get('renderTest');
-  return scene === '2' || scene === '3' ? Number(scene) : 1;
+  return scene === '2' || scene === '3' || scene === '4' ? Number(scene) : 1;
 }
 
 /** `?debugFont=pixel` keeps the 5x7 bitmap font instead of the SDF atlas. */

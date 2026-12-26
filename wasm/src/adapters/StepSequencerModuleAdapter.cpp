@@ -41,6 +41,16 @@ namespace bespoke
          return kOutputs;
       }
 
+      float StepSequencerModuleAdapter::tapPhase(const void* runtimeState, const void* paramsPtr, double beat) const
+      {
+         (void)runtimeState;
+         if (!paramsPtr || !(beat >= 0.0))
+            return -1.0f;
+         // The step that sounds at `beat`, as a place in the pattern.
+         const double steps = std::max(1, std::min(16, static_cast<const StepSequencerParams*>(paramsPtr)->steps));
+         return static_cast<float>(std::fmod(beat * kStepsPerBeat, steps) / steps);
+      }
+
       void StepSequencerModuleAdapter::emitNotesForBeatRange(void* runtimeState,
                                                              const void* paramsPtr,
                                                              double beatStart,

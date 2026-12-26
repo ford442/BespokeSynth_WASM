@@ -55,3 +55,46 @@ export function setStoredCableActivity(
 export function applyCableActivity(module: BespokeSynthModule, activity: CableActivity): void {
   module._bespoke_set_cable_activity(CABLE_ACTIVITIES.indexOf(activity));
 }
+
+/** In the order of the C++ ThemePreset enum. */
+export const THEMES = ['dark', 'classic', 'contrast'] as const;
+export type Theme = (typeof THEMES)[number];
+
+export const THEME_LABELS: Record<Theme, string> = {
+  dark: 'Dark',
+  classic: 'Classic Bespoke',
+  contrast: 'High contrast',
+};
+
+const THEME_KEY = 'bespokesynth.theme';
+
+function parseTheme(value: string | null | undefined): Theme | null {
+  const name = value?.toLowerCase();
+  return THEMES.find((theme) => theme === name) ?? null;
+}
+
+/** `?theme=dark|classic|contrast` wins over the stored choice; the default is Dark. */
+export function resolveTheme(
+  search: string = typeof window === 'undefined' ? '' : window.location.search,
+  storage: Pick<Storage, 'getItem'> | null = safeStorage(),
+): Theme {
+  const explicit = parseTheme(new URLSearchParams(search).get('theme'));
+  if (explicit) return explicit;
+  try {
+    return parseTheme(storage?.getItem(THEME_KEY)) ?? 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export function setStoredTheme(theme: Theme, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
+  try {
+    storage?.setItem(THEME_KEY, theme);
+  } catch {
+    // Storage may be disabled in hardened browsers.
+  }
+}
+
+export function applyTheme(module: BespokeSynthModule, theme: Theme): void {
+  module._bespoke_set_theme(THEMES.indexOf(theme));
+}

@@ -378,6 +378,8 @@ namespace bespoke
          void setupCanonicalRenderTestScene();
          /** ?renderTest=2: transport → drumseq → kick/snare/hat → mixer → compressor → output. */
          void setupDrumRenderTestScene();
+         /** ?renderTest=4: knob, selector and XY panels, playing, with frozen signal taps on the cables. */
+         void setupLiveRenderTestScene();
 
          bool isSpawnMenuOpen() const { return mSpawnMenuOpen; }
          void openSpawnMenu(float x, float y);
@@ -641,6 +643,7 @@ namespace bespoke
          std::vector<CableDot> mCableDots;
          std::vector<PulseTrack> mPulseTracks;
          std::vector<PulseTrack> mPulseScratch;
+         std::vector<int> mPhasedModules; // given a live phase by the last feedSignals
          int mHoverCable = -1; // index into mConnections while the pointer is on a live cable
          static constexpr int kMaxWavePoints = CableCurve::kMaxSegments + 1;
          int mViewHeight = 0;

@@ -227,8 +227,11 @@ namespace bespoke
          const void* params = paramsForPiece(piece, step.nodeIndex, node, *adapter, &context);
          adapter->processMono(state, params, buffer, context);
          clearParamSignals(piece, step.nodeIndex);
-         if (signalsWatched())
+         if (signalsWatched() && signalHeadOf(step.nodeIndex, node.id) >= 0)
+         {
             captureSignal(step.nodeIndex, node.id, SignalTapKind::Modulation, 0, buffer, nullptr, numSamples);
+            captureSignalPhase(step.nodeIndex, node.id, adapter->tapPhase(state, params, piece.beatEnd));
+         }
          sampleHeldRoutes(piece, step);
       }
 

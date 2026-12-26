@@ -82,6 +82,17 @@ namespace bespoke
          constexpr float kMinLength = 0.05f;
       }
 
+      float NoteSequencerModuleAdapter::tapPhase(const void* runtimeState, const void* paramsPtr, double beat) const
+      {
+         (void)runtimeState;
+         if (!paramsPtr || !(beat >= 0.0))
+            return -1.0f;
+         const auto& params = *static_cast<const NoteSequencerParams*>(paramsPtr);
+         const double step = stepBeats(params.interval);
+         const double steps = std::max(1, std::min(kNoteSeqMaxSteps, params.steps));
+         return step > 0.0 ? static_cast<float>(std::fmod(beat / step, steps) / steps) : -1.0f;
+      }
+
       double NoteSequencerModuleAdapter::stepBeats(int interval)
       {
          return kStepBeats[std::max(0, std::min(3, interval))];

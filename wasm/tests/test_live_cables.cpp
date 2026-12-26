@@ -269,6 +269,21 @@ namespace
          dotAtStart = dotAtStart || (call.op == "circle" && std::fabs(call.x - cx2) < 0.5f && std::fabs(call.y - cy2) < 0.5f);
       TEST("The dot follows the value", dotAtStart);
 
+      // A tap with a phase moves its module's panel: the LFO's dot, the sequencer's step.
+      lfo.phase = 0.25f;
+      seq.phase = 5.5f / 16.0f;
+      scene.canvas.feedSignals(scene.bus.get(), 10.0);
+      const RecordingRenderer phased = scene.draw();
+      TEST("Modules learn where they are in their cycle",
+           lfoModule.livePhase() == 0.25f && scene.canvas.getModule(scene.seq)->livePhase() == 5.5f / 16.0f &&
+           scene.canvas.getModule(scene.osc)->livePhase() < 0.0f);
+      TEST("The LFO draws a dot on its wave and the sequencer outlines its step",
+           phased.count("circle") == low.count("circle") + 1 && phased.count("stroke") == low.count("stroke") + 1);
+      lfo.phase = -1.0f;
+      seq.phase = -1.0f;
+      scene.canvas.feedSignals(scene.bus.get(), 10.0);
+      TEST("...and forget it when the tap stops saying", lfoModule.livePhase() < 0.0f);
+
       // Two note-ons arrive: each travels the cable in its pitch's colour, then is gone.
       writeSignalTapEvent(seq, 60, 1.0f);
       writeSignalTapEvent(seq, 67, 0.5f);

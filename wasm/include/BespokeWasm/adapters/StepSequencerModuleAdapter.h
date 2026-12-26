@@ -40,6 +40,7 @@ namespace bespoke
 
          ParamTable paramTable() const override;
          std::span<const PortDescriptor> outputPorts() const override;
+         float tapPhase(const void* runtimeState, const void* params, double beat) const override;
 
          void emitNotesForBeatRange(void* runtimeState,
                                     const void* params,

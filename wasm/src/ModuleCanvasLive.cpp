@@ -132,6 +132,14 @@ namespace bespoke
       {
          ReadLock lock(mMutex);
          mLiveNow = nowSeconds;
+         // Panels show where their module is only while a tap says so.
+         for (const int id : mPhasedModules)
+         {
+            const auto it = mModules.find(id);
+            if (it != mModules.end())
+               it->second->setLivePhase(-1.0f);
+         }
+         mPhasedModules.clear();
          if (!bus || bus->count == 0 || !liveCablesLocked())
          {
             if (mSignals)
@@ -143,6 +151,15 @@ namespace bespoke
             mSignals = std::make_unique<SignalTapBus>();
          std::memcpy(mSignals.get(), bus, static_cast<size_t>(signalTapBusBytes(bus->count)));
          mSignals->count = std::min<uint32_t>(bus->count, static_cast<uint32_t>(kMaxSignalTaps));
+         for (uint32_t slot = 0; slot < mSignals->count; ++slot)
+         {
+            const SignalTap& tap = mSignals->taps[slot];
+            const auto it = tap.phase >= 0.0f ? mModules.find(tap.moduleId) : mModules.end();
+            if (it == mModules.end())
+               continue;
+            it->second->setLivePhase(std::min(tap.phase, 1.0f));
+            mPhasedModules.push_back(tap.moduleId);
+         }
 
          // New notes and pulses start travelling now; the ones already on their way keep going.
          mPulseScratch.clear();
