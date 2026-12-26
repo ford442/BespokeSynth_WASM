@@ -281,26 +281,53 @@ void test_engine_acceptance_cpu_budget()
    std::vector<float> left(kBlock), right(kBlock);
    float* channels[2] = { left.data(), right.data() };
    const double periodMs = 1000.0 * kBlock / kRate;
-   std::vector<double> times;
-   times.reserve(1000);
    double peak = 0.0;
-   for (int b = 0; b < 1100; ++b)
+   // The same blocks with nothing watched, then with every signal tap slot in use.
+   const auto measure = [&](double& p50, double& p99)
    {
-      const auto start = std::chrono::steady_clock::now();
-      gAudioCallbackActive.store(true, std::memory_order_release);
-      engine.processBlock(*graph, channels, 2, kBlock, static_cast<float>(kRate));
-      gAudioCallbackActive.store(false, std::memory_order_release);
-      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-      if (b >= 100) // the first blocks warm caches and the JIT
-         times.push_back(ms);
-      for (int i = 0; i < kBlock; ++i)
-         peak = std::max(peak, static_cast<double>(std::fabs(left[static_cast<size_t>(i)])));
-   }
-   std::sort(times.begin(), times.end());
-   const double p50 = times[times.size() / 2];
-   const double p99 = times[times.size() * 99 / 100];
+      std::vector<double> times;
+      times.reserve(1000);
+      for (int b = 0; b < 1100; ++b)
+      {
+         const auto start = std::chrono::steady_clock::now();
+         gAudioCallbackActive.store(true, std::memory_order_release);
+         engine.processBlock(*graph, channels, 2, kBlock, static_cast<float>(kRate));
+         gAudioCallbackActive.store(false, std::memory_order_release);
+         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+         if (b >= 100) // the first blocks warm caches and the JIT
+            times.push_back(ms);
+         for (int i = 0; i < kBlock; ++i)
+            peak = std::max(peak, static_cast<double>(std::fabs(left[static_cast<size_t>(i)])));
+      }
+      std::sort(times.begin(), times.end());
+      p50 = times[times.size() / 2];
+      p99 = times[times.size() * 99 / 100];
+   };
+   double p50 = 0.0, p99 = 0.0;
+   measure(p50, p99);
    printf("  128-frame block: p50 %.3f ms, p99 %.3f ms (period %.3f ms, p99 %.0f%%)\n", p50, p99, periodMs,
           100.0 * p99 / periodMs);
+
+   std::vector<SignalWatch> watches;
+   for (const auto& node : graph->nodes)
+   {
+      if (watches.size() < static_cast<size_t>(kMaxSignalTaps))
+         watches.push_back({ node.id, 0 });
+   }
+   const int watched = engine.setSignalWatches(watches.data(), static_cast<int>(watches.size()));
+   double tappedP50 = 0.0, tappedP99 = 0.0;
+   measure(tappedP50, tappedP99);
+   engine.setSignalWatches(nullptr, 0);
+   printf("  with %d signal taps: p50 %.3f ms, p99 %.3f ms (p50 %+.1f%%)\n", watched, tappedP50, tappedP99,
+          100.0 * (tappedP50 - p50) / p50);
+   printf(
+   "BESPOKE_PERF_JSON {\"bench\":\"engine_64_node_block_tapped\",\"blockFrames\":%d,\"sampleRate\":%d,"
+   "\"taps\":%d,\"p50Ms\":%.4f,\"p99Ms\":%.4f,\"untappedP50Ms\":%.4f}\n",
+   kBlock, static_cast<int>(kRate), watched, tappedP50, tappedP99, p50);
+   TEST("Every signal tap slot can be watched on the 64-node patch", watched == kMaxSignalTaps);
+#if !defined(BESPOKE_WASM_INSTRUMENTED_TESTS)
+   TEST("64 signal taps keep the 64-node patch under half the block period", tappedP99 < periodMs * 0.5);
+#endif
    // One machine-readable line the CI perf job collects into its artifact (scripts/collect_perf.py).
    printf(
    "BESPOKE_PERF_JSON {\"bench\":\"engine_64_node_block\",\"blockFrames\":%d,\"sampleRate\":%d,"

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "BespokeWasm/AudioGraphTypes.h"
+#include "BespokeWasm/SignalTaps.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 #include <atomic>
 #include <cstdint>
@@ -250,6 +251,19 @@ namespace bespoke
          const TapBus* tapBus() const { return mTapBus.get(); }
 
          /**
+          * Signal taps (SignalTaps.h): from the next block, the engine keeps a decimated history
+          * of each listed output in signalTapBus()->taps, in list order. Duplicates, negative ids
+          * and anything past kMaxSignalTaps are dropped; returns the number watched. An output
+          * that stays on the list keeps its history. Call on the thread that runs processBlock,
+          * between blocks; the first call with watches allocates the bus, so do it outside the
+          * audio callback's RT scope. With none watched, processBlock does no tap work.
+          */
+         int setSignalWatches(const SignalWatch* watches, int count);
+         int signalWatchCount() const { return mSignalBus ? static_cast<int>(mSignalBus->count) : 0; }
+         /** nullptr until something was watched. Read it on the processBlock thread, between blocks. */
+         const SignalTapBus* signalTapBus() const { return mSignalBus.get(); }
+
+         /**
           * Stopped transport is a hard mute: the block is silent and nothing (delay or reverb
           * tails included) keeps rendering until Play. Sequencers reset, held MIDI-out notes get
           * note-offs, and performance notes are folded per key (absorbQueuedNotesWhileStopped).
@@ -283,6 +297,7 @@ namespace bespoke
             int typeIndex = -1;
             int slotIndex = -1; // into mRuntimeSlots; -1 when the adapter has no state
             int tapSlot = -1; // into mTapBus->taps; -1 when the module is not watched
+            int signalHead = -1; // first of the node's signal taps (mSignalNext chains the rest)
          };
 
          struct ParamSmoother
@@ -422,6 +437,24 @@ namespace bespoke
          /** Releases every held note on the taps (transport stop, clock reset). */
          void clearTapNotes();
 
+         // Signal taps (AudioGraphSignalTaps.cpp).
+         /** Ties each watched output to its node of the prepared graph. */
+         void resolveSignalTaps();
+         int signalHeadOf(int nodeIndex, int moduleId) const;
+         bool signalsWatched() const { return mSignalBus && mSignalBus->count > 0; }
+         /** `ordinal`: which Audio output of the node (0 = main); 0 for Modulation. `right` may be null. */
+         void captureSignal(int nodeIndex,
+                            int moduleId,
+                            SignalTapKind kind,
+                            int ordinal,
+                            const float* left,
+                            const float* right,
+                            int numSamples);
+         void captureSignalNotes(int nodeIndex, int moduleId, const WasmNoteEvent* notes, int count);
+         void captureSignalPulses(int nodeIndex, int moduleId, int count);
+         /** Forgets every tap's history (transport stop, clock reset). */
+         void clearSignalTaps();
+
          // Per-parameter modulation (AudioGraphModulation.cpp).
          /**
           * The Params `node` runs with this piece: its live params, or a copy with its modulation
@@ -493,6 +526,10 @@ namespace bespoke
 
          std::vector<NodeRuntime> mNodeRuntime; // by node index of the last prepared snapshot
          std::unique_ptr<TapBus> mTapBus; // allocated by the first prepare that needs it
+         std::unique_ptr<SignalTapBus> mSignalBus; // allocated by the first setSignalWatches with watches
+         std::unique_ptr<SignalTapBus> mSignalScratch; // setSignalWatches reorders through it
+         int16_t mSignalNext[kMaxSignalTaps] = {}; // the node's next tap, -1 at the end
+         int16_t mSignalOrdinal[kMaxSignalTaps] = {}; // Audio output ordinal, or the Note port filter (-1 = any)
          // Plan-sized event scratch (prepareRuntimeStates): kMaxNoteEventsPerBlock per emitter.
          std::vector<WasmNoteEvent> mNoteSourceScratch;
          std::vector<int> mNoteSourceCounts;

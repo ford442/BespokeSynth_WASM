@@ -227,6 +227,8 @@ namespace bespoke
          const void* params = paramsForPiece(piece, step.nodeIndex, node, *adapter, &context);
          adapter->processMono(state, params, buffer, context);
          clearParamSignals(piece, step.nodeIndex);
+         if (signalsWatched())
+            captureSignal(step.nodeIndex, node.id, SignalTapKind::Modulation, 0, buffer, nullptr, numSamples);
          sampleHeldRoutes(piece, step);
       }
 
@@ -419,6 +421,15 @@ namespace bespoke
          }
          if (mStemCount > 0)
             captureStem(piece, node.id, channels, numChannels);
+         if (signalsWatched() && signalHeadOf(step.nodeIndex, node.id) >= 0)
+         {
+            captureSignal(step.nodeIndex, node.id, SignalTapKind::Audio, 0, channels[0], channels[1], numSamples);
+            for (int aux = 0; aux < auxCount; ++aux)
+            {
+               captureSignal(step.nodeIndex, node.id, SignalTapKind::Audio, aux + 1, auxChannels[aux * 2],
+                             auxChannels[aux * 2 + 1], numSamples);
+            }
+         }
          if (adapter && adapter->tapKind() == WasmTapKind::Audio)
          {
             if (ModuleTap* tap = tapFor(step.nodeIndex, node.id))

@@ -103,6 +103,7 @@ int main()
    test_modulation();
    test_feedback();
    test_stems();
+   test_signal_taps();
    test_param_ramps();
    test_latency();
    test_sound_quality();
