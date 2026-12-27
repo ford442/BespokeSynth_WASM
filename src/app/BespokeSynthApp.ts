@@ -36,6 +36,7 @@ import { tuningKindForFile } from '../samples/tuningIo';
 import { writeShareUrl } from '../samples/patchShare';
 import { createExportDialog } from '../export/exportDialog';
 import { setupParamOutline } from '../ui/paramOutline';
+import { setupPerformanceView, type PerformanceViewHandle } from '../ui/performanceView';
 import { followReducedMotion } from './reducedMotion';
 import { applyCableActivity, applyTheme, resolveCableActivity, resolveTheme } from '../appearance';
 import { LiveInstrument } from './liveInstrument';
@@ -65,6 +66,7 @@ export class BespokeSynthApp {
   private readonly disposers: Array<() => void> = [];
   private scriptPanel: ScriptPanelHandle | null = null;
   private takesPanel: TakesPanelHandle | null = null;
+  private performanceView: PerformanceViewHandle | null = null;
 
   readonly live = new LiveInstrument(() => this.module);
   private readonly canvasHost = new CanvasHost({
@@ -239,6 +241,7 @@ export class BespokeSynthApp {
         return file ? this.patches.loadFile(file) : false;
       },
       onExportAudio: (returnFocus) => exportDialog.open(returnFocus),
+      onPerformanceView: (returnFocus) => this.performanceView?.open(returnFocus),
     });
     this.refreshPatchList = header.refreshPatchList;
     this.scriptPanel = header.scriptPanel;
@@ -267,6 +270,21 @@ export class BespokeSynthApp {
     }
   }
 
+  /** Before the input bridge, so the P key is not also a canvas command. */
+  private setupPerformanceView(): void {
+    const app = document.getElementById('container');
+    if (!app) return;
+    const view = setupPerformanceView({
+      getModule: () => this.module,
+      play: () => void this.audio.play(),
+      stop: () => this.stop(),
+      notify: this.notify,
+      app,
+    });
+    this.performanceView = view;
+    this.disposers.push(() => view.dispose());
+  }
+
   private completeInitialization(): void {
     const module = this.module;
     const canvas = this.canvasHost.canvas;
@@ -277,6 +295,7 @@ export class BespokeSynthApp {
     publishRendererBreadcrumbs(backend, this.canvasHost.rendererFallbackReason);
     showReadyState(backend, this.canvasHost.rendererFallbackReason);
 
+    this.setupPerformanceView();
     installInputBridge(canvas, module, {
       onPlay: () => void this.audio.play(),
       onStop: () => this.stop(),

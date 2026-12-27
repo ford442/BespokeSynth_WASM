@@ -71,6 +71,9 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 - A note processor passes note ids and Expression events on.
 - An offline render uses `prepareSnapshotForOffline` and `setLiveInput(false)`: it must not touch
   what is playing.
+- Moving many controls over time is the engine's job (`AudioGraphScenes.cpp`), never a stream of
+  `ParamChange`s. A control that starts something (Record, Clear) is flagged `kParamCommand`, so
+  snapshots leave it alone.
 - Don't infer "audio works" from a backend having started: ask `src/audio/audioStatus.ts`.
 - Signal taps (`SignalTaps.h`) are read-only and cost nothing unwatched: capture goes through
   `captureSignal*`, never allocates, and never changes a sample (`test_signal_taps`). Only outputs
@@ -132,7 +135,7 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 | Renderers, audio threading, heap, patches, debugging | [runtime-notes.md](docs/wasm/runtime-notes.md) |
 | Header, export, accessibility | [app-shell.md](docs/wasm/app-shell.md) |
 | Audio graph | [audio.md](docs/wasm/audio.md), [wasm-audio.md](docs/wasm-audio.md) |
-| MIDI, QWERTY, MPE, undo, canvas editing, live cables | [live-instrument.md](docs/wasm/live-instrument.md) |
+| MIDI, QWERTY, MPE, undo, canvas editing, live cables, snapshots, performance view | [live-instrument.md](docs/wasm/live-instrument.md) |
 | Sessions, recovery, share links | [patches-and-sessions.md](docs/wasm/patches-and-sessions.md) |
 | Samples, recording | [samples.md](docs/wasm/samples.md) |
 | Adding modules | [module-porting.md](docs/wasm/module-porting.md) |

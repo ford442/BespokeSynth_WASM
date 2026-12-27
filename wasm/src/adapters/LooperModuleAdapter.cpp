@@ -31,7 +31,7 @@ namespace bespoke
             { .id = 0, .name = "mix", .minValue = 0.0f, .maxValue = 1.0f, .defaultValue = 1.0f, .offset = offsetof(LooperParams, mix), .smoothingMs = kParamSmoothingMs, .flags = kParamClamp },
             { .id = 1, .name = "bars", .minValue = 1.0f, .maxValue = 8.0f, .defaultValue = 1.0f, .kind = ParamKind::IntRound, .offset = offsetof(LooperParams, bars), .flags = kParamClamp },
             // 0 none, 1 record, 2 overdub, 3 play, 4 stop
-            { .id = 2, .name = "command", .minValue = 0.0f, .maxValue = 4.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(LooperParams, command) },
+            { .id = 2, .name = "command", .minValue = 0.0f, .maxValue = 4.0f, .defaultValue = 0.0f, .kind = ParamKind::IntRound, .offset = offsetof(LooperParams, command), .flags = kParamCommand },
          };
          static_assert(paramTableIdsAreIndices(kParams));
 

@@ -82,6 +82,38 @@ namespace bespoke
             return 0;
          }
 
+         /** Ordinal of output `portIndex` among the adapter's Modulation outputs (0 for an unknown port). */
+         int modulationOutputOrdinal(const WasmModuleAdapter* adapter, int portIndex)
+         {
+            if (!adapter)
+               return 0;
+            const auto outputs = adapter->outputPorts();
+            if (portIndex < 0 || portIndex >= static_cast<int>(outputs.size()) ||
+                outputs[static_cast<size_t>(portIndex)].type != PortType::Modulation)
+               return 0;
+            return static_cast<int>(std::count_if(outputs.begin(), outputs.begin() + portIndex, [](const PortDescriptor& port)
+                                                  {
+                                                     return port.type == PortType::Modulation;
+                                                  }));
+         }
+
+         int modulationOutputCount(const WasmModuleAdapter* adapter)
+         {
+            if (!adapter)
+               return 1;
+            int count = 0;
+            for (const PortDescriptor& port : adapter->outputPorts())
+               count += port.type == PortType::Modulation ? 1 : 0;
+            return std::clamp(count, 1, 1 + kMaxAuxModulationOutputs);
+         }
+
+         /** The ordinal, among the source's outputs of its type, of the control signal `conn` carries. */
+         int signalOutputOrdinal(const WasmModuleAdapter* adapter, const AudioGraphConnection& conn)
+         {
+            return conn.sourcePortType == PortType::Audio ? audioOutputOrdinal(adapter, conn.sourcePortIndex)
+                                                          : modulationOutputOrdinal(adapter, conn.sourcePortIndex);
+         }
+
          int audioOutputCount(const WasmModuleAdapter* adapter)
          {
             if (!adapter)
@@ -369,7 +401,7 @@ namespace bespoke
          struct SignalEdge
          {
             int sourceId = -1;
-            int sourceOutput = 0; // ordinal among the source's Audio outputs (audio sources)
+            int sourceOutput = 0; // ordinal among the source's outputs of the cable's type
             int destPort = 0;
             int feedbackLine = -1; // >= 0: the cable closes a loop and reads plan.feedbackLines[line].delayed
          };
@@ -506,9 +538,7 @@ namespace bespoke
                   paramConnectionsByNode[static_cast<size_t>(destNode)].push_back(static_cast<int>(connIndex));
                if (paramRouteUsable(conn) && isStep(conn.destModuleId))
                {
-                  const int sourceOutput = conn.sourcePortType == PortType::Audio
-                                           ? audioOutputOrdinal(adapterOf(conn.sourceModuleId), conn.sourcePortIndex)
-                                           : 0;
+                  const int sourceOutput = signalOutputOrdinal(adapterOf(conn.sourceModuleId), conn);
                   if (!addStepEdge(conn.sourceModuleId, conn.destModuleId))
                      feedbackLineByConnection[static_cast<int>(connIndex)] = addFeedbackLine(conn, sourceOutput);
                   else if (conn.sourcePortType == PortType::Audio)
@@ -530,9 +560,7 @@ namespace bespoke
                      conn.sourceModuleId != conn.destModuleId)
             {
                // A Mod output, or an Audio output used as a control signal, into a Modulation port.
-               const int sourceOutput = conn.sourcePortType == PortType::Audio
-                                        ? audioOutputOrdinal(adapterOf(conn.sourceModuleId), conn.sourcePortIndex)
-                                        : 0;
+               const int sourceOutput = signalOutputOrdinal(adapterOf(conn.sourceModuleId), conn);
                int line = -1;
                if (!addStepEdge(conn.sourceModuleId, conn.destModuleId))
                   line = addFeedbackLine(conn, sourceOutput);
@@ -574,6 +602,7 @@ namespace bespoke
                route.depth = std::isfinite(conn.modDepth) ? std::clamp(conn.modDepth, -1.0f, 1.0f) : 0.0f;
                if ((conn.modFlags & kModRouteBipolar) != 0)
                   route.flags |= kPlanRouteBipolar;
+               route.curve = static_cast<uint8_t>(modCurveOf(conn.modFlags));
                RouteSource source;
                // Every cable keeps its route (ordinals must match the canvas); unusable ones stay silent.
                if (paramRouteUsable(conn))
@@ -585,7 +614,7 @@ namespace bespoke
                      route.flags |= kPlanRouteSourceUnipolar;
                   source.sourceId = conn.sourceModuleId;
                   source.fromAudio = conn.sourcePortType == PortType::Audio;
-                  source.sourceOutput = source.fromAudio ? audioOutputOrdinal(sourceAdapter, conn.sourcePortIndex) : 0;
+                  source.sourceOutput = signalOutputOrdinal(sourceAdapter, conn);
                   const auto feedback = feedbackLineByConnection.find(connIndex);
                   if (feedback != feedbackLineByConnection.end())
                      source.feedbackLine = feedback->second;
@@ -699,7 +728,7 @@ namespace bespoke
             {
                auto it = modulationSlotByModuleId.find(sourceId);
                if (it != modulationSlotByModuleId.end())
-                  signal.slot = it->second;
+                  signal.slot = it->second + sourceOutput;
             }
             return signal;
          };
@@ -749,6 +778,7 @@ namespace bespoke
          // Note emitters, upstream-first: a processor reads only earlier scratch slots.
          plan.noteSourceNodeIndices = orderEventSources(snapshot, plan.noteSourceNodeIndices, noteInputsByDest);
          std::unordered_map<int, int> noteScratchByModuleId;
+         // Modules that take notes without sounding them: what feeds only these is not played itself.
          std::unordered_set<int> noteProcessorIds;
          for (int slot = 0; slot < static_cast<int>(plan.noteSourceNodeIndices.size()); ++slot)
          {
@@ -802,9 +832,11 @@ namespace bespoke
             if (dests != noteDestsBySource.end() && !dests->second.empty())
             {
                sourcePlan.reportsToMidiOut = std::any_of(dests->second.begin(), dests->second.end(),
-                                                         [&noteProcessorIds](int destId)
+                                                         [&](int destId)
                                                          {
-                                                            return noteProcessorIds.count(destId) == 0;
+                                                            const WasmModuleAdapter* dest = adapterOf(destId);
+                                                            return noteProcessorIds.count(destId) == 0 &&
+                                                                   !(dest && dest->audioRole() == WasmAudioRole::SceneController);
                                                          });
             }
          }
@@ -830,6 +862,41 @@ namespace bespoke
             }
             range = rangeSince(plan.noteScratchSlots, begin);
          };
+
+         // Snapshots modules: the emitters each one hears, and everything upstream of those.
+         auto markSceneFeeders = [&plan](PlanRange notes, PlanRange pulses)
+         {
+            std::vector<int> pendingNotes;
+            std::vector<int> pendingPulses;
+            auto take = [](std::vector<int>& pending, std::span<const int> slots)
+            {
+               pending.insert(pending.end(), slots.begin(), slots.end());
+            };
+            take(pendingNotes, plan.noteScratchSlotsOf(notes));
+            take(pendingPulses, plan.pulseScratchSlotsOf(pulses));
+            while (!pendingNotes.empty() || !pendingPulses.empty())
+            {
+               const bool isNote = !pendingNotes.empty();
+               std::vector<int>& pending = isNote ? pendingNotes : pendingPulses;
+               const int slot = pending.back();
+               pending.pop_back();
+               EventSourcePlan& source = (isNote ? plan.noteSourcePlans : plan.pulseSourcePlans)[static_cast<size_t>(slot)];
+               if (source.feedsScenes)
+                  continue;
+               source.feedsScenes = true;
+               take(pendingNotes, plan.noteScratchSlotsOf(source.noteSources));
+               take(pendingPulses, plan.pulseScratchSlotsOf(source.pulseSources));
+            }
+         };
+         plan.sceneSources.resize(snapshot.sceneBanks.size());
+         for (size_t bank = 0; bank < snapshot.sceneBanks.size(); ++bank)
+         {
+            SceneSourcePlan& sources = plan.sceneSources[bank];
+            const int moduleId = snapshot.sceneBanks[bank].moduleId;
+            fillNoteScratchSlots(sources.noteSources, sources.hasNoteCable, moduleId);
+            fillPulseScratchSlots(sources.pulseSources, sources.hasPulseCable, moduleId, -1);
+            markSceneFeeders(sources.noteSources, sources.pulseSources);
+         }
 
          // Each feedback line's delayed signal gets a slot of its own (never handed out again).
          for (size_t line = 0; line < plan.feedbackLines.size(); ++line)
@@ -947,7 +1014,9 @@ namespace bespoke
             if (step.kind == PlanStepKind::Modulation)
             {
                // Dedicated: a modulation signal is read by any later step and by held routes.
-               step.outBufferSlot = plan.modulationSlotCount++;
+               step.outBufferSlot = plan.modulationSlotCount;
+               step.modulationOutputs = modulationOutputCount(adapter);
+               plan.modulationSlotCount += step.modulationOutputs;
                modulationSlotByModuleId[moduleId] = step.outBufferSlot;
             }
             else

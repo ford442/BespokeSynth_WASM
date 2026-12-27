@@ -142,6 +142,9 @@ namespace
       pos += nodeCount * sizeof(AudioGraphNode);
       pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(AudioGraphConnection);
       pos += 4 + readAt<uint32_t>(wire, pos);
+      pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(SceneBank);
+      pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(SceneTarget);
+      pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(float);
       pos += 3 + 9 * 4; // plan flags and scalars
       const uint32_t stepCount = readAt<uint32_t>(wire, pos);
       pos += 4;

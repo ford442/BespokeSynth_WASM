@@ -170,12 +170,26 @@ namespace bespoke
                out += ", \"depth\": ";
                appendFloat(out, conn.modDepth);
                out += std::string(", \"bipolar\": ") + (conn.modBipolar ? "true" : "false");
+               if (conn.modCurve != ModCurve::Linear)
+                  out += std::string(", \"curve\": \"") + modCurveName(conn.modCurve) + "\"";
             }
             out += " }";
             out += i + 1 < snapshot.connections.size() ? "," : "";
             out += "\n";
          }
          out += "  ],\n";
+         if (!snapshot.pins.empty())
+         {
+            out += "  \"performance\": { \"pins\": [\n";
+            for (size_t i = 0; i < snapshot.pins.size(); ++i)
+            {
+               const PerformancePin& pin = snapshot.pins[i];
+               out += "    { \"module\": " + std::to_string(pin.moduleId) + ", \"control\": \"" + escapeJson(pin.control) +
+                      "\", \"wide\": " + (pin.wide ? "true" : "false") + " }";
+               out += i + 1 < snapshot.pins.size() ? ",\n" : "\n";
+            }
+            out += "  ] },\n";
+         }
          out += "  \"midi\": {\n";
          out += "    \"note_channel\": ";
          appendInt(out, snapshot.midiNoteChannel);
@@ -302,9 +316,31 @@ namespace bespoke
                   const double depth = floatOr(connValue.get("depth"), kDefaultModDepth);
                   conn.modDepth = std::isfinite(depth) ? static_cast<float>(std::clamp(depth, -1.0, 1.0)) : kDefaultModDepth;
                   conn.modBipolar = boolOr(connValue.get("bipolar"), defaultBipolarFor(parsed, conn));
+                  const std::string curve = stringOr(connValue.get("curve"), "");
+                  for (int c = 0; c < kModCurveCount; ++c)
+                  {
+                     if (curve == modCurveName(static_cast<ModCurve>(c)))
+                        conn.modCurve = static_cast<ModCurve>(c);
+                  }
                }
                if (conn.sourceModuleId >= 0 && conn.destModuleId >= 0)
                   parsed.connections.push_back(conn);
+            }
+         }
+
+         const JsonValue* pins = objectChild(root.get("performance"), "pins");
+         if (pins && pins->type == JsonValue::Type::Array)
+         {
+            for (const auto& pinValue : pins->arrayValue)
+            {
+               if (pinValue.type != JsonValue::Type::Object)
+                  continue;
+               PerformancePin pin;
+               pin.moduleId = intOr(pinValue.get("module"), -1);
+               pin.control = stringOr(pinValue.get("control"), "");
+               pin.wide = boolOr(pinValue.get("wide"), false);
+               if (pin.moduleId >= 0 && !pin.control.empty())
+                  parsed.pins.push_back(std::move(pin));
             }
          }
 

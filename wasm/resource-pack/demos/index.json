@@ -167,6 +167,28 @@
     "output",
     "reverb"
    ]
+  },
+  {
+   "id": "live-set",
+   "file": "live-set.json",
+   "title": "Intro, build, drop",
+   "description": "One patch, four sections. A pulse every four bars steps two snapshots modules: Scenes switches the drums and levels on the bar line, Sweeps opens the filters over the whole section. Press P for the performance view.",
+   "modules": [
+    "chorder",
+    "clockdivider",
+    "drumseq",
+    "filter",
+    "fmsynth",
+    "gain",
+    "macro",
+    "noise",
+    "notesequencer",
+    "oscillator",
+    "output",
+    "reverb",
+    "sampler",
+    "snapshots"
+   ]
   }
  ]
 }

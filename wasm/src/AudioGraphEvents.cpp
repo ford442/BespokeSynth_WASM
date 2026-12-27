@@ -34,21 +34,33 @@ namespace bespoke
          }
       }
 
-      void AudioGraphEngine::stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count)
+      namespace
       {
-         for (int i = 0; i < count; ++i)
-            pulses[i].frameOffset =
-            engine_detail::frameOfBeat(piece.beatStart, piece.beatEnd, piece.numSamples, pulses[i].timeBeats);
+         /** `frame` of the whole piece, kept inside the part of it that was rendered. */
+         int frameInPart(int frame, int partStart, int partFrames)
+         {
+            return std::clamp(frame, partStart, partStart + partFrames - 1);
+         }
       }
 
-      void AudioGraphEngine::stampNoteFrames(const Piece& piece, WasmNoteEvent* notes, int count)
+      void AudioGraphEngine::stampPulseFrames(const Piece& whole, const Piece& piece, WasmPulseEvent* pulses, int count)
+      {
+         for (int i = 0; i < count; ++i)
+            pulses[i].frameOffset = frameInPart(
+            engine_detail::frameOfBeat(whole.beatStart, whole.beatEnd, whole.numSamples, pulses[i].timeBeats),
+            piece.eventFrom, piece.numSamples);
+      }
+
+      void AudioGraphEngine::stampNoteFrames(const Piece& whole, const Piece& piece, WasmNoteEvent* notes, int count)
       {
          for (int i = 0; i < count; ++i)
          {
             // Without a beat an event keeps its frame (a processor's copy of its input's frame, or 0).
-            if (notes[i].timeBeats >= 0.0)
-               notes[i].frameOffset =
-               engine_detail::frameOfBeat(piece.beatStart, piece.beatEnd, piece.numSamples, notes[i].timeBeats);
+            const int frame =
+            notes[i].timeBeats >= 0.0
+            ? engine_detail::frameOfBeat(whole.beatStart, whole.beatEnd, whole.numSamples, notes[i].timeBeats)
+            : notes[i].frameOffset + piece.eventFrom;
+            notes[i].frameOffset = frameInPart(frame, piece.eventFrom, piece.numSamples);
          }
       }
 
@@ -134,15 +146,18 @@ namespace bespoke
          }
       }
 
-      void AudioGraphEngine::runPulseSources(const Piece& piece)
+      void AudioGraphEngine::runPulseSources(const Piece& whole, const Piece& piece, bool feeders)
       {
          const AudioGraphSnapshot& graph = piece.graph;
          const AudioProcessPlan& plan = piece.plan;
          auto& registry = WasmModuleAdapterRegistry::instance();
-         std::fill(mPulseSourceCounts.begin(), mPulseSourceCounts.begin() + piece.pulseSourceCount, 0);
          for (int pulseSlot = 0; pulseSlot < piece.pulseSourceCount; ++pulseSlot)
          {
             const int pulseNodeIndex = plan.pulseSourceNodeIndices[static_cast<size_t>(pulseSlot)];
+            const bool feedsScenes = pulseSlot < static_cast<int>(plan.pulseSourcePlans.size()) &&
+                                     plan.pulseSourcePlans[static_cast<size_t>(pulseSlot)].feedsScenes;
+            if (feedsScenes != feeders)
+               continue;
             if (pulseNodeIndex < 0 || static_cast<size_t>(pulseNodeIndex) >= graph.nodes.size())
                continue;
             const auto& node = graph.nodes[static_cast<size_t>(pulseNodeIndex)];
@@ -172,21 +187,22 @@ namespace bespoke
                                             upstreamPulseCount);
             if (mTailMode)
                pulseCount = 0;
-            stampPulseFrames(piece, pulseSourceEvents(pulseSlot), pulseCount);
+            stampPulseFrames(whole, piece, pulseSourceEvents(pulseSlot), pulseCount);
             if (signalsWatched() && pulseCount > 0)
                captureSignalPulses(pulseNodeIndex, node.id, pulseCount);
          }
       }
 
-      void AudioGraphEngine::runNoteSources(const Piece& piece)
+      void AudioGraphEngine::runNoteSources(const Piece& whole, const Piece& piece, bool feeders)
       {
          const AudioGraphSnapshot& graph = piece.graph;
          const AudioProcessPlan& plan = piece.plan;
          auto& registry = WasmModuleAdapterRegistry::instance();
-         std::fill(mNoteSourceCounts.begin(), mNoteSourceCounts.begin() + piece.noteSourceCount, 0);
          for (int seqSlot = 0; seqSlot < piece.noteSourceCount; ++seqSlot)
          {
             const EventSourcePlan& sourcePlan = plan.noteSourcePlans[static_cast<size_t>(seqSlot)];
+            if (sourcePlan.feedsScenes != feeders)
+               continue;
             if (sourcePlan.nodeIndex < 0 || static_cast<size_t>(sourcePlan.nodeIndex) >= graph.nodes.size())
                continue;
             const auto& node = graph.nodes[static_cast<size_t>(sourcePlan.nodeIndex)];
@@ -247,7 +263,7 @@ namespace bespoke
                noteCount = static_cast<int>(std::remove_if(emitted, emitted + noteCount, startsNote) - emitted);
             }
 
-            stampNoteFrames(piece, emitted, noteCount);
+            stampNoteFrames(whole, piece, emitted, noteCount);
             if (adapter->quantizesNotesToScale())
                quantizeNotes(graph, emitted, noteCount);
             if (adapter->tapKind() == WasmTapKind::Notes)

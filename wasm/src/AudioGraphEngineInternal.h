@@ -8,6 +8,7 @@
  *   AudioGraphEvents.cpp        pulse and note emitters, event merging, MIDI out
  *   AudioGraphNodes.cpp         one piece: modulation and audio steps, host output
  *   AudioGraphModulation.cpp    per-parameter modulation (cables onto controls)
+ *   AudioGraphScenes.cpp        snapshots modules: recalls, morphs, the XY pad
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -80,7 +81,9 @@ namespace bespoke
          std::array<ParamChange, kParamQueueCapacity> paramQueue{};
          std::array<ParamChange, kRecentParamCapacity> recentParams{};
          std::array<ParamSmoother, kMaxParamSmoothers> smoothers{};
-         std::array<PieceRamp, kMaxParamSmoothers> pieceRamps{}; // mPieceRampCount used
+         /** mPieceRampCount used; prepareScenes makes room for the controls snapshots modules move. */
+         std::vector<PieceRamp> pieceRamps = std::vector<PieceRamp>(kMaxParamSmoothers);
+         std::array<SceneEvent, kMaxSceneEvents> sceneEvents{}; // mSceneEventCount used, by frame
       };
 
       /** One piece of a block: frames [offset, offset + numSamples) rendered with one set of notes. */

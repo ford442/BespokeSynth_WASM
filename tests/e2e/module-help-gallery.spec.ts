@@ -44,7 +44,7 @@ test.describe('Demo gallery', () => {
 
     await chooseFileMenuItem(page, 'demoGalleryBtn');
     const items = page.locator('#demoGallery .demo-gallery-item');
-    await expect(items).toHaveCount(11);
+    await expect(items).toHaveCount(12);
 
     await page.locator('#demoGallery [data-demo="fm-arpeggio"] .demo-gallery-open').click();
     await expect(page.locator('#demoGallery')).toBeHidden();

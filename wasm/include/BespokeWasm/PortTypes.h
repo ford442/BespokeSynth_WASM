@@ -46,7 +46,12 @@ namespace bespoke
          PulseSource,
          Sink,
          /** Consumes Note and emits Note in the same block (chorder, arp, filter, router). */
-         NoteProcessor
+         NoteProcessor,
+         /**
+          * Recalls and morphs other modules' controls (snapshots). Not a step: the engine reads its
+          * Note and Pulse cables before the other emitters run (AudioGraphScenes.cpp).
+          */
+         SceneController
       };
 
       struct ModuleTypeInfo

@@ -152,13 +152,8 @@ namespace bespoke
             return true;
          if (recordUndo)
          {
-            UndoCommand command;
-            command.kind = UndoCommand::Kind::SetModulation;
-            command.connection = cableOf(conn);
-            command.before = conn.modDepth;
+            UndoCommand command = UndoCommand::modulation(cableOf(conn));
             command.after = clamped;
-            command.beforeBipolar = conn.modBipolar;
-            command.afterBipolar = conn.modBipolar;
             // One step per drag: later changes to the same cable within the gesture fold into it.
             recordLocked(std::move(command), true);
          }
@@ -185,15 +180,27 @@ namespace bespoke
          Connection& conn = mConnections[static_cast<size_t>(index)];
          if (conn.modBipolar == bipolar)
             return true;
-         UndoCommand command;
-         command.kind = UndoCommand::Kind::SetModulation;
-         command.connection = cableOf(conn);
-         command.before = conn.modDepth;
-         command.after = conn.modDepth;
-         command.beforeBipolar = conn.modBipolar;
+         UndoCommand command = UndoCommand::modulation(cableOf(conn));
          command.afterBipolar = bipolar;
          recordLocked(std::move(command));
          conn.modBipolar = bipolar;
+         publishAudioGraphSnapshotLocked();
+         return true;
+      }
+
+      bool ModuleCanvas::setModulationCurve(int sourceId, int sourcePort, int destId, const std::string& control, ModCurve curve)
+      {
+         Lock lock(mMutex);
+         const int index = findModulationLocked(sourceId, sourcePort, destId, control);
+         if (index < 0 || static_cast<int>(curve) < 0 || static_cast<int>(curve) >= kModCurveCount)
+            return false;
+         Connection& conn = mConnections[static_cast<size_t>(index)];
+         if (conn.modCurve == curve)
+            return true;
+         UndoCommand command = UndoCommand::modulation(cableOf(conn));
+         command.afterCurve = curve;
+         recordLocked(std::move(command));
+         conn.modCurve = curve;
          publishAudioGraphSnapshotLocked();
          return true;
       }
@@ -209,7 +216,7 @@ namespace bespoke
          for (const Connection& conn : mConnections)
          {
             if (port >= 0 && conn.destModuleId == moduleId && conn.destPortIndex == port)
-               result.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.modDepth, conn.modBipolar });
+               result.push_back({ conn.sourceModuleId, conn.sourcePortIndex, conn.modDepth, conn.modBipolar, conn.modCurve });
          }
          return result;
       }
@@ -298,13 +305,8 @@ namespace bespoke
             const Connection& conn = mConnections[static_cast<size_t>(index)];
             if (conn.modDepth != mModDepthStart)
             {
-               UndoCommand command;
-               command.kind = UndoCommand::Kind::SetModulation;
-               command.connection = cableOf(conn);
+               UndoCommand command = UndoCommand::modulation(cableOf(conn));
                command.before = mModDepthStart;
-               command.after = conn.modDepth;
-               command.beforeBipolar = conn.modBipolar;
-               command.afterBipolar = conn.modBipolar;
                recordLocked(std::move(command));
             }
          }
@@ -322,11 +324,7 @@ namespace bespoke
          {
             if (port < 0 || conn.destModuleId != moduleId || conn.destPortIndex != port || conn.modBipolar == bipolar)
                continue;
-            UndoCommand command;
-            command.kind = UndoCommand::Kind::SetModulation;
-            command.connection = cableOf(conn);
-            command.before = command.after = conn.modDepth;
-            command.beforeBipolar = conn.modBipolar;
+            UndoCommand command = UndoCommand::modulation(cableOf(conn));
             command.afterBipolar = bipolar;
             group.children.push_back(std::move(command));
             conn.modBipolar = bipolar;
@@ -337,6 +335,29 @@ namespace bespoke
             recordLocked(std::move(group.children.front()));
          else
             recordLocked(std::move(group));
+         publishAudioGraphSnapshotLocked();
+      }
+
+      void ModuleCanvas::cycleControlModulationCurveLocked(int moduleId, const std::string& control)
+      {
+         const auto mods = modulationsOf(moduleId, control);
+         if (mods.empty())
+            return;
+         // One curve for every cable onto the control, stepping on from the newest one's.
+         const auto next = static_cast<ModCurve>((static_cast<int>(mods.back().curve) + 1) % kModCurveCount);
+         const int port = controlPortOf(*mModules.at(moduleId), control);
+         UndoCommand group;
+         group.kind = UndoCommand::Kind::Group;
+         for (Connection& conn : mConnections)
+         {
+            if (conn.destModuleId != moduleId || conn.destPortIndex != port || conn.modCurve == next)
+               continue;
+            UndoCommand command = UndoCommand::modulation(cableOf(conn));
+            command.afterCurve = next;
+            group.children.push_back(std::move(command));
+            conn.modCurve = next;
+         }
+         recordLocked(std::move(group));
          publishAudioGraphSnapshotLocked();
       }
 

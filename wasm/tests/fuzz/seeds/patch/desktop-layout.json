@@ -83,6 +83,36 @@
             920.0
          ],
          "target": ""
+      },
+      {
+         "name": "snapshots",
+         "type": "snapshots",
+         "position": [
+            800.0,
+            90.0
+         ],
+         "display_mode": "list",
+         "defaultsnapshot": -1
+      },
+      {
+         "name": "macroslider",
+         "type": "macroslider",
+         "position": [
+            800.0,
+            200.0
+         ],
+         "num_mappings": 3,
+         "mappings": [
+            {
+               "target": "gain~gain"
+            },
+            {
+               "target": "osc~vol"
+            },
+            {
+               "target": ""
+            }
+         ]
       }
    ]
 }

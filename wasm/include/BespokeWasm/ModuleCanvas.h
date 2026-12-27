@@ -12,6 +12,7 @@
 #include "BespokeWasm/MidiMap.h"
 #include "BespokeWasm/ModuleTypes.h"
 #include "BespokeWasm/Module.h"
+#include "BespokeWasm/modules/SnapshotsModule.h"
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/Renderer2D.h"
 #include "BespokeWasm/SignalTaps.h"
@@ -66,6 +67,7 @@ namespace bespoke
             std::vector<StateConnection> connections;
             std::vector<MidiCcBinding> midiCcMap;
             int midiNoteChannel = -1;
+            std::vector<PerformancePin> pins;
          };
 
          ModuleCanvas();
@@ -81,6 +83,8 @@ namespace bespoke
          bool controlScreenRect(int moduleId, const std::string& name, float& x, float& y, float& w,
                                 float& h) const;
          int findFirstModuleOfType(const std::string& type) const;
+         /** Every module of a type, by ascending id. */
+         std::vector<int> moduleIdsOfType(const std::string& type) const;
          int getModuleCount() const { return static_cast<int>(mModules.size()); }
          /** recordUndo=false for MIDI CC / script automation (not user edits). */
          bool setModuleControlValue(int moduleId, const std::string& name, float value, bool recordUndo = true);
@@ -185,12 +189,15 @@ namespace bespoke
          bool setModulationDepth(int sourceId, int sourcePort, int destId, const std::string& control, float depth,
                                  bool recordUndo = true);
          bool setModulationBipolar(int sourceId, int sourcePort, int destId, const std::string& control, bool bipolar);
+         /** The response of the cable: how its signal is shaped before the depth scales it. */
+         bool setModulationCurve(int sourceId, int sourcePort, int destId, const std::string& control, ModCurve curve);
          struct ModulationInfo
          {
             int sourceId = -1;
             int sourcePort = 0;
             float depth = 0.0f;
             bool bipolar = true;
+            ModCurve curve = ModCurve::Linear;
          };
          /** The cables onto one control, oldest first. */
          std::vector<ModulationInfo> modulationsOf(int moduleId, const std::string& control) const;
@@ -275,6 +282,39 @@ namespace bespoke
          bool setModuleEnabled(int moduleId, bool enabled);
          bool setModuleMinimized(int moduleId, bool minimized);
          bool setModuleTitle(int moduleId, const std::string& title);
+
+         // --- Snapshots modules (ModuleCanvasScenes.cpp) ------------------------------------------
+         /** Stores the controls as they are into a slot; the number captured, -1 when there is no such slot. */
+         int captureScene(int moduleId, int slot);
+         /** Recalls a filled slot: one undo step, morphed and quantized as the module is set. */
+         bool recallScene(int moduleId, int slot);
+         bool clearScene(int moduleId, int slot);
+         bool copyScene(int moduleId, int from, int to);
+         bool setSceneName(int moduleId, int slot, const std::string& name);
+         bool setSceneColor(int moduleId, int slot, int color);
+         /** The modules later captures read; empty: all of them. */
+         bool setSceneScope(int moduleId, const std::vector<int>& moduleIds);
+         struct SceneInfo
+         {
+            bool valid = false;
+            SceneStore store;
+            int active = -1;
+            int pending = -1;
+            float progress = 1.0f; // of the morph to `active`
+            std::vector<std::string> leftOut; // controls a slot cannot hold (kParamRepublish)
+         };
+         SceneInfo sceneInfo(int moduleId) const;
+
+         // --- Performance page (ModuleCanvasPerformance.cpp) --------------------------------------
+         bool setPinned(int moduleId, const std::string& control, bool pinned);
+         bool isPinned(int moduleId, const std::string& control) const;
+         /** The pinned controls that exist, in the order shown. */
+         std::vector<PerformancePin> pins() const;
+         bool movePin(int from, int to);
+         bool setPinWide(int index, bool wide);
+         /** While locked the canvas takes no pointer, wheel or key input but Space. */
+         void setLocked(bool locked);
+         bool isLocked() const;
 
          // --- Stem recording (session only: not saved, not undoable) ------------------------------
          /** At most this many modules are armed at once (AudioGraphEngine::kMaxStemTaps). */
@@ -509,6 +549,7 @@ namespace bespoke
          /** One undo step that changes the polarity of, or removes, every cable onto a control. */
          void setControlModulationBipolarLocked(int moduleId, const std::string& control, bool bipolar);
          void removeControlModulationLocked(int moduleId, const std::string& control);
+         void cycleControlModulationCurveLocked(int moduleId, const std::string& control);
          /** Range bars on a module's modulated controls, and the drop highlight while connecting. */
          void renderModulationOverlay(Renderer2D& renderer, const Module& module);
          /** connectLocked, or keep the cable dangling when an end is a placeholder. */
@@ -568,6 +609,24 @@ namespace bespoke
          /** Sum over the control's cables of depth * signal, from the taps; false when none is fed yet. */
          bool liveModulationAmountLocked(int moduleId, int destPort, float& amount) const;
          void buildAudioGraphSnapshotLocked(AudioGraphSnapshot& snapshot) const;
+
+         // Snapshots modules (ModuleCanvasScenes.cpp).
+         SnapshotsModule* snapshotsLocked(int moduleId) const;
+         /** The adapter of a module whose controls a slot can hold, else nullptr. */
+         const WasmModuleAdapter* sceneAdapterLocked(int moduleId) const;
+         /** The modules a capture reads, by id. */
+         std::vector<int> sceneModulesLocked(const SnapshotsModule& snapshots) const;
+         std::vector<std::string> sceneLeftOutLocked(const SnapshotsModule& snapshots) const;
+         void appendScenesLocked(AudioGraphSnapshot& snapshot) const;
+         bool storeScenesLocked(int moduleId, const SceneStore& store);
+         /** False when the published graph has no such bank: the caller then syncs the params itself. */
+         bool sendSceneRecallLocked(int moduleId, int slot);
+         bool handleScenePressLocked(int moduleId, float worldX, float worldY);
+         void appendSceneMenuItemsLocked(std::vector<std::string>& items) const;
+         bool runSceneMenuItemLocked(int moduleId, const std::string& item);
+
+         bool isPinnableLocked(int moduleId, const std::string& control) const;
+         void changePinsLocked(std::vector<PerformancePin> pins);
          void publishAudioGraphSnapshotLocked();
          /**
           * Sends this module's changed audio params to the sink (diffed against the mirror of what
@@ -593,7 +652,9 @@ namespace bespoke
          void selectOnlyLocked(int moduleId);
          void deleteModulesLocked(const std::vector<int>& moduleIds);
          std::string copyModulesJsonLocked(const std::vector<int>& moduleIds) const;
-         std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY);
+         /** `sameCanvas`: ids the snapshot does not hold still mean modules of this canvas (duplicate). */
+         std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY,
+                                              bool sameCanvas);
          void renderSelectionOverlay(Renderer2D& renderer);
          void renderContextMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
          void renderTextEdit(Renderer2D& renderer) const;
@@ -665,10 +726,12 @@ namespace bespoke
          {
             None,
             Title,
-            Comment
+            Comment,
+            SceneName
          };
          TextEditKind mTextEditKind = TextEditKind::None;
          int mTextEditModuleId = -1;
+         int mTextEditSlot = -1; // SceneName
          std::string mTextEditBuffer;
          std::vector<Connection> mConnections;
          /** Cables that touch a placeholder: not wired into the graph, but saved back unchanged. */
@@ -700,8 +763,12 @@ namespace bespoke
          float mModDepthStart = 0.0f;
          float mModDepthStartWorldX = 0.0f;
          float mModDepthWidth = 1.0f;
-         /** The modulated control under a right-click (the menu offers polarity and removal). */
+         /** The control under a right-click (the menu offers its cables' settings, and pinning). */
          std::string mContextMenuControl;
+         int mContextMenuSlot = -1; // the snapshots slot under it
+         SceneSlot mCopiedScene;
+         std::vector<PerformancePin> mPins;
+         bool mLocked = false;
 
          bool mSpawnMenuOpen = false;
          bool mShowAnalyzer = false;

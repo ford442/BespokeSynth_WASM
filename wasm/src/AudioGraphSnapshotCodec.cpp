@@ -30,6 +30,9 @@ namespace bespoke
          static_assert(std::is_trivially_copyable<PlanSignal>::value, "PlanSignal is copied verbatim");
          static_assert(std::is_trivially_copyable<PlanParamRoute>::value, "PlanParamRoute is copied verbatim");
          static_assert(std::is_trivially_copyable<PlanFeedbackLine>::value, "PlanFeedbackLine is copied verbatim");
+         static_assert(std::is_trivially_copyable<SceneBank>::value, "SceneBank is copied verbatim");
+         static_assert(std::is_trivially_copyable<SceneTarget>::value, "SceneTarget is copied verbatim");
+         static_assert(std::is_trivially_copyable<SceneSourcePlan>::value, "SceneSourcePlan is copied verbatim");
 
          class Writer
          {
@@ -180,6 +183,7 @@ namespace bespoke
                    !rangeOk(step.feedbackWrites, plan.feedbackLineIndices.size()) ||
                    !rangeOk(step.releaseEnvelopes, plan.releaseEnvelopeNodes.size()) ||
                    (step.kind != PlanStepKind::Audio && step.kind != PlanStepKind::Modulation) ||
+                   step.modulationOutputs < 0 || step.modulationOutputs > 1 + kMaxAuxModulationOutputs ||
                    !rangeOk(step.noteSources, plan.noteScratchSlots.size()) ||
                    !rangeOk(step.pulseSources, plan.pulseScratchSlots.size()) ||
                    !rangeOk(step.auxOutputs, plan.auxOutputSlots.size()))
@@ -211,7 +215,8 @@ namespace bespoke
                return false;
             for (const PlanParamRoute& route : plan.paramRoutes)
             {
-               if (!signalOk(route.source) || !nodeOk(route.destNodeIndex) || !std::isfinite(route.depth))
+               if (!signalOk(route.source) || !nodeOk(route.destNodeIndex) || !std::isfinite(route.depth) ||
+                   route.curve >= kModCurveCount)
                   return false;
             }
             for (const PlanRange& range : plan.paramRoutesByNode)
@@ -250,6 +255,25 @@ namespace bespoke
                if (!std::all_of(indices->begin(), indices->end(), nodeOk))
                   return false;
             }
+            // Snapshots: every bank's rows inside the value list, targets in order (the engine searches them).
+            if (plan.sceneSources.size() != graph.sceneBanks.size())
+               return false;
+            for (const SceneSourcePlan& source : plan.sceneSources)
+            {
+               if (!rangeOk(source.noteSources, plan.noteScratchSlots.size()) ||
+                   !rangeOk(source.pulseSources, plan.pulseScratchSlots.size()))
+                  return false;
+            }
+            for (const SceneBank& bank : graph.sceneBanks)
+            {
+               if (bank.nodeIndex < 0 || bank.nodeIndex >= nodeCount || bank.targets.count > static_cast<uint32_t>(kMaxSceneTargets) ||
+                   !rangeOk(bank.targets, graph.sceneTargets.size()) ||
+                   !rangeOk({ bank.valueBegin, bank.targets.count * static_cast<uint32_t>(kMaxSceneSlots) }, graph.sceneValues.size()))
+                  return false;
+               const auto first = graph.sceneTargets.begin() + static_cast<std::ptrdiff_t>(bank.targets.begin);
+               if (!std::is_sorted(first, first + static_cast<std::ptrdiff_t>(bank.targets.count), sceneTargetBefore))
+                  return false;
+            }
             return true;
          }
 
@@ -276,6 +300,9 @@ namespace bespoke
          hash = mixAbi(hash, sizeof(PlanSignal));
          hash = mixAbi(hash, sizeof(PlanParamRoute));
          hash = mixAbi(hash, sizeof(PlanFeedbackLine));
+         hash = mixAbi(hash, sizeof(SceneBank));
+         hash = mixAbi(hash, sizeof(SceneTarget));
+         hash = mixAbi(hash, sizeof(SceneSourcePlan));
          return hash;
       }
 
@@ -312,6 +339,9 @@ namespace bespoke
          w.array(graph.nodes);
          w.array(graph.connections);
          w.array(graph.paramArena);
+         w.array(graph.sceneBanks);
+         w.array(graph.sceneTargets);
+         w.array(graph.sceneValues);
 
          const AudioProcessPlan& plan = graph.processPlan;
          w.value(static_cast<uint8_t>(plan.valid ? 1 : 0));
@@ -347,6 +377,7 @@ namespace bespoke
          w.array(plan.feedbackLines);
          w.array(plan.feedbackLineIndices);
          w.array(plan.releaseEnvelopeNodes);
+         w.array(plan.sceneSources);
       }
 
       bool decodeAudioGraphSnapshot(const uint8_t* bytes,
@@ -403,6 +434,9 @@ namespace bespoke
          r.array(decoded.nodes);
          r.array(decoded.connections);
          r.array(decoded.paramArena);
+         r.array(decoded.sceneBanks);
+         r.array(decoded.sceneTargets);
+         r.array(decoded.sceneValues);
 
          AudioProcessPlan& plan = decoded.processPlan;
          uint8_t valid = 0;
@@ -450,6 +484,7 @@ namespace bespoke
          r.array(plan.feedbackLines);
          r.array(plan.feedbackLineIndices);
          r.array(plan.releaseEnvelopeNodes);
+         r.array(plan.sceneSources);
          if (!r.ok())
          {
             error = "truncated audio graph snapshot";

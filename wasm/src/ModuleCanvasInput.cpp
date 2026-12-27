@@ -79,6 +79,8 @@ namespace bespoke
       void ModuleCanvas::onMouseDown(float x, float y, int button, int modifiers)
       {
          Lock lock(mMutex);
+         if (mLocked)
+            return;
          mLastMouseX = x;
          mLastMouseY = y;
          mHoverModuleId = -1; // a click dismisses the tooltip until the pointer moves
@@ -227,6 +229,14 @@ namespace bespoke
                   mSelection.erase(it);
                else
                   mSelection.push_back(hitModule);
+               return;
+            }
+
+            // A slot or the Store button of a snapshots module.
+            if (button == 0 && !onTitleBar && !module->isMinimized() && handleScenePressLocked(hitModule, worldX, worldY))
+            {
+               if (!isSelected(hitModule))
+                  selectOnlyLocked(hitModule);
                return;
             }
 
@@ -381,7 +391,7 @@ namespace bespoke
       void ModuleCanvas::onLongPress(float x, float y)
       {
          Lock lock(mMutex);
-         if (y < kTitleBarHeight || mSpawnMenuOpen || mContextMenuModuleId >= 0)
+         if (mLocked || y < kTitleBarHeight || mSpawnMenuOpen || mContextMenuModuleId >= 0)
             return;
          const int hitModule = moduleAtWorldLocked(canvasToWorldX(x), canvasToWorldY(y));
          cancelPointerInteraction();
@@ -530,6 +540,8 @@ namespace bespoke
       {
          Lock lock(mMutex);
          (void)deltaX;
+         if (mLocked)
+            return;
          // Over the spawn / find menu the wheel scrolls its rows.
          if (scrollSpawnMenuLocked(deltaY, mouseX, mouseY))
             return;
@@ -542,6 +554,12 @@ namespace bespoke
          Lock lock(mMutex);
          const bool command = (modifiers & (kModCtrl | kModMeta)) != 0;
          const bool shift = (modifiers & kModShift) != 0;
+         if (mLocked)
+         {
+            if (keyCode == kKeySpace && (modifiers & kModAlt) == 0)
+               toggleTransportPlaying();
+            return;
+         }
 
          if (mTextEditKind != TextEditKind::None)
          {

@@ -280,6 +280,22 @@ EMSCRIPTEN_KEEPALIVE int bespoke_copy_output_waveform(float* destination, int co
 EMSCRIPTEN_KEEPALIVE int bespoke_get_analyzer_cpu_fft_count(void);
 EMSCRIPTEN_KEEPALIVE int bespoke_get_analyzer_gpu_fft_count(void);
 
+// Performance view (src/ui/performanceView.ts): the pinned controls in order, and every snapshots
+// module's slots with what plays (active, pending, morph progress).
+EMSCRIPTEN_KEEPALIVE const char* bespoke_get_performance_json(void);
+// Slots count from 0. Each edit is one undo step. Capture returns the controls stored, -1 for a bad slot.
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_capture(int moduleId, int slot);
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_recall(int moduleId, int slot);
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_clear(int moduleId, int slot);
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_copy(int moduleId, int from, int to);
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_set_name(int moduleId, int slot, const char* name);
+EMSCRIPTEN_KEEPALIVE int bespoke_scene_set_color(int moduleId, int slot, int color);
+EMSCRIPTEN_KEEPALIVE int bespoke_set_pinned(int moduleId, const char* controlName, int pinned);
+EMSCRIPTEN_KEEPALIVE int bespoke_move_pin(int from, int to);
+EMSCRIPTEN_KEEPALIVE int bespoke_set_pin_wide(int index, int wide);
+// A locked canvas ignores the pointer, the wheel and every key but Space.
+EMSCRIPTEN_KEEPALIVE void bespoke_set_canvas_locked(int locked);
+
 #ifdef __cplusplus
 }
 #endif

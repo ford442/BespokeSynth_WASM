@@ -8,7 +8,6 @@ GitHub issues hold the acceptance criteria; this page says what is next and what
 |-------|----------|------|
 | [#170](https://github.com/ford442/BespokeSynth_WASM/issues/170) | P1 | Rendering: device-pixel-exact canvas, continuous antialiased cables, `fwidth` shaders, WebGPU scissor, async pipelines, optional P3/HDR |
 | [#172](https://github.com/ford442/BespokeSynth_WASM/issues/172) | P1 | Living canvas: cables that show the signal, moving modulated controls, knob panels, curve editors, themes |
-| [#173](https://github.com/ford442/BespokeSynth_WASM/issues/173) | P2 | Live play: snapshots, bar-synced morphing, macro knobs, performance view |
 | [#174](https://github.com/ford442/BespokeSynth_WASM/issues/174) | P2 | Songs: note clips, piano roll, MIDI file import, arrangement timeline, automation lanes |
 
 ## Known gaps

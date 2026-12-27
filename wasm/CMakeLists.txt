@@ -229,6 +229,8 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/LissajousModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/KeyboardDisplayModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/ChordDisplayerModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/SnapshotsModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/MacroModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/ScriptNoteQueue.cpp
     ${BESPOKE_WASM_DIR}/src/BundledKit.cpp
     ${BESPOKE_WASM_DIR}/src/SampleSource.cpp
@@ -254,6 +256,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphEvents.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphNodes.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphModulation.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioGraphScenes.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphFeedback.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphLatency.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSignalTaps.cpp
@@ -287,6 +290,8 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasScenes.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasPerformance.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasLive.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasModulation.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasUndo.cpp
@@ -323,6 +328,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/NoteSequencerModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/SequencerPanels.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/SnapshotsModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/DrumSynthModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/VisualizerPanels.cpp
     ${BESPOKE_WASM_DIR}/src/modules/DrumSeqModule.cpp
@@ -355,6 +361,7 @@ set(WASM_SOURCES
     ${BESPOKE_WASM_DIR}/src/WasmBridgePatch.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeInput.cpp
     ${BESPOKE_WASM_DIR}/src/WasmBridgeLive.cpp
+    ${BESPOKE_WASM_DIR}/src/WasmBridgePerformance.cpp
     $<$<BOOL:${BESPOKE_WASM_RENDER_TESTS}>:${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp>
 
     # --- JUCE module wrappers ---
@@ -687,6 +694,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_signal_taps.cpp
     ${BESPOKE_WASM_DIR}/tests/test_stems.cpp
     ${BESPOKE_WASM_DIR}/tests/test_param_ramps.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_snapshots.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp
     ${BESPOKE_WASM_DIR}/tests/test_runtime_states.cpp

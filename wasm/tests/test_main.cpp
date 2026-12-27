@@ -107,6 +107,7 @@ int main()
    test_stems();
    test_signal_taps();
    test_param_ramps();
+   test_snapshots();
    test_latency();
    test_sound_quality();
    test_runtime_states();

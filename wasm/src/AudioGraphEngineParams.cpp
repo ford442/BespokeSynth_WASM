@@ -34,6 +34,8 @@ namespace bespoke
       {
          adoptSnapshot(graph);
          drainParamQueue(graph);
+         if (!mLivePlaying)
+            releaseScenes(graph);
       }
 
       const void* AudioGraphEngine::liveParamsFor(const AudioGraphSnapshot& graph, const AudioGraphNode& node) const
@@ -52,6 +54,20 @@ namespace bespoke
          return const_cast<void*>(static_cast<const AudioGraphEngine*>(this)->liveParamsFor(graph, node));
       }
 
+      bool AudioGraphEngine::liveParamValue(const AudioGraphSnapshot& graph, int moduleId, ParamId paramId, float& value) const
+      {
+         const auto& byModule = graph.processPlan.nodeIndexByModuleId;
+         if (moduleId < 0 || static_cast<size_t>(moduleId) >= byModule.size() || byModule[static_cast<size_t>(moduleId)] < 0)
+            return false;
+         const AudioGraphNode& node = graph.nodes[static_cast<size_t>(byModule[static_cast<size_t>(moduleId)])];
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex);
+         const std::vector<uint8_t>& arena = mLiveParamsValid ? mLiveParams : graph.paramArena;
+         if (!adapter || paramId >= adapter->paramTable().size() || static_cast<size_t>(node.paramOffset) + node.paramSize > arena.size())
+            return false;
+         value = readParam(arena.data() + node.paramOffset, adapter->paramTable()[paramId]);
+         return true;
+      }
+
       void AudioGraphEngine::adoptSnapshot(const AudioGraphSnapshot& graph)
       {
          if (graph.generation == 0)
@@ -60,13 +76,18 @@ namespace bespoke
             mAdoptedGraph = &graph;
             mAdoptedGeneration = 0;
             mLiveParamsValid = false;
+            mScenesReady = false;
             mRouteDepthsLive = false;
             mLivePlaying = graph.transportPlaying;
             mLiveBpm = graph.transportBPM;
             return;
          }
          if (mAdoptedGraph == &graph && mAdoptedGeneration == graph.generation && mLiveParamsValid)
+         {
+            if (!mScenesReady && !mSceneBanks.empty())
+               adoptScenes(graph, false); // the same graph was prepared again
             return;
+         }
 
          mAdoptedGraph = &graph;
          mAdoptedGeneration = graph.generation;
@@ -87,9 +108,11 @@ namespace bespoke
             }
          }
          mLiveParamsValid = graph.paramArena.size() <= mLiveParams.capacity();
+         mScenesReady = false;
          if (!mLiveParamsValid)
             return; // not prepared for this arena: read the snapshot, ignore changes until it is
          mLiveParams.assign(graph.paramArena.begin(), graph.paramArena.end());
+         adoptScenes(graph, true);
          mAdoptCount.fetch_add(1, std::memory_order_relaxed);
 
          // Changes drained before this snapshot arrived but made after it was built.
@@ -117,6 +140,9 @@ namespace bespoke
             if (mAdoptedGeneration != 0 && !seqAfter(change.seq, mAdoptedParamSeq))
             {
                mParamChangesStale.fetch_add(1, std::memory_order_relaxed);
+               // The snapshot already has the slot's values, but not the recall itself.
+               if (change.paramId == kSceneRecallParam && change.moduleId >= 0)
+                  applySceneRecall(graph, change, true, true);
                continue;
             }
             scratch.recentParams[static_cast<size_t>(mRecentParamNext)] = change;
@@ -134,6 +160,12 @@ namespace bespoke
                mLivePlaying = change.value >= 0.5f;
             else if (change.paramId == static_cast<ParamId>(GlobalParam::TransportBpm) && change.value > 0.0f)
                mLiveBpm = change.value;
+            mParamChangesApplied.fetch_add(1, std::memory_order_relaxed);
+            return;
+         }
+         if (change.paramId == kSceneRecallParam)
+         {
+            applySceneRecall(graph, change, smooth, false);
             mParamChangesApplied.fetch_add(1, std::memory_order_relaxed);
             return;
          }
@@ -166,6 +198,8 @@ namespace bespoke
          if (!param.isAudio() || param.offset + sizeof(float) > node.paramSize)
             return;
          mParamChangesApplied.fetch_add(1, std::memory_order_relaxed);
+         if (mScenesReady && applySceneParamChange(change, change.value, smooth))
+            return;
 
          if (smooth && param.kind == ParamKind::Float && param.smoothingMs > 0.0f)
          {
@@ -228,13 +262,30 @@ namespace bespoke
             }
             std::memcpy(mLiveParams.data() + smoother.liveOffset, &smoother.current, sizeof(float));
             const AudioGraphNode& node = graph.nodes[static_cast<size_t>(smoother.nodeIndex)];
-            if (smoother.liveOffset >= node.paramOffset && mPieceRampCount < kMaxParamSmoothers)
+            if (smoother.liveOffset >= node.paramOffset && static_cast<size_t>(mPieceRampCount) < mScratch->pieceRamps.size())
             {
                mScratch->pieceRamps[static_cast<size_t>(mPieceRampCount++)] = {
                   smoother.nodeIndex, smoother.liveOffset - node.paramOffset, from, smoother.current
                };
             }
             if (const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex))
+               adapter->finalizeParams(mLiveParams.data() + node.paramOffset);
+         }
+      }
+
+      void AudioGraphEngine::settleSmoothers(const AudioGraphSnapshot& graph)
+      {
+         for (auto& smoother : mScratch->smoothers)
+         {
+            if (!smoother.active)
+               continue;
+            smoother.active = false;
+            if (!mLiveParamsValid || smoother.nodeIndex < 0 || static_cast<size_t>(smoother.nodeIndex) >= graph.nodes.size() ||
+                smoother.liveOffset + sizeof(float) > mLiveParams.size())
+               continue;
+            std::memcpy(mLiveParams.data() + smoother.liveOffset, &smoother.target, sizeof(float));
+            const AudioGraphNode& node = graph.nodes[static_cast<size_t>(smoother.nodeIndex)];
+            if (const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex))
                adapter->finalizeParams(mLiveParams.data() + node.paramOffset);
          }
       }

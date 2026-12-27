@@ -322,6 +322,89 @@ def demo_generative():
     }
 
 
+def demo_live_set():
+    """The live set acceptance patch (#173): test_snapshots.cpp plays it live and exports it, and
+    checks the two are identical."""
+    four_floor = 0x1111
+    offbeats = 0x4444
+    return {
+        'title': 'Intro, build, drop',
+        'description': 'One patch, four sections. A pulse every four bars steps two snapshots modules: Scenes '
+                       'switches the drums and levels on the bar line, Sweeps opens the filters over the whole '
+                       'section. Press P for the performance view.',
+        'bpm': 126,
+        'modules': [
+            ('two', 'clockdivider', 30, 120, {'divide': 32, 'offset': 0}, {}),
+            ('four', 'clockdivider', 30, 270, {'divide': 2, 'offset': 0}, {}),
+            ('scenes', 'snapshots', 250, 120, {'quantize': 0, 'units': 0, 'ms': 0, 'switchat': 0}, {}),
+            ('sweeps', 'snapshots', 250, 540, {'quantize': 0, 'units': 1, 'beats': 16, 'curve': 1}, {}),
+            ('energy', 'macro', 30, 420, {'macro1': 0.0, 'macro2': 0.2}, {}),
+            ('drums', 'drumseq', 530, 120,
+             {'kick': 0, 'snare': 0, 'hat': offbeats, 'tom': 0, 'steps': 16, 'gate': 0.4}, {}),
+        ] + kit_samplers(820, 60) + [
+            ('drumbus', 'gain', 1090, 160, {'gain': 0.8}, {}),
+            ('riff', 'notesequencer', 530, 560,
+             dict(seq_steps([0, 0, 3, 0, 5, 0, 7, 3], lens=[0.45] * 8), interval=2, octave=2), {}),
+            ('saw', 'oscillator', 820, 560, {'waveform': 1, 'volume': 0.6}, {}),
+            ('bassfilt', 'filter', 1090, 560, {'cutoff': 250, 'resonance': 0.45, 'type': 0}, {}),
+            ('bass', 'gain', 1330, 560, {'gain': 0.0}, {}),
+            ('chords', 'notesequencer', 530, 900,
+             dict(seq_steps([0, 5, 3, 4], lens=[1.0] * 4), interval=0, octave=3), {}),
+            ('triad', 'chorder', 820, 900, {'chord': 1}, {}),
+            ('keys', 'fmsynth', 1090, 860, {'vol': 1.4, 'harmratio': 6, 'mod': 2.0, 'attack': 30, 'decay': 400,
+                                            'sustain': 0.6, 'release': 500, 'voices': 8}, {}),
+            ('padfilt', 'filter', 1330, 860, {'cutoff': 500, 'resonance': 0.2, 'type': 0}, {}),
+            ('pad', 'gain', 1570, 860, {'gain': 0.7}, {}),
+            ('hiss', 'noise', 1090, 1300, {}, {}),
+            ('hissfilt', 'filter', 1330, 1300, {'cutoff': 400, 'resonance': 0.5, 'type': 1}, {}),
+            ('riser', 'gain', 1570, 1300, {'gain': 0.0}, {}),
+            ('risermute', 'gain', 1570, 1120, {'gain': 0.0}, {}),
+            ('room', 'reverb', 1570, 560, {'room': 0.6, 'damping': 0.4, 'mix': 0.2}, {}),
+            ('out', 'output', 1570, 160, {}, {}),
+        ],
+        'names': {'scenes': 'Scenes', 'sweeps': 'Sweeps', 'energy': 'Energy', 'bassfilt': 'Bass filter',
+                  'padfilt': 'Chord filter', 'drumbus': 'Drums'},
+        'cables': [('transport', 0, 'two', 0), ('two', 0, 'four', 0), ('four', 0, 'scenes', 1),
+                   ('four', 0, 'sweeps', 1), ('transport', 0, 'drums', 0)]
+                  + [('drums', i, 's_' + name, 0) for i, name in enumerate(['kick', 'snare', 'hat', 'tom'])]
+                  + [('s_' + name, 0, 'drumbus', 0) for name in ['kick', 'snare', 'hat', 'tom']]
+                  + [('drumbus', 0, 'out', 0),
+                     ('riff', 0, 'saw', 0), ('saw', 0, 'bassfilt', 0), ('bassfilt', 0, 'bass', 0),
+                     ('bass', 0, 'out', 0),
+                     ('chords', 0, 'triad', 0), ('triad', 0, 'keys', 0), ('keys', 0, 'padfilt', 0),
+                     ('padfilt', 0, 'pad', 0), ('pad', 0, 'room', 0), ('room', 0, 'out', 0),
+                     ('hiss', 0, 'hissfilt', 0), ('hissfilt', 0, 'riser', 0), ('riser', 0, 'risermute', 0),
+                     ('risermute', 0, 'room', 0)],
+        'mods': [('energy', 0, 'bassfilt', 'cutoff', 0.35, False, 'exponential'),
+                 ('energy', 0, 'padfilt', 'cutoff', 0.35, False, 'exponential'),
+                 ('energy', 1, 'room', 'mix', 0.6, False)],
+        'pins': [('bassfilt', 'cutoff'), ('padfilt', 'cutoff'), ('drumbus', 'gain'), ('transport', 'bpm')],
+        # Module -> (name, colour, values) per slot; a module's slots hold only these controls.
+        'scenes': {
+            'scenes': [
+                ('Intro', 0, {'drums': {'kick': 0, 'snare': 0, 'hat': offbeats, 'tom': 0},
+                              'bass': {'gain': 0.0}, 'pad': {'gain': 0.7}, 'risermute': {'gain': 0.0}}),
+                ('Build', 2, {'drums': {'kick': four_floor, 'snare': 0x5555, 'hat': offbeats, 'tom': 0},
+                              'bass': {'gain': 0.35}, 'pad': {'gain': 0.7}, 'risermute': {'gain': 1.0}}),
+                ('Drop', 3, {'drums': {'kick': four_floor, 'snare': 0x1010, 'hat': 0xEEEE, 'tom': 0},
+                             'bass': {'gain': 0.8}, 'pad': {'gain': 0.45}, 'risermute': {'gain': 0.0}}),
+                ('Drop B', 4, {'drums': {'kick': 0x9111, 'snare': 0x1010, 'hat': 0xFFFF, 'tom': 0xC008},
+                               'bass': {'gain': 0.8}, 'pad': {'gain': 0.55}, 'risermute': {'gain': 0.0}}),
+            ],
+            'sweeps': [
+                ('Closed', 0, {'bassfilt': {'cutoff': 250}, 'padfilt': {'cutoff': 500}, 'riser': {'gain': 0.0},
+                               'hissfilt': {'cutoff': 400}}),
+                ('Rising', 2, {'bassfilt': {'cutoff': 1800}, 'padfilt': {'cutoff': 5000}, 'riser': {'gain': 0.1},
+                               'hissfilt': {'cutoff': 7000}}),
+                ('Open', 3, {'bassfilt': {'cutoff': 1400}, 'padfilt': {'cutoff': 4000}, 'riser': {'gain': 0.0},
+                             'hissfilt': {'cutoff': 7000}}),
+                ('Open', 4, {'bassfilt': {'cutoff': 2600}, 'padfilt': {'cutoff': 6000}, 'riser': {'gain': 0.0},
+                             'hissfilt': {'cutoff': 400}}),
+            ],
+        },
+    }
+
+
 DEMOS = [
     ('fm-arpeggio', demo_fm_arp),
     ('fm-chord-pad', demo_fm_pad),
@@ -334,12 +417,13 @@ DEMOS = [
     ('feedback-loop', demo_feedback_loop),
     ('generative', demo_generative),
     ('unison-pad', demo_unison_pad),
+    ('live-set', demo_live_set),
 ]
 
 # Param ids (ParamDescriptor::id, stable) of the controls the demos modulate. A modulation cable's
 # destination port is kParamPortBase + id; the loader also matches the "param" name.
 PARAM_PORT_BASE = 1 << 16
-PARAM_IDS = {('lfo', 'rate'): 0, ('filter', 'cutoff'): 0, ('delay', 'time'): 0}
+PARAM_IDS = {('lfo', 'rate'): 0, ('filter', 'cutoff'): 0, ('delay', 'time'): 0, ('reverb', 'mix'): 2}
 
 
 def build_patch(demo):
@@ -355,15 +439,28 @@ def build_patch(demo):
         if extras:
             module['extras'] = extras
         modules.append(module)
+    for key, name in demo.get('names', {}).items():
+        modules[ids[key] - 1]['title'] = name
+    for key, slots in demo.get('scenes', {}).items():
+        # As SceneStore::toJson writes them; the scope is what a capture in the app reads.
+        scope = sorted({ids[module] for _, _, values in slots for module in values})
+        modules[ids[key] - 1]['extras'] = {'scenes': json.dumps({
+            'slots': [{'slot': i, 'name': name, 'color': color,
+                       'values': {str(ids[module]): controls for module, controls in values.items()}}
+                      for i, (name, color, values) in enumerate(slots)],
+            'scope': scope}, separators=(',', ':'))}
     connections = [{'source': {'module': ids[src], 'port': src_port},
                     'destination': {'module': ids[dst], 'port': dst_port}}
                    for src, src_port, dst, dst_port in demo['cables']]
-    for src, src_port, dst, control, depth, bipolar in demo.get('mods', []):
-        connections.append({'source': {'module': ids[src], 'port': src_port},
+    for src, src_port, dst, control, depth, bipolar, *curve in demo.get('mods', []):
+        cable = ({'source': {'module': ids[src], 'port': src_port},
                             'destination': {'module': ids[dst],
                                             'port': PARAM_PORT_BASE + PARAM_IDS[(types[dst], control)]},
                             'param': control, 'depth': float(depth), 'bipolar': bipolar})
-    return {
+        if curve:
+            cable['curve'] = curve[0]
+        connections.append(cable)
+    patch = {
         'filetype': 'bespokesynth',
         'format': 'bespokesynth-wasm-state',
         'version': SCHEMA_VERSION,
@@ -372,6 +469,10 @@ def build_patch(demo):
         'modules': modules,
         'connections': connections,
     }
+    if 'pins' in demo:
+        patch['performance'] = {'pins': [{'module': ids[key], 'control': control, 'wide': False}
+                                         for key, control in demo['pins']]}
+    return patch
 
 
 def main(argv):

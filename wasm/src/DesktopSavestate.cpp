@@ -57,6 +57,7 @@ namespace bespoke
             { "lissajous", "lissajous" },
             { "looper", "looper" },
             { "m185sequencer", "m185sequencer" },
+            { "macroslider", "macro" }, // its one slider is the first knob
             { "modwheeltocv", "slidetocv" }, // MPE slide drives a note's mod wheel there
             { "multiband", "multibandcompressor" },
             { "multitapdelay", "multitapdelay" },
@@ -83,6 +84,7 @@ namespace bespoke
             { "seaofgrain", "seaofgrain" },
             { "send", "send" },
             { "slidersequencer", "slidersequencer" },
+            { "snapshots", "snapshots" }, // empty slots: the desktop keeps them in its binary state
             { "spectrum", "spectraldisplay" },
             { "transport", "transport" },
             { "unstablepitch", "unstablepitch" },
@@ -390,6 +392,38 @@ namespace bespoke
             const ImportedModule& source = imported[index];
             const int sourceId = snapshot.modules[index].id;
             ++index;
+            // A macro slider lists its cables as "mappings": each drives one control over its range
+            // (the start and end the user may have set are in the binary state).
+            const JsonValue* mappings =
+            source.adapter && snapshot.modules[static_cast<size_t>(sourceId - 1)].type == "macro" ? desktop.get("mappings") : nullptr;
+            if (mappings && mappings->type == JsonValue::Type::Array)
+            {
+               for (const JsonValue& mapping : mappings->arrayValue)
+               {
+                  const std::string path = stringOr(objectChild(&mapping, "target"), "");
+                  const size_t tilde = path.find('~');
+                  if (path.empty())
+                     continue;
+                  const auto destIt = tilde != std::string::npos ? idByName.find(path.substr(0, tilde)) : idByName.end();
+                  const ImportedModule* dest =
+                  destIt != idByName.end() ? &imported[static_cast<size_t>(destIt->second - 1)] : nullptr;
+                  const ParamDescriptor* param =
+                  dest && dest->adapter ? findParam(*dest->adapter, path.substr(tilde + 1).c_str()) : nullptr;
+                  if (!param || !param->isModulatable() || destIt->second == sourceId)
+                  {
+                     ++report.droppedTargets;
+                     continue;
+                  }
+                  ModuleCanvas::StateConnection connection;
+                  connection.sourceModuleId = sourceId;
+                  connection.destModuleId = destIt->second;
+                  connection.destPortIndex = paramPort(param->id);
+                  connection.modDepth = 1.0f;
+                  connection.modBipolar = false;
+                  snapshot.connections.push_back(connection);
+                  ++report.connections;
+               }
+            }
             for (const auto& [key, value] : desktop.objectValue)
             {
                if (key.rfind("target", 0) != 0 || value.type != JsonValue::Type::String)

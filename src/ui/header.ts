@@ -29,6 +29,8 @@ export interface HeaderOptions extends AdvancedSettingsOptions {
   onLoadPatchFile: () => Promise<boolean>;
   /** Exports the patch as audio; `returnFocus` is where a dialog puts the focus afterwards. */
   onExportAudio: (returnFocus: HTMLElement) => void;
+  /** Opens the performance view; `returnFocus` is where closing it puts the focus. */
+  onPerformanceView: (returnFocus: HTMLElement) => void;
 }
 
 export interface HeaderHandle {
@@ -127,6 +129,12 @@ export function setupHeader(options: HeaderOptions): HeaderHandle {
     { id: 'sharePatchBtn', label: 'Copy share link', title: 'Copy a URL that reloads this patch', onSelect: options.onSharePatch },
     { id: 'demoGalleryBtn', label: 'Demos…', title: 'Example patches', onSelect: () => demos.open(fileButton) },
     { id: 'takesBtn', label: 'Takes…', title: 'Recorded takes', onSelect: () => takesPanel.open() },
+    {
+      id: 'performanceViewBtn',
+      label: 'Performance view (P)',
+      title: 'Pinned controls, macros and snapshots on a full page for playing live',
+      onSelect: () => options.onPerformanceView(fileButton),
+    },
     {
       id: 'savePatchBtn',
       label: 'Download patch file',

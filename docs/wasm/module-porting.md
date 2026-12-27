@@ -198,6 +198,8 @@ No allowance was raised: `npm run test:size` reports 808.1 KiB of the 1058.7 KiB
 
 `npm run test:size` reports 803.5 KiB of the 1058.7 KiB budget (833.5 before). Drawing costs the same: p95 frame time in `perf-e2e.json` is 0.65 to 0.74 ms against 0.67 to 0.73 ms before. `-mrelaxed-simd` and `-ffast-math` are not used: a patch must render bit-identically everywhere. The render-test scenes cost 2,288 bytes gzip (0.4 % of the UI module) and stay in release builds, which are what CI's browser tests run; `-DBESPOKE_WASM_RENDER_TESTS=OFF` leaves them out.
 
+**Size record (#173, snapshots, morphs, macros and the performance view).** Same build. The two modules, the engine's scene code (in both `.wasm` files), the slot and pin edits and eleven exports took `npm run test:size` from 838.6 to 881.7 KiB of the 1058.7 KiB budget. No allowance was raised.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:

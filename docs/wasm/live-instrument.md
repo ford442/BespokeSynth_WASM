@@ -18,12 +18,12 @@ The browser port plays as an instrument, not only a patch editor. This page cove
 | Keys | Action |
 |---|---|
 | `Z S X D C V G B H N J M , L . ;` | C4 up to D#5 (bottom row + black keys) |
-| `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P` | C5 up to E6 |
+| `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0` | C5 up to D#6 |
 | `-` / `=` | octave down / up |
 | `[` / `]` | default velocity −/+ 0.1 (starts at 0.8) |
 | Shift + note | accent (velocity 1.0) |
 
-The piano uses the same path as hardware MIDI (`bespoke_midi_note_on`, with a start time from the key event's `timeStamp`), so Scale quantization, Scala tunings and note timing apply. It pauses while the spawn-menu search is open (`bespoke_is_text_entry_active`), when a DOM text field has focus, and for Ctrl/Alt/Meta chords. `/` stays the spawn shortcut. You can turn it off in the MIDI popover.
+The piano uses the same path as hardware MIDI (`bespoke_midi_note_on`, with a start time from the key event's `timeStamp`), so Scale quantization, Scala tunings and note timing apply. It pauses while the spawn-menu search is open (`bespoke_is_text_entry_active`), when a DOM text field has focus, and for Ctrl/Alt/Meta chords. `/` stays the spawn shortcut, and `P` opens the [performance view](#performance-view). You can turn it off in the MIDI popover.
 
 ## MPE and the on-screen keyboard
 
@@ -59,7 +59,8 @@ With `?midiClock=1`, `MidiClock` also sends Start/Stop on transport changes and 
 | `SetControl` | end of a control drag (one step per gesture), API `setControlValue` (coalesced within 400 ms) |
 | `MoveModule` | end of a title-bar drag (mouse or touch) |
 | `SetModulation` | end of an Alt-drag on a modulated control, a polarity change, API `setModulationDepth` (coalesced like `SetControl`) |
-| `Group` | one gesture that changed several controls, or a multi-cable disconnect |
+| `SetPins` | pinning, unpinning, moving or widening a control of the performance view |
+| `Group` | a snapshot recall, one gesture that changed several controls, or a multi-cable disconnect |
 
 - Ctrl/Cmd+Z undoes. Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. The header **↶ ↷** buttons do the same. History holds 50 steps, and a new edit clears the redo branch.
 - **Not recorded:** MIDI CC, script automation (`bespoke_script_set_control`), transport play/stop, patch load, render-test scenes. A patch load clears the history.
@@ -121,6 +122,27 @@ Spawn-menu descriptions and control tooltips come from the desktop `resource/too
 - **Spawn menu.** A two-line description of the selected row sits under the list. Hovering a row selects it.
 - **Hover.** After about 20 frames resting on a control (`Module::controlNameAt`), a tooltip box draws near the pointer. Over a title bar it shows the module description. A click dismisses it until the pointer moves. `bespoke_get_hover_help()` returns the current text (e2e). Custom-drawn modules map their text lines to controls with `Module::textLineControlAt`. Hover reaches 91% of the wave-1/2 controls and all of wave 4 (`test_module_help_canvas`).
 
+## Snapshots
+
+The `snapshots` module stores control values in 16 slots. How recalls and morphs run is in [audio.md](audio.md#snapshots-and-morphs); `ModuleCanvasScenes.cpp` holds the edits.
+
+- **Click** an empty slot to capture, a filled one to recall. **Store**, then a slot, overwrites. Right-click a slot to recall, overwrite, rename, recolour, copy, paste or clear it. Each is one undo step.
+- **Capture only selected** (right-click, with modules selected) limits what the module captures; **Capture all modules** lifts that.
+- **From a sequencer:** cable a pulse to **Next** to step through the filled slots, or notes to **Recall** (`basenote` is slot 1). With no Note cable, `midi` lets keys or pads do the same.
+- Slots are saved with the module (`extras.scenes`) and follow their modules through load, paste and duplicate.
+
+The `macro` module has eight knobs. Each output drives any number of controls through ordinary modulation cables, so every target has its own depth (Alt-drag), polarity and curve (right-click). The knobs can be CC-learned, modulated and captured in slots.
+
+## Performance view
+
+`P`, or **File > Performance view**, opens a full page with the snapshot slots, the pinned controls, every macro module's knobs, Play/Stop, the position and an output meter (`src/ui/performanceView.ts`). `P`, Escape or **Close** leaves it.
+
+- **Pin** a control from its context menu on the canvas (**Pin to performance**), or with **Arrange** on the page, which also moves pins (drag, or the arrows), widens and unpins them, and edits the slots: everything there works from the keyboard. Pins are part of the patch (`performance.pins`).
+- **Controls** move relative to where they are touched, one finger each. A choice also steps on a tap. Arrow, Page, Home and End keys work too.
+- **Slots** act on press. **Store**, then a slot, captures. The slot in force is lit, one waiting for its bar blinks, and a bar shows how far its morph is.
+- **Locked canvas.** While the page is open the canvas ignores the pointer, the wheel and every key but Space (`bespoke_set_canvas_locked`), and the rest of the app is `inert`. The QWERTY piano and MIDI keep playing.
+- **Wake lock.** The screen stays on while the transport plays on this page (`src/app/wakeLock.ts`), where the browser has the Screen Wake Lock API.
+
 ## Demo gallery
 
 The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/index.json`. A click loads that demo (`bespoke_read_resource_text` + `bespoke_load_state_json`). **Share** copies a link that opens it, using the same `#p=` fragment as Share patch (`patchShare.ts`). `scripts/gen_demos.py` writes the demos deterministically. They reference the bundled kit and tonal pad by content hash, so they need no download. Each demo is a golden test (`test_golden_demos`): 3 s offline render at 44.1 kHz; the FNV-1a hash of the 16-bit render must match, and the RMS loudness must be within 0.5 dB of `wasm/tests/golden/demos.json`. Re-record after an intended change with `BESPOKE_UPDATE_GOLDEN=1 npm run test:unit`, then relink the test so it embeds the new file.
@@ -130,6 +152,7 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 **Load** accepts a desktop `.bsk` (`src/patchState.ts` → `bespoke_import_desktop_savestate`, `wasm/src/DesktopSavestate.cpp`). It reads only the JSON layout: old files start with it, new ones put `"bskfile"`, the revision and a PNG first, and 32-bit saves use uint32 string lengths. Module state after the layout is not read, so supported modules start from WASM defaults. A few layout keys are aliased onto controls (`voicelimit` → `voices`, the desktop oscillator `osc`/`vol`, note-sequencer `gridsteps`/`gridrows`, and a few on the wave-5 modules).
 
 - **Types** map through `kTypeMap` (`drumsequencer` → `drumseq`, `biquad` → `filter`, `freeverb` → `reverb`, `fftvocoder` → `vocoder`, `oscillator` → `singleoscillator`, `multiband` → `multibandcompressor`, `spectrum` → `spectraldisplay`, and same-named types). Desktop `lfo` and `script` only share a name, so they load as placeholders typed `desktop:lfo` / `desktop:script`.
+- **Snapshots and macros.** A `macroslider` becomes a `macro` whose first knob drives its `mappings` over their full range. A `snapshots` module arrives with empty slots. The desktop keeps slots, and the start and end of a mapping, in the binary state that is not read.
 - **Placeholders** keep the desktop name as their title (`extras.label`), their position, and every cable. A save writes them back, and reloading keeps them.
 - **Cables.** `target` is output 0, `target2` output 1, and so on. Each name in the comma list lands on the first compatible input. `module~control` targets the first Mod input. A target with no such module or no compatible input is dropped and counted in the log line.
 - Tests: `test_desktop_import_*`, which use synthesized old, new and 32-bit files plus the bundled `example__sequencing_sequencers.bsk` (embedded in the test binary). That example's nine modules are all supported (its two comments keep their text), and it plays.
@@ -153,6 +176,7 @@ The header **Demos** button (`src/ui/demoGallery.ts`) lists `/resource/demos/ind
 
 - C++ (`npm run test:unit`): `test_scala_tuning`, `test_undo_redo` (20 steps + RT allocation guard), `test_midi_learn_and_channel`, `test_script_note_queue`, `test_timed_notes` (±1-sample onsets).
 - TS (`npm run test:unit:js`): `qwertyPiano.test.ts`, `scriptSandbox.test.ts` (including the direct channel), `noteClock.test.ts`, `demoGallery.test.ts` (index, `.bsk` detection).
+- C++ (#173): `test_snapshots.cpp`; TS: `performance.test.ts`; Playwright: `performance.spec.ts`.
 - C++ (#127): `test_module_help_*`, `test_desktop_import_*`, `test_golden_demos`.
 - MPE (#159): `mpeInput.test.ts`, `mpeOutput.test.ts`, `touchKeys.test.ts`, `mpeGesture.test.ts`, C++ `test_expression.cpp`, and `tests/e2e/mpe.spec.ts` (a mocked controller bends one note of a held chord, pen pressure opens a filter, MPE output to a loopback port).
 - Playwright (`tests/e2e/audio-engine-timing.spec.ts`): Script notes during a 2 s main-thread stall; QWERTY notes carry start frames.

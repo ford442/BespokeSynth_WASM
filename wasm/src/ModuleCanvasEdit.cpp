@@ -237,7 +237,8 @@ namespace bespoke
          return copyModulesJsonLocked(mSelection);
       }
 
-      std::vector<int> ModuleCanvas::pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY)
+      std::vector<int> ModuleCanvas::pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY,
+                                                         bool sameCanvas)
       {
          std::vector<int> created;
          float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max();
@@ -277,6 +278,15 @@ namespace bespoke
                add.kind = UndoCommand::Kind::AddModule;
                add.module = captureModuleLocked(*module);
                group.children.push_back(std::move(add));
+            }
+            // The slots of a pasted snapshots module follow the modules pasted with it.
+            for (UndoCommand& add : group.children)
+            {
+               SnapshotsModule* snapshots = snapshotsLocked(add.module.id);
+               if (!snapshots)
+                  continue;
+               snapshots->remapModules(idMap, sameCanvas);
+               add.module = captureModuleLocked(*snapshots);
             }
             for (const auto& cable : snapshot.connections)
             {
@@ -320,7 +330,7 @@ namespace bespoke
             screenX = viewW * 0.5f;
             screenY = kTitleBarHeight + (viewH - kTitleBarHeight) * 0.5f;
          }
-         return pasteSnapshotLocked(snapshot, canvasToWorldX(screenX), canvasToWorldY(screenY));
+         return pasteSnapshotLocked(snapshot, canvasToWorldX(screenX), canvasToWorldY(screenY), false);
       }
 
       std::vector<int> ModuleCanvas::duplicateSelection()
@@ -341,7 +351,7 @@ namespace bespoke
             maxX = std::max(maxX, state.x);
             maxY = std::max(maxY, state.y);
          }
-         return pasteSnapshotLocked(snapshot, (minX + maxX) * 0.5f + kPasteStep, (minY + maxY) * 0.5f + kPasteStep);
+         return pasteSnapshotLocked(snapshot, (minX + maxX) * 0.5f + kPasteStep, (minY + maxY) * 0.5f + kPasteStep, true);
       }
 
       // ---------------------------------------------------------------------------------------
@@ -525,23 +535,17 @@ namespace bespoke
          mContextMenuRenderY = screenY;
          mContextMenuSelected = 0;
          mHoverModuleId = -1;
-         // A right-click on a modulated control also offers its cables' polarity and removal.
+         // A right-click on a control also offers its cables' settings and the performance page.
          mContextMenuControl.clear();
+         mContextMenuSlot = -1;
          const Module& module = *mModules[moduleId];
          const float worldX = canvasToWorldX(screenX);
          const float worldY = canvasToWorldY(screenY);
          if (!module.isMinimized() && !module.hitTitleBar(worldX, worldY))
          {
-            const std::string control = module.controlNameAt(worldX, worldY);
-            const int port = control.empty() ? -1 : controlPortOf(module, control);
-            for (const Connection& conn : mConnections)
-            {
-               if (port >= 0 && conn.destModuleId == moduleId && conn.destPortIndex == port)
-               {
-                  mContextMenuControl = control;
-                  break;
-               }
-            }
+            mContextMenuControl = module.controlNameAt(worldX, worldY);
+            if (const SnapshotsModule* snapshots = snapshotsLocked(moduleId))
+               mContextMenuSlot = snapshots->slotAt(worldX, worldY);
          }
       }
 
@@ -577,9 +581,15 @@ namespace bespoke
             if (!mods.empty())
             {
                items.push_back(anyBipolar ? "Mod: make unipolar" : "Mod: make bipolar");
+               items.push_back(std::string("Mod: curve ") + modCurveName(mods.back().curve));
                items.push_back("Mod: remove");
             }
+            if (isPinned(module.getId(), mContextMenuControl))
+               items.push_back("Unpin from performance");
+            else if (isPinnableLocked(module.getId(), mContextMenuControl))
+               items.push_back("Pin to performance");
          }
+         appendSceneMenuItemsLocked(items);
          items.push_back("Rename");
          if (module.getType() == "comment")
             items.push_back("Edit text");
@@ -621,6 +631,12 @@ namespace bespoke
          Module& module = *mModules[moduleId];
          if (item == "Mod: make unipolar" || item == "Mod: make bipolar")
             setControlModulationBipolarLocked(moduleId, mContextMenuControl, item == "Mod: make bipolar");
+         else if (item.rfind("Mod: curve", 0) == 0)
+            cycleControlModulationCurveLocked(moduleId, mContextMenuControl);
+         else if (item == "Pin to performance" || item == "Unpin from performance")
+            setPinned(moduleId, mContextMenuControl, item == "Pin to performance");
+         else if (runSceneMenuItemLocked(moduleId, item))
+            return;
          else if (item == "Mod: remove")
             removeControlModulationLocked(moduleId, mContextMenuControl);
          else if (item == "Rename")
@@ -747,6 +763,7 @@ namespace bespoke
       {
          const TextEditKind kind = mTextEditKind;
          const int moduleId = mTextEditModuleId;
+         const int slot = mTextEditSlot;
          const std::string text = mTextEditBuffer;
          mTextEditKind = TextEditKind::None;
          mTextEditModuleId = -1;
@@ -755,6 +772,8 @@ namespace bespoke
             setModuleTitle(moduleId, text);
          else if (kind == TextEditKind::Comment)
             setModuleStringProperty(moduleId, "text", text);
+         else if (kind == TextEditKind::SceneName)
+            setSceneName(moduleId, slot, text);
       }
 
       void ModuleCanvas::handleTextEditKeyLocked(int keyCode, int modifiers)

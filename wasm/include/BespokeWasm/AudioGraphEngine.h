@@ -10,6 +10,7 @@
 #include "BespokeWasm/AudioGraphTypes.h"
 #include "BespokeWasm/SignalTaps.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
+#include "BespokeWasm/adapters/SnapshotsModuleAdapter.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -96,6 +97,13 @@ namespace bespoke
          /** Applied changes remembered for re-applying over a snapshot built before them. */
          static constexpr int kRecentParamCapacity = 256;
          static constexpr int kMaxParamSmoothers = 64;
+         /**
+          * What control `paramId` of a module plays: its value after the fast path, glides and
+          * snapshots, before its modulation cables. False when it has none. Between blocks.
+          */
+         bool liveParamValue(const AudioGraphSnapshot& graph, int moduleId, ParamId paramId, float& value) const;
+         /** Recalls from notes and pulses one piece takes; more in 128 frames are dropped. */
+         static constexpr int kMaxSceneEvents = 64;
 
          struct Stats
          {
@@ -327,6 +335,8 @@ namespace bespoke
          void drainParamQueue(const AudioGraphSnapshot& graph);
          void applyParamChange(const AudioGraphSnapshot& graph, const ParamChange& change, bool smooth);
          void advanceSmoothers(const AudioGraphSnapshot& graph, int numSamples, float sampleRate);
+         /** Play starts: controls turned while it was stopped are where they were left, as in an export. */
+         void settleSmoothers(const AudioGraphSnapshot& graph);
          const void* liveParamsFor(const AudioGraphSnapshot& graph, const AudioGraphNode& node) const;
          /** Live params to apply a change to; nullptr for an untracked snapshot (read-only). */
          void* writableLiveParamsFor(const AudioGraphSnapshot& graph, const AudioGraphNode& node);
@@ -379,12 +389,16 @@ namespace bespoke
 
          // One piece, in order (AudioGraphEvents.cpp, AudioGraphNodes.cpp).
          struct Piece;
-         void runPulseSources(const Piece& piece);
-         void runNoteSources(const Piece& piece);
+         /**
+          * Runs the emitters whose EventSourcePlan::feedsScenes is `feeders` over `piece`, a part of
+          * `whole` that starts at frame piece.eventFrom. Event frames are relative to `whole`.
+          */
+         void runPulseSources(const Piece& whole, const Piece& piece, bool feeders);
+         void runNoteSources(const Piece& whole, const Piece& piece, bool feeders);
          /** Modulation and audio steps over `piece`, receiving the events that start in it. */
          void runSteps(const Piece& piece);
          /** Frames (sorted, unique, inside the piece) where an emitted event starts; at most `max`. */
-         int eventSplitFrames(const Piece& piece, int* frames, int max) const;
+         int eventSplitFrames(const Piece& piece, int from, int to, int* frames, int max) const;
          void runModulationStep(const Piece& piece, const PlanStep& step);
          void runAudioStep(const Piece& piece, const PlanStep& step);
          /** Longest live release of the step's releaseEnvelopes, in ms (0 without one). */
@@ -410,8 +424,8 @@ namespace bespoke
                          const WasmNoteEvent*& merged,
                          int& mergedCount);
          /** Sets frameOffset from timeBeats (pulses always, notes that carry a beat). */
-         static void stampPulseFrames(const Piece& piece, WasmPulseEvent* pulses, int count);
-         static void stampNoteFrames(const Piece& piece, WasmNoteEvent* notes, int count);
+         static void stampPulseFrames(const Piece& whole, const Piece& piece, WasmPulseEvent* pulses, int count);
+         static void stampNoteFrames(const Piece& whole, const Piece& piece, WasmNoteEvent* notes, int count);
          /** The cabled notes, or the performance notes when the module has no Note cable. */
          void notesFor(const Piece& piece,
                        bool hasNoteCable,
@@ -457,6 +471,109 @@ namespace bespoke
          /** Forgets every tap's history (transport stop, clock reset). */
          void clearSignalTaps();
 
+         // Snapshots and morphs (AudioGraphScenes.cpp).
+         enum class SceneMode : uint8_t
+         {
+            Free, // the control plays its own value (the patch's, or the user's)
+            Held, // the module holds it at `current`
+            Gliding, // on its way from `from` to `goal`
+            Switching, // changes to `goal` at the bank's switchBeat
+            Pad, // follows the XY pad
+         };
+
+         /** One control of one bank (parallel to AudioGraphSnapshot::sceneTargets). */
+         struct SceneTargetState
+         {
+            SceneTarget id{};
+            const ParamDescriptor* param = nullptr; // null: the control does not exist in this graph
+            int nodeIndex = -1;
+            uint32_t liveOffset = 0; // byte offset of the value in mLiveParams
+            SceneMode mode = SceneMode::Free;
+            bool toBase = false; // the way back: Free once it arrives
+            bool userTouched = false; // changed by the user while a recall made in the UI waits for its beat
+            uint8_t curve = 0; // MorphCurve
+            bool durationInBeats = false;
+            float duration = 0.0f; // ms or beats
+            float base = 0.0f; // the control's own value: what it plays when nothing holds it
+            float current = 0.0f; // what it plays now
+            float from = 0.0f;
+            float goal = 0.0f;
+            float spanFrom = 0.0f; // the control period being rendered
+            float spanTo = 0.0f;
+            double progress = 0.0;
+         };
+
+         struct SceneBankState
+         {
+            int moduleId = -1;
+            int nodeIndex = -1;
+            uint32_t begin = 0; // mSceneTargets
+            uint32_t count = 0;
+            SnapshotsParams settings{}; // the module's controls this piece, cables applied
+            bool padOn = false;
+            bool moving = false; // some target glides or follows the pad
+            int active = -1; // slot last recalled
+            int position = -1; // slot the next pulse steps on from
+            int requested = -1; // recall made in the UI, taken up by the next piece
+            int pending = -1; // slot waiting for pendingBeat
+            bool pendingFromUi = false;
+            double pendingBeat = 0.0;
+            bool switchPending = false; // targets in SceneMode::Switching wait for switchBeat
+            double switchBeat = 0.0;
+            double morphStart = 0.0; // beats, of the recall to `active`
+            double morphBeats = 0.0;
+         };
+
+         /** A recall asked for inside a piece. */
+         struct SceneEvent
+         {
+            int frame = 0;
+            double beat = -1.0;
+            int bank = 0;
+            int slot = -1; // -1: the next filled one
+            bool fromUi = false;
+         };
+
+         void prepareScenes(const AudioGraphSnapshot& graph);
+         /**
+          * Ties the prepared targets to `graph`. `paramsReset`: the live params were just copied from
+          * it, so what the modules hold is put back over them.
+          */
+         void adoptScenes(const AudioGraphSnapshot& graph, bool paramsReset);
+         void forgetScenes();
+         /** Transport stop: every control plays its own value again, and stepping starts over. */
+         void releaseScenes(const AudioGraphSnapshot& graph);
+         /** True when a module still holds the control: the change only moved its base. */
+         bool applySceneParamChange(const ParamChange& change, float value, bool live);
+         void applySceneRecall(const AudioGraphSnapshot& graph, const ParamChange& change, bool live, bool stale);
+         SceneTargetState* sceneTargetOf(const SceneBankState& bank, const SceneTarget& id);
+         void beginScenePiece(const Piece& piece);
+         void collectSceneEvents(const Piece& piece);
+         void addSceneNote(int bank, const WasmNoteEvent& note);
+         void addSceneEvent(const SceneEvent& event);
+         /** Applies what is due at `frame` (beat `beat`) of the piece. */
+         void runSceneEvents(const Piece& piece, int frame, double beat);
+         /** The next frame in (frame, piece.numSamples] where a recall or switch falls, and its beat. */
+         int nextSceneFrame(const Piece& piece, int frame, double& beat) const;
+         void requestScene(const Piece& piece, const SceneEvent& event, double beat);
+         void startScene(const Piece& piece, size_t bankIndex, int slot, double beat);
+         static double morphBeats(const Piece& piece, const SceneBankState& bank);
+         void startPad(const Piece& piece, size_t bankIndex, bool immediately);
+         void stopPad(const Piece& piece, SceneBankState& bank);
+         /** Sends a control the bank holds to `goal` with its morph settings (`toBase`: and lets it go there). */
+         void setSceneTargetGoal(const Piece& piece, SceneBankState& bank, SceneTargetState& target, float goal, bool toBase);
+         /** Makes the bank hold a control that was free, or that another bank held. */
+         void takeSceneTarget(const SceneBankState& bank, SceneTargetState& target);
+         void switchSceneTargets(const AudioGraphSnapshot& graph, SceneBankState& bank);
+         /** The control's value at the pad's position; false when no corner slot has one. */
+         bool padGoal(const AudioGraphSnapshot& graph, size_t bankIndex, uint32_t targetIndex, float& goal) const;
+         void writeSceneValue(SceneTargetState& target, float value);
+         void finalizeSceneNode(const AudioGraphSnapshot& graph, int nodeIndex);
+         void beginSceneSpan(const Piece& piece, int frames);
+         /** Moves gliding controls over the next `numSamples` frames, up to `gridFrames` from the control grid. */
+         void advanceScenes(const Piece& piece, int numSamples, int gridFrames);
+         void publishSceneTaps(const Piece& piece);
+
          // Per-parameter modulation (AudioGraphModulation.cpp).
          /**
           * The Params `node` runs with this piece: its live params, or a copy with its modulation
@@ -476,6 +593,8 @@ namespace bespoke
          /** dst[i] += scale * signal[i] + offset over the piece (an audio slot is read as mono). */
          void accumulateSignal(float* dst, PlanSignal signal, float scale, float offset, int numSamples);
          float signalSample(PlanSignal signal, int index, int numSamples);
+         /** dst[i] += depth * the route's signal in its polarity and through its curve. */
+         void accumulateRoute(float* dst, const PlanParamRoute& route, float depth, int numSamples);
 
          // Feedback cables (AudioGraphFeedback.cpp): a kFeedbackDelayFrames ring per line.
          /** Zeroes the rings when the plan's set of feedback cables differs from the last one played. */
@@ -563,6 +682,18 @@ namespace bespoke
          uint64_t mCompensationSignature = 0;
          uint64_t mFeedbackSignature = 0;
 
+         // Snapshots modules (prepareScenes sizes these).
+         std::vector<SceneBankState> mSceneBanks; // parallel to the prepared graph's sceneBanks
+         std::vector<SceneTargetState> mSceneTargets; // parallel to its sceneTargets
+         std::vector<uint32_t> mSceneMoving; // targets that move in the current span
+         bool mScenesReady = false; // the two match the adopted graph
+         bool mSceneSpanDue = false; // something changed: the next frames start a new span
+         bool mScenesStarting = true; // no piece played since the transport started
+         int mSceneSpanLength = 0; // frames from the span's start to the next control-period boundary
+         int mSceneSpanPos = 0;
+         int mSceneEventCount = 0;
+         int mSceneEventNext = 0; // first event not applied yet
+
          // Live parameters: the adopted snapshot's arena with queued changes applied.
          std::vector<uint8_t> mLiveParams;
          bool mLiveParamsValid = false;
@@ -619,8 +750,8 @@ namespace bespoke
       };
 
       /**
-       * Turns a live snapshot into one an offline engine renders from beat 0: untracked (no live
-       * param changes reach it), playing, and with loopers that were about to record set to leave
+       * Turns a live snapshot into one a fresh offline engine renders from beat 0: tracked, so
+       * recalls and morphs run as they do live, playing, and with loopers that were about to record set to leave
        * their loop alone. Returns false, with `error` set, when the graph cannot be rendered.
        */
       [[nodiscard]] bool prepareSnapshotForOffline(AudioGraphSnapshot& graph, std::string& error);

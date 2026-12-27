@@ -828,7 +828,7 @@ namespace
    {
       // Desktop type name, then the WASM type it must load as.
       const std::vector<std::pair<const char*, const char*>> types = {
-         { "euclideansequencer", "euclideansequencer" }, { "circlesequencer", "circlesequencer" }, { "polyrhythms", "polyrhythms" }, { "notelooper", "notelooper" }, { "m185sequencer", "m185sequencer" }, { "slidersequencer", "slidersequencer" }, { "playsequencer", "playsequencer" }, { "notehumanizer", "notehumanizer" }, { "notedelayer", "notedelayer" }, { "notelatch", "notelatch" }, { "notestrummer", "notestrummer" }, { "velocityscaler", "velocityscaler" }, { "unstablepitch", "unstablepitch" }, { "multitapdelay", "multitapdelay" }, { "multiband", "multibandcompressor" }, { "drumsynth", "drumsynth" }, { "oscillator", "singleoscillator" }, { "audiometer", "audiometer" }, { "waveformviewer", "waveformviewer" }, { "spectrum", "spectraldisplay" }, { "lissajous", "lissajous" }, { "keyboarddisplay", "keyboarddisplay" }, { "chorddisplayer", "chorddisplayer" }
+         { "euclideansequencer", "euclideansequencer" }, { "circlesequencer", "circlesequencer" }, { "polyrhythms", "polyrhythms" }, { "notelooper", "notelooper" }, { "m185sequencer", "m185sequencer" }, { "slidersequencer", "slidersequencer" }, { "playsequencer", "playsequencer" }, { "notehumanizer", "notehumanizer" }, { "notedelayer", "notedelayer" }, { "notelatch", "notelatch" }, { "notestrummer", "notestrummer" }, { "velocityscaler", "velocityscaler" }, { "unstablepitch", "unstablepitch" }, { "multitapdelay", "multitapdelay" }, { "multiband", "multibandcompressor" }, { "drumsynth", "drumsynth" }, { "oscillator", "singleoscillator" }, { "audiometer", "audiometer" }, { "waveformviewer", "waveformviewer" }, { "spectrum", "spectraldisplay" }, { "lissajous", "lissajous" }, { "keyboarddisplay", "keyboarddisplay" }, { "chorddisplayer", "chorddisplayer" }, { "snapshots", "snapshots" }, { "macroslider", "macro" }
       };
       std::string layout = R"({ "modules": [)";
       for (size_t i = 0; i < types.size(); ++i)
@@ -860,6 +860,19 @@ namespace
       }
       TEST("Every wave 5 desktop type has its WASM module", found == types.size());
       TEST("A desktop checkbox in the layout is imported", shortNotes);
+
+      // As example__dj_turntables.bsk has it.
+      const std::string macro = R"({ "modules": [
+         { "name": "macroslider", "type": "macroslider", "position": [0, 0], "num_mappings": 4,
+           "mappings": [{ "target": "gain2~gain" }, { "target": "" }, { "target": "gain2~nope" }, { "target": "gone~gain" }, 7] },
+         { "name": "gain2", "type": "gain", "position": [200, 0] } ] })";
+      TEST("A macro slider imports", importDesktopSavestate(reinterpret_cast<const uint8_t*>(macro.data()), macro.size(),
+                                                            snapshot, report, error));
+      ModuleCanvas canvas;
+      canvas.applyStateSnapshot(snapshot);
+      const auto mods = canvas.modulationsOf(canvas.findFirstModuleOfType("gain"), "gain");
+      TEST("Its mappings become cables from the first knob",
+           mods.size() == 1 && mods[0].sourcePort == 0 && mods[0].depth == 1.0f && !mods[0].bipolar && report.droppedTargets == 2);
    }
 }
 

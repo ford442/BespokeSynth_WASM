@@ -271,6 +271,22 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_get_outline_json(): number;
     _bespoke_set_reduced_motion(enabled: number): void;
 
+    // Snapshots and the performance view (src/app/performance.ts)
+    /** JSON {pins:[{module,control,wide}],scenes:[{id,active,pending,progress,leftOut,slots}]}. */
+    _bespoke_get_performance_json(): number;
+    /** Stores the controls in a slot (from 0); returns how many, -1 for a bad module or slot. */
+    _bespoke_scene_capture(moduleId: number, slot: number): number;
+    _bespoke_scene_recall(moduleId: number, slot: number): number;
+    _bespoke_scene_clear(moduleId: number, slot: number): number;
+    _bespoke_scene_copy(moduleId: number, from: number, to: number): number;
+    _bespoke_scene_set_name(moduleId: number, slot: number, name: number): number;
+    _bespoke_scene_set_color(moduleId: number, slot: number, color: number): number;
+    _bespoke_set_pinned(moduleId: number, controlName: number, pinned: number): number;
+    _bespoke_move_pin(from: number, to: number): number;
+    _bespoke_set_pin_wide(index: number, wide: number): number;
+    /** 1: the canvas ignores the pointer, the wheel and every key but Space. */
+    _bespoke_set_canvas_locked(locked: number): void;
+
     // Recording (docs/wasm/samples.md#recording)
     /** Arms (1) or disarms (0) a module's main Audio output for stem recording; 1 when it changed. */
     _bespoke_set_module_stem_armed(moduleId: number, armed: number): number;
