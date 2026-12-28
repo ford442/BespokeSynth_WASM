@@ -41,6 +41,26 @@ dist/
 
 Upload everything, and replace it as a set: the files are built to match each other.
 
+## Publishing the project's site
+
+<https://test.1ink.us/modular/> is published by hand: **Actions → Publish → Run workflow**, on
+`main`. The [workflow](../.github/workflows/publish.yml) takes the `dist/` that WASM CI built and
+tested for that commit (CI must have passed), uploads it with `scripts/dev/deploy.py`, and runs
+`scripts/check_deployment.py`, which fails if the page is not UTF-8, names another commit, has lost
+its COOP/COEP headers, or a served file differs from the build. The page names its commit and build
+date in **Settings**.
+
+It needs one repository secret, `DEPLOY_TOKEN` (Settings → Secrets and variables → Actions), holding
+the deploy service's token. To publish from a checkout instead:
+
+```bash
+DEPLOY_TOKEN=your-token python3 scripts/dev/deploy.py
+```
+
+The host serves `1ink.1ink` as the directory index and labels it `charset=utf-16`. `deploy.py`
+writes that file as a copy of `index.html` with a UTF-8 byte order mark, which browsers follow over
+the header. Setting `AddCharset utf-8 .1ink` on the host removes the warning the check prints.
+
 ## Cross-origin isolation (COOP/COEP)
 
 The default audio engine runs inside an AudioWorklet and talks to the page through a
