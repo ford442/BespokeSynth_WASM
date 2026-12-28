@@ -151,10 +151,10 @@ endif()
 # legacy encoding: a future emcc default flip to exnref would break older Safari.
 set(BESPOKE_WASM_EH_FLAGS "-fwasm-exceptions" "-sWASM_LEGACY_EXCEPTIONS=1")
 
-# Warnings for our own code only (wasm/src), not JUCE or the desktop Source/ files.
+# Warnings, as errors, for our own code only (wasm/src), not JUCE or the desktop Source/ files.
 # Clang's -Wconversion includes -Wsign-conversion, which flags every size_t/int index
 # (~180 sites) without catching real bugs here; the int<->float and narrowing checks stay on.
-set(BESPOKE_WASM_WARNING_FLAGS -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion)
+set(BESPOKE_WASM_WARNING_FLAGS -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror)
 
 # Each adapter is one header + one source + one line here.
 set(BESPOKE_WASM_ADAPTER_SOURCES
@@ -523,7 +523,12 @@ endif()
 # Source properties are per directory, so this covers every target that compiles them.
 set(BESPOKE_WASM_OWN_SOURCES ${WASM_SOURCES} ${BESPOKE_WASM_DSP_SOURCES} ${BESPOKE_WASM_UI_SOURCES})
 list(FILTER BESPOKE_WASM_OWN_SOURCES INCLUDE REGEX "^${BESPOKE_WASM_DIR}/src/")
-list(APPEND BESPOKE_WASM_OWN_SOURCES ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp ${BESPOKE_WASM_DIR}/src/AudioSynthGlobals.cpp)
+# The sources listed elsewhere: per flavor, per target, or behind a generator expression.
+list(APPEND BESPOKE_WASM_OWN_SOURCES
+    ${BESPOKE_WASM_DIR}/src/AudioWorkletEngine.cpp
+    ${BESPOKE_WASM_DIR}/src/AudioSynthGlobals.cpp
+    ${BESPOKE_WASM_DIR}/src/RtAllocGuard.cpp
+    ${BESPOKE_WASM_DIR}/src/test_scenes/RenderTestScenes.cpp)
 set_property(SOURCE ${BESPOKE_WASM_OWN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${BESPOKE_WASM_WARNING_FLAGS})
 
 # Build EXPORTED_FUNCTIONS from wasm/exports.txt (single manifest; see scripts/check-wasm-exports.sh).
@@ -551,10 +556,11 @@ set(EMSCRIPTEN_LINK_FLAGS
     "-sENVIRONMENT=web" # Browser-only deliverable; trims Node/worker glue from the JS runtime.
     "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','UTF8ToString','stringToNewUTF8','stringToUTF8','lengthBytesUTF8','HEAPF32','HEAPU8','HEAP8','wasmMemory']"
     "-sEXPORTED_FUNCTIONS=[${BESPOKE_WASM_EXPORTED_FUNCTIONS}]"
-    # The .wasm is ~1 MB and the preload bundle ~100 KB; 32MB covers static init
-    # and the canonical patch graph (peak heap is heapBytes in the audio health
-    # HUD). add_link_options() above lets sample-heavy patches grow past it; a
-    # growth step detaches HEAP views, which the TS host re-reads after calls.
+    # The .wasm is under 2 MB (budget: size-budget.json) and the preload bundle
+    # under 1 MB; 32MB covers static init and the canonical patch graph (peak
+    # heap is heapBytes in the audio health HUD). add_link_options() above lets
+    # sample-heavy patches grow past it; a growth step detaches HEAP views, which
+    # the TS host re-reads after calls.
     "-sINITIAL_MEMORY=33554432"  # 32MB initial
     # Growth is capped so a runaway patch fails its allocation instead of
     # taking the tab's whole address space. 2GiB is also the largest heap where

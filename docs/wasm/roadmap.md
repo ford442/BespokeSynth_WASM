@@ -6,9 +6,11 @@ GitHub issues hold the acceptance criteria; this page says what is next and what
 
 | Issue | Priority | Work |
 |-------|----------|------|
-| [#170](https://github.com/ford442/BespokeSynth_WASM/issues/170) | P1 | Rendering: device-pixel-exact canvas, continuous antialiased cables, `fwidth` shaders, WebGPU scissor, async pipelines, optional P3/HDR |
-| [#172](https://github.com/ford442/BespokeSynth_WASM/issues/172) | P1 | Living canvas: cables that show the signal, moving modulated controls, knob panels, curve editors, themes |
-| [#174](https://github.com/ford442/BespokeSynth_WASM/issues/174) | P2 | Songs: note clips, piano roll, MIDI file import, arrangement timeline, automation lanes |
+| [#185](https://github.com/ford442/BespokeSynth_WASM/issues/185) | P1 | One panel system: readable sliders, correct modulation marks, demos that open tidy |
+| [#186](https://github.com/ford442/BespokeSynth_WASM/issues/186) | P1 | Renderer: far fewer draw calls, sharp small text, faster start, WebGPU recovery |
+| [#187](https://github.com/ford442/BespokeSynth_WASM/issues/187) | P1 | Melodies: piano roll, MIDI file import, recording into note clips |
+| [#188](https://github.com/ford442/BespokeSynth_WASM/issues/188) | P2 | Songs: timeline, automation lanes, song position, metronome, MIDI clock in |
+| [#189](https://github.com/ford442/BespokeSynth_WASM/issues/189) | P2 | Keeping work: project files, offline app, presets, prefabs, browser panel |
 
 ## Known gaps
 
@@ -19,8 +21,9 @@ GitHub issues hold the acceptance criteria; this page says what is next and what
 
 The audio graph and scheduling, patches and demos, stereo, the module catalog through wave 3, MIDI,
 undo/redo, samples and recording, Scala tunings, both AudioWorklet hosts, the WebGPU and WebGL2
-renderers, the engine foundation (#125-#127) and the app shell (#171). The domain documents in this
-directory say how each works.
+renderers, the engine foundation (#125-#127), the app shell (#171), pixel-exact rendering (#170),
+live cables, knob panels and themes (#172), snapshots, and note clips (the first step of #174). The
+domain documents in this directory say how each works.
 
 ## Out of scope
 

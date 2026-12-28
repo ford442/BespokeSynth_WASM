@@ -165,4 +165,4 @@ CI=true npm run test:e2e
 
 - [Playwright Documentation](https://playwright.dev)
 - [WASM Testing Patterns](https://playwright.dev/docs/api/class-page#page-evaluate)
-- [BespokeSynth C API](../wasm/src/WasmBridge.cpp)
+- [BespokeSynth C API](../../wasm/include/BespokeWasm/WasmBridge.h)

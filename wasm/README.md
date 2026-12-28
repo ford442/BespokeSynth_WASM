@@ -33,7 +33,7 @@ for Release.
 - **WebGPU path (default):** Chrome 113+, Edge 113+, or Firefox Nightly with `dom.webgpu.enabled`
 - **WebGL2 fallback:** Any browser with WebGL2 — opt in with `?renderer=webgl` or `?webgl2=1` (never selected automatically when WebGPU init fails)
 
-See [docs/webgl-fallback.md](../docs/webgl-fallback.md) for renderer selection, debug modes, and screenshot capture.
+See [docs/wasm/webgl-fallback.md](../docs/wasm/webgl-fallback.md) for renderer selection, debug modes, and screenshot capture.
 
 ## Building
 
@@ -131,7 +131,7 @@ wasm/
 │   └── webgpu/          # Vendored WebGPU C headers
 ├── src/                 # Implementation files
 │   ├── WasmMain.cpp
-│   ├── WasmBridge.cpp
+│   ├── WasmBridge*.cpp  # C API, one file per area
 │   ├── WebGPUContext.cpp
 │   ├── WebGPURenderer.cpp
 │   ├── WebGL2Context.cpp
@@ -255,7 +255,7 @@ synth.startRenderLoop();
 | `BESPOKE_WASM_SANITIZERS` | OFF | Instrument compile and link with address and undefined-behavior sanitizers; disables SAFE_HEAP |
 | `BESPOKE_WASM_BUILD_FLAVOR` | Release | Release (`-O3`, `--emit-symbol-map`), Debug (`-O0 -g`, `ASSERTIONS=2`, `SAFE_HEAP=1`) or Profile (`-O2 --profiling-funcs`) |
 
-WebGPU, the WebGL2 fallback and SDL2 audio are always built; there are no switches for them. The build has no pthreads. `wasm/src` compiles with `-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion` and is warning-clean. Third-party headers (dr_libs, tuning-library) are wrapped in `#pragma clang diagnostic` blocks.
+WebGPU, the WebGL2 fallback and SDL2 audio are always built; there are no switches for them. The build has no pthreads. `wasm/src` compiles with `-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror`, so a new warning fails the build; the desktop `Source/` files the web build shares are not held to it. Third-party headers (dr_libs, tuning-library) are wrapped in `#pragma clang diagnostic` blocks.
 
 ### Build-size comparison
 

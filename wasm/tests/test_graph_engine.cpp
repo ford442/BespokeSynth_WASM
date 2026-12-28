@@ -164,4 +164,20 @@ void test_audio_health_metrics()
    TEST("Health JSON non-empty", json && std::strlen(json) > 10);
    TEST("Health JSON mentions cpuLoad", std::strstr(json, "cpuLoad") != nullptr);
    TEST("Health JSON mentions noteDropCount", std::strstr(json, "noteDropCount") != nullptr);
+
+   // A clock that resolves 1 ms (the worklet's Date.now()) times most 128-frame blocks at 0 and
+   // some at 1 ms: here one in ten, which is 0.1 ms per 2.67 ms block.
+   constexpr double kQuantum = 128.0 / 48000.0;
+   audioHealthReset();
+   for (int block = 0; block < 750; ++block)
+      audioHealthOnCallback(block % 10 == 0 ? 0.001 : 0.0, kQuantum, kQuantum);
+   TEST("Health cpuLoad averages a coarse clock over a window",
+        std::abs(audioHealthSnapshot().cpuLoad - 0.0375f) < 0.002f);
+
+   for (int block = 0; block < 100; ++block)
+      audioHealthOnCallback(0.001, kQuantum, kQuantum);
+   audioHealthReset();
+   for (int block = 0; block < 400; ++block)
+      audioHealthOnCallback(0.0, kQuantum, kQuantum);
+   TEST("Health reset drops the unfinished window", audioHealthSnapshot().cpuLoad == 0.0f);
 }

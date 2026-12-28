@@ -6,13 +6,13 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>BespokeSynth WASM - Modular Synthesizer</title>
     <meta name="description" content="BespokeSynth WebAssembly - A modular synthesizer running in your browser">
-<% if (htmlWebpackPlugin.options.coiServiceWorker) { %>    <script src="coi-serviceworker.js"></script>
-<% } %></head>
+    {{coiScript}}
+</head>
 <body>
     <div id="container">
         <header id="header">
             <h1>BespokeSynth WASM</h1>
-            <span class="version"><%- htmlWebpackPlugin.options.buildRevision %></span>
+            <span class="version" data-build-date="{{buildDate}}">{{buildRevision}}</span>
             <div class="controls">
                 <div class="header-group" id="headerTransport" role="group" aria-label="Transport">
                     <button type="button" id="playBtn" class="btn btn-play">Play</button>

@@ -44,8 +44,6 @@ namespace bespoke::wasm
       std::vector<uint8_t> offlineWav;
       /** Per-slot color overrides set from the host (bespoke_set_theme_color). */
       RuntimeTheme theme;
-      /** Smoothed processing time / buffer duration of the SDL audio callback. */
-      std::atomic<float> audioCpuLoad{ 0.0f };
       std::string stateErrorMessage;
       std::string initErrorMessage;
       std::atomic<bool> audioCallbackActive{ false };

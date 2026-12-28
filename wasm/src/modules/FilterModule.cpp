@@ -52,7 +52,6 @@ namespace bespoke
          const float valueFont = UITheme::kValueFontSize * scale;
          const float labelFont = UITheme::kLabelFontSize * scale;
          const float lineFont = std::max(valueFont, labelFont);
-         const float lineH = textLineSpacing(lineFont, scale);
          const float textX = screenX + 10 * scale;
 
          const char* typeNames[] = { "Low-pass", "High-pass", "Band-pass" };

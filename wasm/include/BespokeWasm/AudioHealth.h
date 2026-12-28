@@ -19,7 +19,7 @@ namespace bespoke::wasm
       double lastCallbackIntervalMs = 0.0;
       double lastProcessTimeMs = 0.0;
       double maxProcessTimeMs = 0.0;
-      float cpuLoad = 0.0f;
+      float cpuLoad = 0.0f; // process time / audio time over the last full second
       int queueDepthFrames = 0;
       int maxQueueDepthFrames = 0;
       int capacityFrames = 0;

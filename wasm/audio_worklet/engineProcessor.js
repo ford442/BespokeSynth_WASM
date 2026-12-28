@@ -34,7 +34,8 @@
  */
 
 // AudioWorkletGlobalScope has no performance.now() in Chrome (WebAudio #2413); the
-// engine's steady_clock reads it. Date.now() is coarse but unbiased on average.
+// engine's steady_clock reads it. Date.now() is coarse but unbiased on average, so the engine
+// reports cpuLoad over a window of blocks (AudioHealth.cpp).
 if (typeof globalThis.performance === 'undefined') {
   const origin = Date.now();
   globalThis.performance = { now: () => Date.now() - origin };

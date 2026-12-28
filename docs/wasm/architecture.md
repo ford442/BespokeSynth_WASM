@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 - `src/index.ts` loads the Emscripten module, selects a renderer, and forwards browser input.
-- `wasm/src/WasmBridge.cpp` is the C ABI and owns runtime initialization.
+- `wasm/src/WasmBridge*.cpp` is the C ABI, one file per area; `WasmBridgeInit.cpp` owns runtime initialization.
 - `ModuleCanvas` owns the portable module graph and patch-state representation.
 - `WasmModuleAdapter` (`wasm/include/BespokeWasm/WasmModuleAdapter.h`) is the per-module boundary between canvas UI, serialization, and `AudioGraphEngine` processing. `FilterModuleAdapter` is the first end-to-end adapter using `Source/BiquadFilter`.
 - `Renderer2D` keeps WebGPU and WebGL2 drawing paths interchangeable. Both backends derive from `BatchedRenderer2D`, which owns all geometry (paths, text, quads) once: a backend only maps `BatchPipeline`s to its programs, uploads the frame's vertices into a buffer that grows to fit (up to `kMaxFrameVertices`; past it geometry is dropped and counted in `frameStats().droppedVertices`, never written past the GPU buffer) and issues the draws. Filled or stroked rounded rects and circles under an axis-aligned transform are one SDF quad (`fs_sdf_shape`), and the canvas grid is one quad (`drawDotGrid`, `fs_dot_grid`).
@@ -167,7 +167,7 @@ Module._bespoke_mouse_down(x, y, button);
 
 ### WASM Bridge & Core (`wasm/src/`)
 
-- **`WasmBridge.cpp`** - C API implementation (exported functions)
+- **`WasmBridge{Init,Render,Audio,Patch,Input,Live,Performance}.cpp`** - C API implementation (exported functions)
 - **`WasmMain.cpp`** - WASM entry point and main loop
 - **`BatchedRenderer2D.cpp`** - Geometry shared by both backends (paths, text, SDF shapes, dot grid), growable per-frame vertex buffer
 - **`WebGPURenderer.cpp`** - WebGPU frame submission over `BatchedRenderer2D`
