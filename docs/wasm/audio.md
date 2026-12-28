@@ -13,7 +13,7 @@ Detailed architecture (SDL vs AudioWorklet, block API, CPU load) lives in [../wa
 | `Sink` | output | Terminal audio node |
 | `ModulationSource` | lfo | Emit per-sample modulation for CV ports |
 | `NoteSource` | stepsequencer, pulsetonote, drumseq | Emit note on/off from beat position and/or Pulse cables |
-| `NoteProcessor` | chorder, arpeggiator, notefilter, noterouter | Take Note events in and emit Note events out, in the same block (see [Note processors](#note-processors)) |
+| `NoteProcessor` | chorder, arpeggiator, notefilter, noterouter, noteclip | Take Note events in and emit Note events out, in the same block (see [Note processors](#note-processors)) |
 | `PulseSource` | transport, clockdivider | Emit clock pulses; may also consume Pulse (clockdivider) |
 | `SceneController` | snapshots | Sets other modules' controls on the engine's clock (see [Snapshots and morphs](#snapshots-and-morphs)); no buffers |
 
@@ -251,7 +251,8 @@ A `NoteProcessor` implements `processNotes(runtime, params, block, out, max, cou
 - **Consumers.** Oscillator and sampler read `step.noteSourceScratchSlots` as before, so they work behind any chain without knowing a processor exists. `WasmNoteEvent::outputPort` is how a multi-output source tells its cables apart.
 - **No Note cable.** A processor with no incoming Note cable listens to the *performance* (QWERTY and MIDI in). `AudioProcessPlan::performanceNotesProcessed` records that, so MIDI in → chorder → oscillator needs no sequencer. Performance notes are Scale-quantized once, before any processor runs; processors emit exact intervals (`quantizesNotesToScale()` is false).
 - **Allocation.** Processor state is a fixed-size runtime block (held-note tables, bitsets), pre-sized with every other module's by `prepareRuntimeStates`. Nothing allocates in `processBlock`; the tests run the whole chain under the allocation trap.
-- **Transport stop.** Processor state resets with the transport (`resetEventSourceState`), and the engine ends every note it reported to MIDI out.
+- **Transport stop.** Processor state resets with the transport (`resetEventSourceState`), and the engine ends every note it reported to MIDI out. Synth voices are not reset, so a note that sounds at the stop still needs its note-off when the transport starts again. `stopRuntimeState` says who sends it: a module that returns true still knows its notes and ends them (or keeps them, like `notelatch`); for one that forgot them the engine puts the note-offs in front of what it plays next (`followOutputNotes`).
+- **Unplugging.** A processor waits for the note-offs of what it heard. When its Note cables change, the engine sends them itself (`followInputNotes`). Both keep up to `OpenNotes::kMaxNotes` (160) open notes per emitter.
 
 ### Graph notes to MIDI out
 
@@ -347,7 +348,7 @@ Differences from the desktop: the drum synth has its own fixed pads (no kit pres
 
 - **Module taps** (below).
 - **Beat-time helpers** (`NoteScheduling.h`): a step grid that visits each step once however the blocks fall, pending note-offs and a hold queue for late notes, all in fixed storage.
-- **`stopRuntimeState`** runs while the transport is stopped. Synth voices are not reset by Stop, so the wave-5 modules that owe a note-off keep it (due at beat 0) or keep the held key, and keep what they recorded. The older sequencers and note processors still drop theirs.
+- **`stopRuntimeState`** runs while the transport is stopped. Synth voices are not reset by Stop, so the wave-5 modules that owe a note-off keep it (due at beat 0) or keep the held key, and keep what they recorded. The older sequencers and note processors forget theirs, and the engine ends them ([Note processors](#note-processors)).
 - **A cabled Clock** is visible to a note source even when it is quiet: `emitNotesForBeatRange` gets a non-null `pulses`.
 - **`firstNoteOutputCarriesAll`** for a sequencer whose first note output carries every note and the later ones one ring each.
 
@@ -359,7 +360,7 @@ A visualizer's adapter returns a `tapKind()`; the engine then gives the node one
 | --- | --- | --- |
 | `Audio` | The newest `kTapFrames` (2048) stereo frames of the module's output, plus `writeTapData` | audiometer, waveformviewer, spectraldisplay, lissajous |
 | `Notes` | The velocity of each held pitch | keyboarddisplay |
-| `Data` | Whatever `writeTapData` fills (`kTapDataBytes`) | chorddisplayer, notelooper, playsequencer, snapshots |
+| `Data` | Whatever `writeTapData` fills (`kTapDataBytes`) | chorddisplayer, notelooper, noteclip, playsequencer, snapshots |
 
 Taps are read-only: nothing feeds back into the graph, and nothing allocates in `processBlock`. On the main-thread backends the panel reads the engine's bus directly; the worklet engine copies it into a SharedArrayBuffer (`createTapShare`, guarded by a sequence counter) that the UI module reads. While the transport is stopped, panels get an empty tap, so no trace freezes on screen. The scope and spectrum widgets draw through `WidgetPainter`: WebGPU uses the live waveform and spectrum shaders, with up to eight module windows beside the docked analyzer; WebGL2 draws the same data on the CPU.
 
@@ -374,6 +375,35 @@ The cables show what they carry, so the engine also keeps a short history of eac
 - **Cost.** On the 64-node acceptance patch (`test_engine_acceptance_cpu_budget`, 128-frame blocks at 44.1 kHz, Release): p50 0.108 ms unwatched, 0.125 ms with all 64 slots watched, against a 2.9 ms period. The run prints both and CI collects them (`engine_64_node_block_tapped`).
 
 How the canvas draws from the taps is in [live-instrument.md](live-instrument.md#live-cables).
+
+## Note clips
+
+A clip (`NoteClip.h`) is a list of notes on a beat axis: start and length in double beats, pitch, velocity, and an optional expression per note (kept with the clip, not played yet). It is data, not controls. The `noteclip` module (`NoteClipModuleAdapter`, spawn category Pulse, Note → Note) plays one in time with the transport.
+
+**Data**
+
+- **Immutable and shared.** A module holds a `shared_ptr<const NoteClip>`; an edit makes a new clip with a new `revision`. The canvas, the undo stack, the audio thread and an offline render read the same object without a lock.
+- **Limits.** 16,384 notes and 16,384 beats. `normalizeNoteClip` puts every clip in one form: notes that are not finite, start before 0, are silent or lie outside the MIDI range are dropped, the rest are clamped and sorted by start, then pitch. Everything that makes a clip goes through it (`makeNoteClip`); the codec checks received bytes with `noteClipIsNormal`.
+- **Lifetime.** `AudioGraphSnapshot::noteClips` owns the clips of a snapshot, and the params hold a plain pointer (`WasmModuleAdapter::clipSlot`, set by `bindNoteClips`). A clip therefore lives as long as a snapshot or an undo step names it, and needs no pinning in `ResourceLifetime.h`. The engine never drops the last reference inside `processBlock`: old snapshots are freed on the UI side.
+
+**Edits do not republish.** `ModuleCanvas::setModuleNoteClip` publishes a copy of the current snapshot with the one clip replaced: a new `generation`, the same `topology`. The engine sees that the topology is the one it plays, so it keeps runtime states, live params and running morphs; no plan is compiled (`Stats::clipPublishCount` counts these publishes). An AudioWorklet engine gets only the clip: `bespoke_encode_note_clip` → a `noteClip` message → `bespoke_audio_apply_note_clip` (wire version 10). The engine ignores a clip for a topology it does not play, and the host sends none while a full snapshot, which has every clip, is on its way.
+
+**Playback**
+
+| Control | Semantics |
+| --- | --- |
+| `play`, `launch` | Switches the clip on and off at the next launch point: now, or the next beat, bar, two or four bars. Starting the transport starts a clip whose Play is on |
+| `loop`, `start`, `length` | The part that plays, in beats; `length` 0 runs to the end of the clip. A part longer than the clip loops with silence. With `loop` off it plays once |
+| `transpose` | Semitones; notes that leave 0–127 are not played |
+| `swing`, `swingGrid` | Stretches the first and shortens the second of each pair of eighths or sixteenths, note-offs included. 1 is 3:1 |
+
+- Notes carry exact beats and start on their own frame, so a clip renders the same at any host block size.
+- **Every note-on gets its note-off.** The player keeps, per pitch, the beat its note ends on. At the end of the loop or a stop of Play a sounding note is cut there. When the clip, the region or the transport position changes, a note that is still under the playhead in the new clip sounds on to its new end, and the others end at once. Deleting, bypassing or unplugging the module is the cable rule of [Note processors](#note-processors).
+- One pitch sounds once: a repeated note ends the one before it, on the same frame. A key at the input takes its pitch over from the clip until it is lifted.
+- A piece that has more events than the buffer (`kMaxNoteEventsPerBlock`) carries the rest into the next piece, up to 128 frames late; none is lost.
+- **Cost.** `test_note_clip_graph` plays 5,000 notes at 128-frame blocks and 48 kHz: p99 0.006 ms a block, 0.02 ms with the clip replaced before every block, against a 2.67 ms period. Replacing the clip takes about 1 ms on the UI thread.
+
+Tests: `test_note_clip.cpp` (data, text form, player with random controls, edits and seeks), `test_note_clip_graph.cpp` (engine, canvas, undo, worklet, export against live at 128/512/1024 frames, random patch edits), and the golden render `note-clip`. The "Written in clips" demo uses three. How clips are saved is in [patches-and-sessions.md](patches-and-sessions.md#note-clips).
 
 ## Per-note expression
 

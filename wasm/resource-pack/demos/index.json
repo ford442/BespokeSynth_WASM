@@ -189,6 +189,22 @@
     "sampler",
     "snapshots"
    ]
+  },
+  {
+   "id": "note-clips",
+   "file": "note-clips.json",
+   "title": "Written in clips",
+   "description": "Four bars written as note clips: strummed chords, a bass line and a melody in triplets, over the drum sequencer. Drag across a clip to loop a part of it.",
+   "modules": [
+    "drumseq",
+    "fmsynth",
+    "karplusstrong",
+    "noteclip",
+    "output",
+    "pingpongdelay",
+    "reverb",
+    "sampler"
+   ]
   }
  ]
 }

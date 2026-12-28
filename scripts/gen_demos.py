@@ -35,6 +35,12 @@ def seq_steps(tones, vels=None, lens=None):
     return controls
 
 
+def note_clip(length, notes):
+    """The `clip` string of a noteclip (noteClipToText): notes are (start, length, pitch, velocity) in beats."""
+    text = json.dumps({'length': length, 'notes': [list(note) for note in sorted(notes)]}, separators=(',', ':'))
+    return {'clip': text}
+
+
 def kit_samplers(x, y):
     kit = [('kick', 36, 0.95), ('snare', 38, 0.8), ('hat', 42, 0.5), ('tom', 45, 0.7)]
     return [('s_' + name, 'sampler', x, y + i * 120,
@@ -405,6 +411,51 @@ def demo_live_set():
     }
 
 
+def demo_note_clips():
+    # Am9, Fmaj7, C, G6: four bars that a step sequencer cannot write (chords, ties, triplets, off-grid).
+    voicings = [(57, 60, 64, 71), (53, 57, 60, 64), (55, 60, 64, 67), (55, 59, 62, 64)]
+    chords, bass = [], []
+    for bar, voicing in enumerate(voicings):
+        at = bar * 4
+        for i, pitch in enumerate(voicing):
+            strum = round(i * 0.02, 2)
+            chords += [(at + strum, 1.4 - strum, pitch, 0.62), (at + 1.5 + strum, 2.25 - strum, pitch, 0.48)]
+        root = (45, 41, 48, 43)[bar]
+        bass += [(at, 1.25, root, 0.9), (at + 1.5, 0.4, root, 0.6), (at + 2.5, 0.75, root + 7, 0.7),
+                 (at + 3.5, 0.45, root + 12, 0.55)]
+    third = 1 / 3
+    melody = [(0.5, 1.0, 76, 0.7), (1.5, 0.5, 74, 0.6), (2, 1.75, 72, 0.75),
+              (4, third, 72, 0.6), (4 + third, third, 74, 0.6), (4 + 2 * third, third, 76, 0.7), (5, 2.5, 77, 0.8),
+              (8, 1.5, 79, 0.8), (9.5, 0.5, 76, 0.6), (10, 1.0, 74, 0.65), (11, third, 72, 0.55),
+              (11 + third, third, 74, 0.55), (11 + 2 * third, third, 76, 0.65), (12, 3.25, 74, 0.8)]
+    modules, cables = drums({'kick': 0x0481, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x0000}, y=760)
+    modules += [
+        ('chords', 'noteclip', 30, 120, {'swing': 0.15, 'swingGrid': 1}, note_clip(16, chords)),
+        ('bass', 'noteclip', 500, 120, {'swing': 0.15, 'swingGrid': 1}, note_clip(16, bass)),
+        ('melody', 'noteclip', 970, 120, {}, note_clip(16, melody)),
+        ('keys', 'fmsynth', 270, 120, {'vol': 0.8, 'harmratio': 6, 'mod': 1.4, 'attack': 4, 'decay': 900,
+                                      'sustain': 0.35, 'release': 400, 'voices': 8}, {}),
+        ('low', 'fmsynth', 740, 120, {'vol': 1.1, 'harmratio': 6, 'mod': 2.2, 'decay': 260, 'sustain': 0.5,
+                                      'release': 120, 'modDecay': 160, 'voices': 2}, {}),
+        ('pluck', 'karplusstrong', 1210, 120, {'feedback': 0.985, 'filter': 1.4, 'source': 2}, {}),
+        ('echo', 'pingpongdelay', 560, 760, {'interval': 3, 'feedback': 0.35, 'mix': 0.25}, {}),
+        ('verb', 'reverb', 820, 760, {'room': 0.6, 'mix': 0.2}, {}),
+        ('out', 'output', 1080, 760, {}, {}),
+    ]
+    cables += [('chords', 0, 'keys', 0), ('bass', 0, 'low', 0), ('melody', 0, 'pluck', 0), ('pluck', 0, 'echo', 0),
+               ('keys', 0, 'verb', 0), ('echo', 0, 'verb', 0), ('low', 0, 'out', 0), ('verb', 0, 'out', 0)]
+    cables += [('s_' + name, 0, 'out', 0) for name in ('kick', 'snare', 'hat', 'tom')]
+    return {
+        'title': 'Written in clips',
+        'description': 'Four bars written as note clips: strummed chords, a bass line and a melody in triplets, '
+                       'over the drum sequencer. Drag across a clip to loop a part of it.',
+        'bpm': 92,
+        'modules': modules,
+        'names': {'chords': 'Chords', 'bass': 'Bass', 'melody': 'Melody'},
+        'cables': cables,
+    }
+
+
 DEMOS = [
     ('fm-arpeggio', demo_fm_arp),
     ('fm-chord-pad', demo_fm_pad),
@@ -418,6 +469,7 @@ DEMOS = [
     ('generative', demo_generative),
     ('unison-pad', demo_unison_pad),
     ('live-set', demo_live_set),
+    ('note-clips', demo_note_clips),
 ]
 
 # Param ids (ParamDescriptor::id, stable) of the controls the demos modulate. A modulation cable's

@@ -112,6 +112,34 @@ scenes = {"slots": [
                              {"module": 88, "control": "gain"}, {"module": 2, "control": "nope"}, 5]},
 }, indent=2))
 
+# Note clips are JSON in a string too: notes that are not notes, off the axis, silent, endless, out of order,
+# more or fewer fields than a note has, and a region outside the clip.
+clip = {"length": 16, "notes": [
+    [0, 1, 60, 0.8], [0, 1, 64, 0.8], [0.3333333333333333, 0.3333333333333333, 67, 0.5], [15.9, 4, 72, 1, 2, 0.5, 0.25],
+    [4, 0, 60, 0.8], [3, -1, 60, 0.8], [-2, 1, 60, 0.8], [1e300, 1e300, 60, 0.8], [2, 1e300, 60, 0.8],
+    [2, 1, 128, 0.8], [2, 1, -1, 0.8], [2, 1, 60.4, 1e300], [2, 1, 60, 0], [2, 1, 60], [2, 1, 60, "x"], [], 7, None,
+    [5, 1, 61, 0.5, 1e300, -1e300, 9], [5, 1, 61, 0.5, 1]]}
+(root / "patch" / "note-clips.json").write_text(json.dumps({
+    "filetype": "bespokesynth", "format": "bespokesynth-wasm-state", "version": 5,
+    "transport": {"bpm": 240, "playing": True},
+    "modules": [
+        {"id": 1, "type": "noteclip", "position": {"x": 10, "y": 80},
+         "controls": {"play": 1, "loop": 1, "start": 0, "length": 0, "swing": 0.5, "launch": 0},
+         "extras": {"clip": json.dumps(clip)}},
+        {"id": 2, "type": "noteclip", "position": {"x": 10, "y": 300},
+         "controls": {"start": 1e30, "length": -4, "transpose": 1e9, "swing": -3, "swingGrid": 77, "launch": -1},
+         "extras": {"clip": json.dumps({"length": -1e300, "notes": [[0, 1e-300, 0, 1e-300]]})}},
+        {"id": 3, "type": "noteclip", "position": {"x": 10, "y": 500}, "controls": {}, "extras": {"clip": "[[[["}},
+        {"id": 4, "type": "oscillator", "position": {"x": 300, "y": 80}, "controls": {"volume": 0.3}},
+        {"id": 5, "type": "output", "position": {"x": 600, "y": 80}, "controls": {}},
+    ],
+    "connections": [
+        {"source": {"module": 1, "port": 0}, "destination": {"module": 4, "port": 0}},
+        {"source": {"module": 2, "port": 0}, "destination": {"module": 1, "port": 0}},
+        {"source": {"module": 4, "port": 0}, "destination": {"module": 5, "port": 0}},
+    ],
+}, indent=2))
+
 (root / "patch" / "number-edges.json").write_text(
     '{"version":5,"transport":{"bpm":-0},"modules":[{"id":1e0,"type":"gain","position":{"x":1E+2,"y":-1.5e-3},'
     '"controls":{"gain":0.5,"bad":-}}]}')

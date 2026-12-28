@@ -108,6 +108,7 @@ The adapter boundary is implemented in code:
    - `paramTable()`: a `constexpr ParamDescriptor` table, one row per control (`.id` = row index, `.offset = offsetof(FooParams, field)`, `.smoothingMs = kParamSmoothingMs` for level-like controls). Append rows; never reorder, since ids are the wire format of control changes.
    - `inputPorts` / `outputPorts` as `constexpr PortDescriptor` tables (with `PortChannels` when a port needs mono or stereo)
    - `bindParams` / `rebindParams` / `collectResources` only if params point at store memory (samples, arenas)
+   - `stopRuntimeState` for a note module that keeps state over a stop; return true only if it still ends the notes it has sounding ([audio.md](audio.md#note-processors))
    - `processAudio` when the module owns DSP (no allocation; see the RT guard in `AudioRtGuard.h`)
    - `BESPOKE_REGISTER_MODULE(FooModuleAdapter);`
 3. Add one line to `BESPOKE_WASM_ADAPTER_SOURCES` in `wasm/CMakeLists.txt`.
@@ -199,6 +200,8 @@ No allowance was raised: `npm run test:size` reports 808.1 KiB of the 1058.7 KiB
 `npm run test:size` reports 803.5 KiB of the 1058.7 KiB budget (833.5 before). Drawing costs the same: p95 frame time in `perf-e2e.json` is 0.65 to 0.74 ms against 0.67 to 0.73 ms before. `-mrelaxed-simd` and `-ffast-math` are not used: a patch must render bit-identically everywhere. The render-test scenes cost 2,288 bytes gzip (0.4 % of the UI module) and stay in release builds, which are what CI's browser tests run; `-DBESPOKE_WASM_RENDER_TESTS=OFF` leaves them out.
 
 **Size record (#173, snapshots, morphs, macros and the performance view).** Same build. The two modules, the engine's scene code (in both `.wasm` files), the slot and pin edits and eleven exports took `npm run test:size` from 838.6 to 881.7 KiB of the 1058.7 KiB budget. No allowance was raised.
+
+**Size record (#174, note clips).** Same build. The clip data, its text form, the `noteclip` player and panel, and the clip-only publish added 41.8 KB to the UI `.wasm` and 27.5 KB to the engine `.wasm` (uncompressed). `npm run test:size` reports 906.0 KiB of the 1058.7 KiB budget. No allowance was raised.
 
 ### Catalog wave 2 size record (2026-09)
 

@@ -9,8 +9,9 @@ Everything a user can hand the app as a file goes through the code these targets
 
 An input that parses is carried through the rest of the load: applied to a `ModuleCanvas` (control clamping,
 placeholders), drawn through a recording renderer (module UIs index name tables with loaded values), played for
-one audio block (DSP set-up), and saved again - the saved text has to load. A trap, an ASan/UBSan report or a
-patch the app wrote but cannot read back is a finding.
+one audio block (DSP set-up), encoded for the AudioWorklet's engine, and saved again - the engine has to accept the
+bytes, and the saved text has to load. A trap, an ASan/UBSan report or something the app wrote but cannot read back
+is a finding.
 
 The targets are plain host builds of the app's own sources (no Emscripten): `wasm/src`, the adapters and modules,
 and the few desktop DSP files the unit tests also use. Browser-only files are excluded in `CMakeLists.txt`.
@@ -51,6 +52,6 @@ sanitizers, no coverage guidance.
 
 `seeds/patch` and `seeds/bsk` are written by `gen_seeds.py` (the output is committed). They include the values
 that used to break loading: negative and enormous choice controls, `\u` escapes and control characters in
-strings, malformed numbers, deep nesting, and 32-bit `.bsk` headers. CI also seeds from the golden and demo
+strings, malformed numbers, deep nesting, note clips with impossible notes, and 32-bit `.bsk` headers. CI also seeds from the golden and demo
 patches. A finding worth keeping goes into `seeds/` (minimized: `-minimize_crash=1`) and gets a unit test in
 `wasm/tests/test_patch_robustness.cpp`.

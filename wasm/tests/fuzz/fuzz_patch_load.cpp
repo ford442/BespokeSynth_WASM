@@ -5,10 +5,11 @@
 //
 // An input that parses is carried through the rest of the load path so a bad value is caught where it would
 // do damage: applied to a canvas (clamping, placeholders), drawn (name-table indexing in module UIs), played
-// for one block (DSP set-up from loaded controls), saved again, and the saved text must load. Build with
-// address and undefined-behavior sanitizers (see CMakeLists.txt); a trap, a sanitizer report or a patch the
-// app wrote but cannot read back is a finding.
+// for one block (DSP set-up from loaded controls), sent through the worklet's wire format, saved again, and
+// what was sent and saved must read back. Build with address and undefined-behavior sanitizers (see
+// CMakeLists.txt); a trap, a sanitizer report or something the app wrote but cannot read back is a finding.
 #include "BespokeWasm/AudioGraphEngine.h"
+#include "BespokeWasm/AudioGraphSnapshotCodec.h"
 #include "BespokeWasm/AudioRtGuard.h"
 #include "BespokeWasm/DesktopSavestate.h"
 #include "BespokeWasm/ModuleCanvas.h"
@@ -50,6 +51,27 @@ namespace
       gAudioCallbackActive.store(false, std::memory_order_release);
    }
 
+   /** The AudioWorklet's engine refuses what is not well formed, so the app must never send that. */
+   void sendToWorklet(ModuleCanvas& canvas)
+   {
+      const auto graph = canvas.getAudioGraphSnapshot();
+      if (!graph)
+         return;
+      std::vector<uint8_t> bytes;
+      std::string error;
+      encodeAudioGraphSnapshot(*graph, bytes);
+      AudioGraphSnapshot received;
+      if (!decodeAudioGraphSnapshot(bytes.data(), bytes.size(), received, error))
+         finding("the worklet engine refuses a snapshot the app sends");
+      for (const auto& node : graph->nodes)
+      {
+         NoteClipUpdate update;
+         if (encodeNoteClipUpdate(*graph, node.id, bytes) &&
+             !decodeNoteClipUpdate(bytes.data(), bytes.size(), update, error))
+            finding("the worklet engine refuses a note clip the app sends");
+      }
+   }
+
    void carryThrough(const ModuleCanvas::StateSnapshot& snapshot)
    {
       ModuleCanvas canvas;
@@ -60,6 +82,7 @@ namespace
       canvas.render(renderer, 1280, 720);
 
       playOneBlock(canvas);
+      sendToWorklet(canvas);
 
       // Whatever the app writes, it must be able to read back.
       const std::string saved = serializePatchState(canvas.createStateSnapshot(), 0);

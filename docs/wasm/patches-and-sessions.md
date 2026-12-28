@@ -9,12 +9,18 @@ Every load path - patch JSON, Share link, demo, bundled layout, desktop `.bsk` /
 - `WasmJson.h` validates the number grammar itself and converts with `strtod`: `-`, `1.`, `1e` and the like are `Invalid number`, and `1e999` (overflow to infinity) is `Number out of range`. Both are parse errors, never thrown. Nesting depth and node count are bounded, so a hostile file fails instead of recursing without bound.
 - The writer never emits `inf`/`nan` (a non-finite value is replaced by a finite fallback; floats saturate at ±FLT_MAX) and escapes every control character, so a saved patch always parses.
 - A loaded control value is clamped against its `ParamDescriptor` (`sanitizeParamValue`, `choiceIndex` in `WasmParams.h`): out-of-range, non-finite and fractional choice indexes cannot reach a module UI or DSP, which index name tables with them.
-- Undo/redo covers string properties (Script code, sample assignments) as well as numeric controls (`UndoStack.h`, `ModuleCanvasUndo.cpp`).
+- Undo/redo covers string properties (Script code, sample assignments) and note clips as well as numeric controls (`UndoStack.h`, `ModuleCanvasUndo.cpp`).
 - Desktop `.bsk` detection handles the 32-bit header; `test_desktop_import_*` covers old, new and 32-bit files end to end.
 
 `wasm/tests/test_patch_robustness.cpp` holds the targeted cases (malformed numbers, depth, clamping, round trips). `wasm/tests/fuzz/` holds the mutation targets: see its [README](../../wasm/tests/fuzz/README.md). CI's `fuzz` job builds them with clang + libFuzzer + ASan/UBSan and runs each for 120 s; seeds are the demos, the bundled `.bsk` files and `seeds/`. Crashing inputs are uploaded as the `fuzz-findings` artifact.
 
 A vendored JSON library (yyjson) was considered and not adopted: the reader is hardened and fuzzed instead. If it is revisited, `WasmJson.h` is the only interface the rest of the app uses.
+
+### Note clips
+
+A `noteclip` module saves its notes as one string, `extras.clip`: `{"length":16,"notes":[[start,length,pitch,velocity],...]}` in beats, with bend, pressure and slide after the velocity of a note that has expression. Numbers are written with as many digits as they need to read back exactly, so a saved clip renders bit for bit. The field is additive: the schema version stays 5, and an older build keeps the module as a placeholder with its clip.
+
+`noteClipFromText` reads it. Text that is no clip leaves the module as it is; a note that makes no sense is dropped, and the rest is clamped and limited (`normalizeNoteClip`, [audio.md](audio.md#note-clips)). `ModuleCanvas::setModuleStringProperty(id, "clip", ...)` is the same path with undo. The fuzz seeds and dictionary cover it (`seeds/patch/note-clips.json`), and the target also checks that the worklet engine accepts what the app sends it.
 
 ## The session (TypeScript)
 
