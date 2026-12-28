@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { computeCanvasSize } from '../../src/app/canvasSize.ts';
+import { computeCanvasSize, deviceBoxAgrees } from '../../src/app/canvasSize.ts';
 import { getRenderTestScene } from '../../src/rendererMode.ts';
 import { colorModeCode, colorModeFromCode, resolveColorMode } from '../../src/colorMode.ts';
 import {
@@ -17,6 +17,15 @@ const base = { cssWidth: 1164, cssHeight: 600, devicePixelRatio: 1.1, deviceBox:
   assert.deepEqual([size.pixelWidth, size.pixelHeight], [1281, 659]);
   assert.equal(size.pixelRatio, 1.1);
   assert.deepEqual([size.cssWidth, size.cssHeight], [1164, 600], 'layout stays in CSS pixels');
+}
+
+// --- A box is believed only within a pixel of the fractional CSS box times the ratio ---
+{
+  const css = { width: 1163.5, height: 618 };
+  assert.ok(deviceBoxAgrees({ width: 1280, height: 680 }, css, 1.1));
+  assert.ok(deviceBoxAgrees({ width: 3491, height: 1854 }, css, 3), 'snapped by half a pixel at 300 %');
+  assert.ok(!deviceBoxAgrees({ width: 1163, height: 618 }, css, 1.1), 'reported in CSS pixels');
+  assert.ok(!deviceBoxAgrees({ width: 1280, height: 618 }, css, 1.1), 'one side is enough');
 }
 
 // --- No box (Safari, or stale after a ratio change): CSS size times ratio ---

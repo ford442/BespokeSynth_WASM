@@ -3,7 +3,7 @@
 How the two renderers share one shader source, how CI checks their pixels on four browser
 configurations, and how to time GPU passes. Context setup (adapter, limits, device loss, HiDPI) is
 in [gpu-context.md](gpu-context.md); renderer selection and screenshots in
-[../webgl-fallback.md](../webgl-fallback.md).
+[webgl-fallback.md](webgl-fallback.md).
 
 ## One shader source
 
@@ -56,7 +56,7 @@ Size: when all 48 GL-expressible entry points existed (one vertex, 47 fragment; 
 | Project | Backend | Rasterizer | Specs |
 |---------|---------|------------|-------|
 | `chromium` | WebGL2 | ANGLE on SwiftShader GL | all |
-| `chromium-webgpu` | WebGPU (and WebGL2 for comparisons) | Dawn on SwiftShader Vulkan | `basic`, `gpu-context`, `render-baselines`, `pixel-exact`, `runtime-safety` |
+| `chromium-webgpu` | WebGPU (and WebGL2 for comparisons) | Dawn on SwiftShader Vulkan | `basic`, `gpu-context`, `render-baselines`, `pixel-exact`, `runtime-safety`, `live-cables-perf` |
 | `firefox` | WebGL2 | Mesa llvmpipe, **headed** under Xvfb | `basic`, `gpu-context`, `render-baselines`, `text-rendering` |
 | `webkit` | WebGL2 | WebKitGTK | same as Firefox |
 
@@ -67,16 +67,19 @@ spec opens the backend its project is for; `PLAYWRIGHT_RENDERER` still overrides
 
 ```
 --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader
---enable-features=Vulkan --use-vulkan=swiftshader --use-angle=vulkan
+--enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader
 ```
 
-The last three matter. With ANGLE on SwiftShader **GL** (Chromium's headless default) the adapter
-and device come up, but the compositor cannot import the WebGPU swap chain ("Could not find
-SharedImageBackingFactory ... WebgpuSwapChainTexture") and the device is destroyed on the first
-present: `getRendererBackend()` turns `webgl` after the device-lost fallback. With ANGLE on
-SwiftShader Vulkan, WebGPU presents and WebGL2 pages in the same project still work (their pixels
-match ANGLE on GL exactly). The adapter offers `timestamp-query`; its preferred canvas format is
-`rgba8unorm`.
+The last three matter. With another ANGLE backend (`--use-angle=vulkan`, or SwiftShader **GL**,
+Chromium's headless default) the adapter and device come up, but the device is destroyed on the
+first present and `getRendererBackend()` turns `webgl` after the device-lost fallback. A bare page
+with no app code loses it the same way, so this is the browser's setup, not the renderer.
+`--use-angle=swiftshader` without `--use-vulkan=swiftshader` loses it too. With both, WebGPU
+presents and WebGL2 pages in the same project still work. The adapter offers `timestamp-query`; its
+preferred canvas format is `rgba8unorm`.
+
+The first test in `basic.spec.ts` presents a frame and fails, naming the backend it got, when the
+project is not running on its own renderer. Read that failure before the ones after it.
 
 ### Firefox
 
@@ -115,6 +118,9 @@ deterministic. Captures are `canvas.toDataURL()` right after `__bespoke.renderFr
   colour on both backends (see [Colour](#colour)).
 - `actual.png` is attached to every run: the way to a baseline for a browser you cannot run.
 - Diff images are attached to failing tests (`baseline-diff.png`, `webgpu-vs-webgl-diff.png`).
+
+A scene without a baseline writes one locally and fails in CI. Each test attaches its frame as
+`actual.png`, so a browser that is not installed can take its baseline from the CI report.
 
 Refresh after an intentional visual change, and look at the new PNGs before committing:
 

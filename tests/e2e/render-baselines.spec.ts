@@ -12,7 +12,7 @@
  * Both backends draw from render2d.wgsl (WebGL2 through the GLSL tools/wgsl_to_glsl generates),
  * so on chromium-webgpu the two frames of a scene must also agree.
  *
- * Refresh after an intentional visual change:
+ * A missing baseline is written locally and fails in CI. Refresh after an intentional visual change:
  *   UPDATE_RENDER_BASELINES=1 npx playwright test tests/e2e/render-baselines.spec.ts \
  *     --project=chromium --project=chromium-webgpu --project=webkit
  *   UPDATE_RENDER_BASELINES=1 xvfb-run -a npx playwright test tests/e2e/render-baselines.spec.ts \
@@ -83,12 +83,18 @@ for (const scene of SCENES) {
 
     // The way to a baseline for a browser that is not installed: take it from the CI report.
     await test.info().attach('actual.png', { body: png, contentType: 'image/png' });
-    if (process.env.UPDATE_RENDER_BASELINES === '1' || !fs.existsSync(fixture)) {
+    const missing = !fs.existsSync(fixture);
+    // CI writes nothing it would then throw away: a scene without a baseline is a failure there.
+    if (process.env.UPDATE_RENDER_BASELINES === '1' || (missing && !process.env.CI)) {
       fs.mkdirSync(FIXTURES_DIR, { recursive: true });
       fs.writeFileSync(fixture, png);
       test.info().annotations.push({ type: 'note', description: `Wrote baseline ${fixture}` });
       return;
     }
+    expect(
+      missing,
+      `no baseline ${path.basename(fixture)}: check the attached actual.png, then commit it under tests/fixtures`,
+    ).toBe(false);
 
     const diff = await comparePngs(page, png, fs.readFileSync(fixture), {
       channelThreshold: BASELINE_LIMITS.channelThreshold,

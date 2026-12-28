@@ -15,7 +15,7 @@ import { startRenderLoop, type RenderLoopHandle } from './renderLoop';
 import { FrameTimeMonitor, type FrameTimeStats } from './frameTime';
 import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
 import { installStrayDropGuard } from './dropGuard';
-import { computeCanvasSize, type CanvasSize, type PixelSize } from './canvasSize';
+import { computeCanvasSize, deviceBoxAgrees, type CanvasSize, type PixelSize } from './canvasSize';
 import {
   resolveRenderScale,
   resolveRenderScalePreference,
@@ -141,13 +141,11 @@ export class CanvasHost {
       // Absent at runtime where the box is not supported, whatever the DOM typings say.
       const boxes = entry.devicePixelContentBoxSize as readonly ResizeObserverSize[] | undefined;
       if (boxes?.length && container) {
-        this.deviceBox = {
-          width: boxes[0].inlineSize,
-          height: boxes[0].blockSize,
-          ratio: window.devicePixelRatio || 1,
-          cssWidth: container.clientWidth || 1,
-          cssHeight: container.clientHeight || 1,
-        };
+        const box = { width: boxes[0].inlineSize, height: boxes[0].blockSize };
+        const ratio = window.devicePixelRatio || 1;
+        this.deviceBox = deviceBoxAgrees(box, entry.contentRect, ratio)
+          ? { ...box, ratio, cssWidth: container.clientWidth || 1, cssHeight: container.clientHeight || 1 }
+          : null;
       }
       this.resize();
     });

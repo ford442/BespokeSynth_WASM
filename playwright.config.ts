@@ -38,10 +38,10 @@ export default defineConfig({
       },
     },
     {
-      // WebGPU (Dawn) on SwiftShader Vulkan, the default backend. ANGLE must run on Vulkan too:
-      // with ANGLE on SwiftShader GL the compositor cannot import the WebGPU swap chain
-      // ("Could not find SharedImageBackingFactory ... WebgpuSwapChainTexture") and the device
-      // is destroyed on the first present. WebGL2 pages in this project use ANGLE on Vulkan.
+      // WebGPU (Dawn) on SwiftShader Vulkan, the default backend. ANGLE must be SwiftShader too
+      // (`--use-angle=swiftshader`): with `--use-angle=vulkan`, or with ANGLE on SwiftShader GL,
+      // the device is lost on the first present and the app falls back to WebGL2.
+      // docs/wasm/gpu-testing.md.
       name: 'chromium-webgpu',
       metadata: { renderer: 'webgpu' },
       testMatch: [...GPU_SPECS, 'runtime-safety.spec.ts', 'live-cables-perf.spec.ts'],
@@ -53,7 +53,7 @@ export default defineConfig({
             '--use-webgpu-adapter=swiftshader',
             '--enable-features=Vulkan',
             '--use-vulkan=swiftshader',
-            '--use-angle=vulkan',
+            '--use-angle=swiftshader',
           ],
         },
       },

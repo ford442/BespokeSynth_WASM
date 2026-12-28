@@ -15,7 +15,10 @@ async function frame(page: Page): Promise<Buffer> {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 }
 
-/** The canvas box as this browser snaps it, or null where it does not say. */
+/**
+ * The canvas box as this browser snaps it, or null where it does not say, or says something that is
+ * not this layout's box (the app ignores it then too: `deviceBoxAgrees`).
+ */
 function deviceBox(page: Page): Promise<[number, number] | null> {
   return page.evaluate(
     () =>
@@ -24,7 +27,12 @@ function deviceBox(page: Page): Promise<[number, number] | null> {
         const observer = new ResizeObserver((entries) => {
           observer.disconnect();
           const boxes = entries[0].devicePixelContentBoxSize as readonly ResizeObserverSize[] | undefined;
-          resolve(boxes?.length ? [boxes[0].inlineSize, boxes[0].blockSize] : null);
+          if (!boxes?.length) return resolve(null);
+          const { width, height } = entries[0].contentRect;
+          const agrees =
+            Math.abs(boxes[0].inlineSize - width * window.devicePixelRatio) <= 1 &&
+            Math.abs(boxes[0].blockSize - height * window.devicePixelRatio) <= 1;
+          resolve(agrees ? [boxes[0].inlineSize, boxes[0].blockSize] : null);
         });
         try {
           observer.observe(canvas, { box: 'device-pixel-content-box' });
@@ -45,7 +53,7 @@ for (const scale of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
   test.describe(`at ${scale * 100} %`, () => {
     test.use({ deviceScaleFactor: scale, viewport: { width: 1163, height: 701 } });
 
-    test('the backing store is the canvas box in physical pixels', async ({ page }) => {
+    test('the backing store is the canvas box in physical pixels', async ({ page, browserName }) => {
       await gotoApp(page, 'recover=0');
       await waitForBespokeReady(page);
       for (const viewport of [
@@ -54,11 +62,15 @@ for (const scale of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
       ]) {
         await page.setViewportSize(viewport);
         const box = await deviceBox(page);
+        // Chromium's box is right under emulation: it must not fall back to the looser check.
+        if (browserName === 'chromium') expect(box, 'device-pixel box').not.toBeNull();
         if (box) {
           await expect.poll(() => backing(page)).toEqual(box);
         } else {
           const css = await page.locator('#canvas').boundingBox();
-          await expect.poll(async () => Math.abs((await backing(page))[0] - (css?.width ?? 0) * scale)).toBeLessThanOrEqual(1);
+          for (const [side, size] of [css?.width ?? 0, css?.height ?? 0].entries()) {
+            await expect.poll(async () => Math.abs((await backing(page))[side] - size * scale)).toBeLessThanOrEqual(1);
+          }
         }
         // C++ got the same numbers, and a frame does not resize the canvas behind the host's back.
         const size = await page.evaluate(() => {
@@ -95,23 +107,28 @@ test('an unchanged size does not touch the canvas', async ({ page }) => {
   expect(writes).toBe(0);
 });
 
-test('the render scale picker applies at once and is remembered', async ({ page }) => {
-  await gotoApp(page, 'recover=0');
-  await waitForBespokeReady(page);
-  const [width] = await backing(page);
-  await page.locator('#settingsBtn').click();
-  await page.locator('#advancedSettings summary').click();
-  await page.locator('#renderScaleSelect').selectOption('2');
-  expect((await backing(page))[0]).toBe(width * 2);
-  await gotoApp(page, 'recover=0');
-  await waitForBespokeReady(page);
-  await page.locator('#settingsBtn').click();
-  await page.locator('#advancedSettings summary').click();
-  await expect(page.locator('#renderScaleSelect')).toHaveValue('2');
-  expect((await backing(page))[0]).toBe(width * 2);
-  await gotoApp(page, 'recover=0&scale=1');
-  await waitForBespokeReady(page);
-  expect((await backing(page))[0]).toBe(width);
+test.describe('render scale', () => {
+  // Desktop Safari's ratio is 2, where picking "2×" would change nothing.
+  test.use({ deviceScaleFactor: 1 });
+
+  test('the render scale picker applies at once and is remembered', async ({ page }) => {
+    await gotoApp(page, 'recover=0');
+    await waitForBespokeReady(page);
+    const [width] = await backing(page);
+    await page.locator('#settingsBtn').click();
+    await page.locator('#advancedSettings summary').click();
+    await page.locator('#renderScaleSelect').selectOption('2');
+    expect((await backing(page))[0]).toBe(width * 2);
+    await gotoApp(page, 'recover=0');
+    await waitForBespokeReady(page);
+    await page.locator('#settingsBtn').click();
+    await page.locator('#advancedSettings summary').click();
+    await expect(page.locator('#renderScaleSelect')).toHaveValue('2');
+    expect((await backing(page))[0]).toBe(width * 2);
+    await gotoApp(page, 'recover=0&scale=1');
+    await waitForBespokeReady(page);
+    expect((await backing(page))[0]).toBe(width);
+  });
 });
 
 for (const scale of [1, 1.5]) {
@@ -121,6 +138,10 @@ for (const scale of [1, 1.5]) {
     test('a scissor clips to its rect and is lifted again', async ({ page }) => {
       await gotoApp(page, 'renderTest=3&recover=0');
       await waitForBespokeReady(page);
+      // Playwright's Firefox applies an emulated ratio only on a viewport change; until then the
+      // canvas is at 1x and the sample points below would miss.
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await expect.poll(async () => (await backing(page))[0]).toBe(1280 * scale);
       const png = await frame(page);
       const at = (x: number, y: number) => pixelAt(page, png, Math.floor(x * scale), Math.floor(y * scale));
       const blue = [0, 0, 255, 255];
