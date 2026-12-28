@@ -55,7 +55,7 @@ Bespoke Synth is a software modular synthesizer designed for live-patching and p
 *   **Complexity:**
     *   **Desktop** uses `MainComponent.cpp`, `ModularSynth` and NanoVG.
     *   **WASM** (`wasm/`, `src/`) has its own modules, canvas, renderers and audio graph. It does not compile `ModularSynth`. See [wasm/architecture.md](wasm/architecture.md).
-*   **Agent Note:** A change in `Source/` reaches the web build only for the files `wasm/CMakeLists.txt` compiles (`CORE_SOURCES` and a few DSP files such as `BiquadFilter` and `Oscillator`). Those must stay WASM-safe.
+*   **Agent Note:** A change in `Source/` reaches the web build only for the files `wasm/CMakeLists.txt` compiles (`CORE_SOURCES` and a few DSP files such as `BiquadFilter` and `Oscillator`) and the headers those and `wasm/` include. All of them must stay WASM-safe.
 
 ## 4. Inherent Limitations & "Here be Dragons"
 

@@ -32,7 +32,7 @@ def fetch(url: str):
         return response.headers, response.read()
 
 
-def check_page(url: str, commit: str, problems: list[str]) -> None:
+def check_page(url: str, commit: str, index: Path | None, problems: list[str]) -> None:
     headers, body = fetch(url)
     for name, wanted in ISOLATION.items():
         if headers.get(name) != wanted:
@@ -47,7 +47,14 @@ def check_page(url: str, commit: str, problems: list[str]) -> None:
                               "mark, but the server's charset for this file type should be utf-8.")
         else:
             problems.append(f"{url}: sent as charset={charset} with no byte order mark")
-    text = body.decode("utf-8-sig", errors="replace")
+    # The directory URL is its own file on the host (deploy.py's alias), so compare it too.
+    if index and body.removeprefix(UTF8_BOM) != index.read_bytes().removeprefix(UTF8_BOM):
+        problems.append(f"{url}: differs from dist/index.html")
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        problems.append(f"{url}: not valid UTF-8 ({error.reason} at byte {error.start})")
+        return
     wanted = f"build {commit[:12]}"
     if wanted not in text:
         found = re.search(r"build [0-9a-f]{7,12}", text)
@@ -75,13 +82,17 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
     url = sys.argv[1].rstrip("/") + "/"
+    dist = Path(sys.argv[3]) if len(sys.argv) == 4 else None
+    if dist and not (dist / "index.html").is_file():
+        report("error", f"{dist} has no index.html: nothing to compare the site with")
+        return 2
     problems: list[str] = []
     try:
-        check_page(url, sys.argv[2], problems)
+        check_page(url, sys.argv[2], dist / "index.html" if dist else None, problems)
     except urllib.error.URLError as error:
         problems.append(f"{url}: {error}")
-    if len(sys.argv) == 4:
-        check_files(url, Path(sys.argv[3]), problems)
+    if dist:
+        check_files(url, dist, problems)
     for problem in problems:
         report("error", problem)
     if not problems:
