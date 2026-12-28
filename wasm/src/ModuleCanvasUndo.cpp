@@ -21,13 +21,16 @@ namespace bespoke
          // collapse into one undo step.
          constexpr unsigned long long kUndoCoalesceMs = 400;
 
-         /** Gathers the modules a control-only command touches; false when it changes topology. */
-         bool controlOnlyModules(const UndoCommand& command, std::vector<int>& modules)
+         /** Gathers the modules whose controls or clips a command changes; false when it changes topology. */
+         bool controlOnlyModules(const UndoCommand& command, std::vector<int>& modules, std::vector<int>& clips)
          {
             switch (command.kind)
             {
                case UndoCommand::Kind::SetControl:
                   modules.push_back(command.moduleId);
+                  return true;
+               case UndoCommand::Kind::SetClip:
+                  clips.push_back(command.moduleId);
                   return true;
                case UndoCommand::Kind::MoveModule:
                case UndoCommand::Kind::SetPins:
@@ -37,9 +40,9 @@ namespace bespoke
                   return command.control != "enabled";
                case UndoCommand::Kind::Group:
                   return std::all_of(command.children.begin(), command.children.end(),
-                                     [&modules](const UndoCommand& child)
+                                     [&](const UndoCommand& child)
                                      {
-                                        return controlOnlyModules(child, modules);
+                                        return controlOnlyModules(child, modules, clips);
                                      });
                default:
                   return false;
@@ -184,6 +187,10 @@ namespace bespoke
                if (Module* module = getModule(command.moduleId))
                   module->setStringProperty(command.control, forward ? command.afterText : command.beforeText);
                break;
+            case UndoCommand::Kind::SetClip:
+               if (Module* module = getModule(command.moduleId))
+                  module->setNoteClip(forward ? command.clipAfter : command.clipBefore);
+               break;
             case UndoCommand::Kind::MoveModule:
                if (Module* module = getModule(command.moduleId))
                   module->setPosition(forward ? command.toX : command.fromX, forward ? command.toY : command.fromY);
@@ -217,15 +224,21 @@ namespace bespoke
       void ModuleCanvas::publishUndoChangeLocked(const UndoCommand& command)
       {
          std::vector<int> modules;
-         if (!controlOnlyModules(command, modules))
+         std::vector<int> clips;
+         if (!controlOnlyModules(command, modules, clips))
          {
             publishAudioGraphSnapshotLocked();
             return;
          }
-         std::sort(modules.begin(), modules.end());
-         modules.erase(std::unique(modules.begin(), modules.end()), modules.end());
+         for (std::vector<int>* ids : { &modules, &clips })
+         {
+            std::sort(ids->begin(), ids->end());
+            ids->erase(std::unique(ids->begin(), ids->end()), ids->end());
+         }
          for (int moduleId : modules)
             syncModuleParamsLocked(moduleId);
+         for (int moduleId : clips)
+            publishNoteClipLocked(moduleId);
       }
 
       bool ModuleCanvas::undo()

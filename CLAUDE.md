@@ -74,6 +74,9 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
 - Moving many controls over time is the engine's job (`AudioGraphScenes.cpp`), never a stream of
   `ParamChange`s. A control that starts something (Record, Clear) is flagged `kParamCommand`, so
   snapshots leave it alone.
+- Notes are data, not params: a module that plays notes holds an immutable `NoteClip`, and an edit goes
+  through `ModuleCanvas::setModuleNoteClip`, which compiles no plan. Every note-on gets its note-off
+  (`test_note_clip`, `test_note_clip_graph`).
 - Don't infer "audio works" from a backend having started: ask `src/audio/audioStatus.ts`.
 - Signal taps (`SignalTaps.h`) are read-only and cost nothing unwatched: capture goes through
   `captureSignal*`, never allocates, and never changes a sample (`test_signal_taps`). Only outputs

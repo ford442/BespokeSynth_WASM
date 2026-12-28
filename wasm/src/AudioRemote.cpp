@@ -31,6 +31,11 @@ EM_JS(void, bespoke_js_remote_audio_graph, (int reset), {
    var remote = Module['bespokeAudioRemote'];
    if (remote) remote['graphChanged'](reset !== 0);
 });
+
+EM_JS(void, bespoke_js_remote_note_clip, (int moduleId), {
+   var remote = Module['bespokeAudioRemote'];
+   if (remote) remote['clipChanged'](moduleId);
+});
 // clang-format on
 
 namespace bespoke
@@ -146,6 +151,11 @@ namespace bespoke
       void notifyAudioGraphPublished()
       {
          bespoke_js_remote_audio_graph(0);
+      }
+
+      void notifyNoteClipChanged(int moduleId)
+      {
+         bespoke_js_remote_note_clip(moduleId);
       }
 
       void notifyAudioGraphReset()

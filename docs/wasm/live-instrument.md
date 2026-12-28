@@ -59,6 +59,7 @@ With `?midiClock=1`, `MidiClock` also sends Start/Stop on transport changes and 
 | `SetControl` | end of a control drag (one step per gesture), API `setControlValue` (coalesced within 400 ms) |
 | `MoveModule` | end of a title-bar drag (mouse or touch) |
 | `SetModulation` | end of an Alt-drag on a modulated control, a polarity change, API `setModulationDepth` (coalesced like `SetControl`) |
+| `SetClip` | a note clip replaced (`setModuleNoteClip`, the `clip` property) |
 | `SetPins` | pinning, unpinning, moving or widening a control of the performance view |
 | `Group` | a snapshot recall, one gesture that changed several controls, or a multi-cable disconnect |
 
@@ -132,6 +133,17 @@ The `snapshots` module stores control values in 16 slots. How recalls and morphs
 - Slots are saved with the module (`extras.scenes`) and follow their modules through load, paste and duplicate.
 
 The `macro` module has eight knobs. Each output drives any number of controls through ordinary modulation cables, so every target has its own depth (Alt-drag), polarity and curve (right-click). The knobs can be CC-learned, modulated and captured in slots.
+
+## Note clips
+
+The `noteclip` panel shows the whole clip, with the part that plays lit and a playhead over it. How it plays is in [audio.md](audio.md#note-clips).
+
+- **Drag** across the notes to choose the part that plays or loops (`start` and `length`), on beat lines, or bar lines in a long clip. **Click** to play the whole clip again. Each is one undo step.
+- **Play** waits for the next launch point; the line under the notes says so.
+- Notes at the input pass through, so a keyboard and the clip can share a synth. With nothing cabled to it, the input hears the performance, like any note effect.
+- `ModuleCanvas::setModuleNoteClip` is the edit: one undo step, and it does not interrupt what plays. The clip follows its module through save, copy, paste and duplicate.
+
+There is no note editor yet: clips come from patches and from `__bespoke.setNoteClip(id, text)` in the console, in the [saved form](patches-and-sessions.md#note-clips).
 
 ## Performance view
 

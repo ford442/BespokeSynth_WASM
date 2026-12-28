@@ -120,7 +120,7 @@ namespace
     */
    void scrambleWireTypeIndices(std::vector<uint8_t>& wire)
    {
-      size_t pos = 4 + 4 + sizeof(uint64_t) + sizeof(uint32_t) + 1 + sizeof(float) + sizeof(GraphMusicScale);
+      size_t pos = 4 + 4 + 2 * sizeof(uint64_t) + sizeof(uint32_t) + 1 + sizeof(float) + sizeof(GraphMusicScale);
       const uint32_t typeCount = readAt<uint32_t>(wire, pos);
       pos += 4;
       std::map<int32_t, int32_t> remap;
@@ -145,6 +145,7 @@ namespace
       pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(SceneBank);
       pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(SceneTarget);
       pos += 4 + readAt<uint32_t>(wire, pos) * sizeof(float);
+      pos += 4; // no note clips
       pos += 3 + 9 * 4; // plan flags and scalars
       const uint32_t stepCount = readAt<uint32_t>(wire, pos);
       pos += 4;

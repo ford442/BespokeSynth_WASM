@@ -60,7 +60,7 @@ namespace bespoke
                                     int& outCount,
                                     const WasmPulseEvent* pulses,
                                     int pulseCount) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
 
          /** Beats between transport ticks for an `interval` choice; 0 for "none". */
          static double intervalBeats(int interval);

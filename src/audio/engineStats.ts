@@ -6,6 +6,8 @@ export interface EngineStats {
   planCompiles: number;
   /** Topology snapshots the canvas published (spawn, delete, cables, patch load). */
   publishCount: number;
+  /** Note clip edits, published without rebuilding the graph. */
+  clipPublishCount: number;
   /** Control changes sent to the engine as ParamChange instead of a publish. */
   paramChangesSent: number;
   generation: number;

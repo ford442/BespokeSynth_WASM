@@ -160,12 +160,13 @@ namespace bespoke
                          });
       }
 
-      void M185SequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool M185SequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          // The sounding note is kept: the first tick after Play ends it.
          auto& state = stateOf(runtimeState);
          state.stage = 0;
          state.tick = 0;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(M185SequencerModuleAdapter);

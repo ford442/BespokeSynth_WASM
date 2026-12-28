@@ -191,7 +191,7 @@ namespace bespoke
          }
       }
 
-      void NoteLooperModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool NoteLooperModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          auto& state = stateOf(runtimeState);
          for (int i = state.count - 1; i >= 0; --i)
@@ -205,6 +205,7 @@ namespace bespoke
             held = false;
          state.offs.rewind();
          state.playhead = 0.0;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(NoteLooperModuleAdapter);

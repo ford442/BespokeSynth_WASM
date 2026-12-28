@@ -8,6 +8,7 @@
  */
 
 #include "BespokeWasm/WasmModuleAdapter.h"
+#include <algorithm>
 
 namespace bespoke
 {
@@ -128,6 +129,57 @@ namespace bespoke
          node.paramOffset = offset;
          node.paramSize = size;
          snapshot.nodes.push_back(node);
+         return true;
+      }
+
+      namespace
+      {
+         /** Where the node's params hold its clip; null for a module that plays none. */
+         const NoteClip** clipSlotOf(AudioGraphSnapshot& graph, const AudioGraphNode& node)
+         {
+            const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().adapterAt(node.typeIndex);
+            void* params = graph.paramsFor(node);
+            return adapter && params ? adapter->clipSlot(params) : nullptr;
+         }
+      }
+
+      void bindNoteClips(AudioGraphSnapshot& graph)
+      {
+         for (const AudioGraphNode& node : graph.nodes)
+         {
+            const NoteClip** slot = clipSlotOf(graph, node);
+            if (!slot)
+               continue;
+            const auto entry = std::find_if(graph.noteClips.begin(), graph.noteClips.end(),
+                                            [&node](const GraphNoteClip& clip)
+                                            {
+                                               return clip.moduleId == node.id;
+                                            });
+            *slot = entry != graph.noteClips.end() ? entry->clip.get() : nullptr;
+         }
+      }
+
+      bool replaceNoteClip(AudioGraphSnapshot& graph, int moduleId, std::shared_ptr<const NoteClip> clip)
+      {
+         const auto& byModule = graph.processPlan.nodeIndexByModuleId;
+         const int index = moduleId >= 0 && static_cast<size_t>(moduleId) < byModule.size()
+                           ? byModule[static_cast<size_t>(moduleId)]
+                           : -1;
+         if (index < 0 || static_cast<size_t>(index) >= graph.nodes.size())
+            return false;
+         const NoteClip** slot = clipSlotOf(graph, graph.nodes[static_cast<size_t>(index)]);
+         if (!slot)
+            return false;
+         *slot = clip.get();
+         for (GraphNoteClip& entry : graph.noteClips)
+         {
+            if (entry.moduleId == moduleId)
+            {
+               entry.clip = std::move(clip);
+               return true;
+            }
+         }
+         graph.noteClips.push_back({ moduleId, std::move(clip) });
          return true;
       }
 

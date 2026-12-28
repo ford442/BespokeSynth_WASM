@@ -101,6 +101,7 @@ namespace bespoke
          mRuntimeSlots.clear();
          mFreeSlots.clear();
          mSlotIndexByModuleId.clear();
+         mEmitterNotes.clear();
          mNodeRuntime.clear();
          clearTapNotes();
          clearSignalTaps();
@@ -128,12 +129,27 @@ namespace bespoke
             if (runtime.slotIndex >= 0)
                mRuntimeSlots[static_cast<size_t>(runtime.slotIndex)].stamp = stamp;
          }
+         for (const EventSourcePlan& source : graph.processPlan.noteSourcePlans)
+         {
+            if (source.nodeIndex < 0 || static_cast<size_t>(source.nodeIndex) >= mNodeRuntime.size())
+               continue;
+            NodeRuntime& runtime = mNodeRuntime[static_cast<size_t>(source.nodeIndex)];
+            auto& open = mEmitterNotes[runtime.moduleId];
+            if (!open)
+               open = std::make_unique<EmitterNotes>();
+            open->stamp = stamp;
+            runtime.emitterNotes = open.get();
+         }
          // Modules that left the graph give their state back; an undo that restores one starts fresh.
          for (size_t i = 0; i < mRuntimeSlots.size(); ++i)
          {
             if (mRuntimeSlots[i].moduleId >= 0 && mRuntimeSlots[i].stamp != stamp)
                releaseSlot(static_cast<int>(i));
          }
+         std::erase_if(mEmitterNotes, [stamp](const auto& entry)
+                       {
+                          return entry.second->stamp != stamp;
+                       });
          assignTaps(graph);
          resolveSignalTaps();
 
@@ -330,7 +346,11 @@ namespace bespoke
             if (role != WasmAudioRole::NoteSource && role != WasmAudioRole::NoteProcessor &&
                 role != WasmAudioRole::PulseSource)
                continue;
-            adapter->stopRuntimeState(slot.data);
+            if (adapter->stopRuntimeState(slot.data))
+               continue;
+            const auto open = mEmitterNotes.find(slot.moduleId);
+            if (open != mEmitterNotes.end())
+               open->second->output.orphanAll();
          }
       }
 

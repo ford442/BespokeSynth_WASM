@@ -161,6 +161,12 @@ namespace bespoke
                                               if (SampleStore::instance().hasMissing())
                                                  bespoke_js_on_samples_missing();
                                            });
+         // Our own engine takes a new clip over with its next block; the worklet's has to be sent it.
+         state.canvas->setNoteClipListener([](const AudioGraphSnapshot&, int moduleId)
+                                           {
+                                              if (audioRemoteActive())
+                                                 notifyNoteClipChanged(moduleId);
+                                           });
          // Knob drags, MIDI CC and transport edits skip the publish: one queued change each.
          state.canvas->setParamSink([](const ParamChange& change)
                                     {

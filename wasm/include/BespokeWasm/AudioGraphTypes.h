@@ -7,9 +7,11 @@
 
 #pragma once
 
+#include "BespokeWasm/NoteClip.h"
 #include "BespokeWasm/PortTypes.h"
 #include "BespokeWasm/TuningTable.h"
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -186,6 +188,8 @@ namespace bespoke
           * rest, so a recall it triggers changes the other emitters from that very frame.
           */
          bool feedsScenes = false;
+         /** Processors: names the note cables that play, like PlanStep::noteSourceKey. */
+         uint32_t noteSourceKey = 0;
       };
 
       /** The Note and Pulse cables into one `snapshots` module (parallel to AudioGraphSnapshot::sceneBanks). */
@@ -331,6 +335,13 @@ namespace bespoke
          return a.moduleId != b.moduleId ? a.moduleId < b.moduleId : a.paramId < b.paramId;
       }
 
+      /** The clip `moduleId` plays. Its params point at it too (WasmModuleAdapter::clipSlot). */
+      struct GraphNoteClip
+      {
+         int32_t moduleId = -1;
+         std::shared_ptr<const NoteClip> clip;
+      };
+
       struct AudioGraphSnapshot
       {
          /**
@@ -339,6 +350,12 @@ namespace bespoke
           * recall or morph applies to it.
           */
          uint64_t generation = 0;
+         /**
+          * Generation of the publish that built the nodes and the plan. A snapshot that only replaces
+          * note clips has a new generation and this one's topology: the engine then swaps the clips
+          * and keeps everything else it has.
+          */
+         uint64_t topology = 0;
          /** Last ParamChange::seq reflected in paramArena; later queued changes still apply. */
          uint32_t paramSeq = 0;
          bool transportPlaying = false;
@@ -350,6 +367,7 @@ namespace bespoke
          std::vector<SceneBank> sceneBanks;
          std::vector<SceneTarget> sceneTargets;
          std::vector<float> sceneValues; // NaN: the slot does not hold that control
+         std::vector<GraphNoteClip> noteClips; // keeps the clips the params point at alive
          AudioProcessPlan processPlan;
 
          const void* paramsFor(const AudioGraphNode& node) const

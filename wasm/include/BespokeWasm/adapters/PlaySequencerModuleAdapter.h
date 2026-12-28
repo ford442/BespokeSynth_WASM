@@ -68,7 +68,7 @@ namespace bespoke
                            int& outCount) const override;
          /** data: 16 written masks then 16 erased masks, 8 little-endian bytes each. */
          void writeTapData(const void* runtimeState, const void* params, uint8_t* data) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
 
          /** Steps in the loop for the interval and measures choices (at most 64). */
          static int stepCount(const PlaySequencerParams& params);

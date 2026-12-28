@@ -64,6 +64,7 @@ class FakeEngine {
   inputActive = 0;
   midiCapture = 0;
   snapshots: Array<{ length: number; first: number; reset: number }> = [];
+  noteClips: number[][] = [];
   samples: Array<{ id: number; channels: number; frames: number; rate: number; pcm: number[]; generation: number }> =
     [];
   evicted: number[] = [];
@@ -117,6 +118,12 @@ class FakeEngine {
     const first = this.HEAPU8[ptr];
     if (first === 0xee) return -1;
     this.snapshots.push({ length, first, reset });
+    return 0;
+  }
+
+  _bespoke_audio_apply_note_clip(ptr: number, length: number): number {
+    if (this.HEAPU8[ptr] === 0xee) return -1;
+    this.noteClips.push(Array.from(this.HEAPU8.subarray(ptr, ptr + length)));
     return 0;
   }
 
@@ -457,6 +464,19 @@ proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array([0xee]).
 assert.deepEqual(proc.port.posted.at(-1), { type: 'error', message: 'bad snapshot' });
 assert.equal(render(proc, [quantum()[0]]), true);
 
+// A clip edit goes to the engine on its own: no snapshot is applied for it. A refused one is reported.
+{
+  const before = fake.snapshots.length;
+  proc.port.onmessage?.({ data: { type: 'noteClip', bytes: new Uint8Array([3, 1, 4, 1, 5]).buffer } });
+  assert.deepEqual(fake.noteClips, [[3, 1, 4, 1, 5]]);
+  assert.equal(fake.snapshots.length, before);
+  const posted = proc.port.posted.length;
+  proc.port.onmessage?.({ data: { type: 'noteClip', bytes: new Uint8Array([0xee]).buffer } });
+  assert.deepEqual(proc.port.posted.slice(posted), [{ type: 'error', message: 'bad snapshot' }]);
+  assert.equal(fake.noteClips.length, 1);
+  assert.equal(render(proc, [quantum()[0]]), true);
+}
+
 // A failed _malloc (0) must be reported, never written to address 0.
 {
   fake.failMalloc = true;
@@ -466,6 +486,8 @@ assert.equal(render(proc, [quantum()[0]]), true);
   proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array(1_000_000).buffer, reset: false } });
   assert.equal(fake.snapshots.length, before, 'no snapshot applied without staging memory');
   assert.equal(proc.port.posted.at(-1)?.type, 'error');
+  proc.port.onmessage?.({ data: { type: 'noteClip', bytes: new Uint8Array(1_000_000).buffer } });
+  assert.equal(fake.noteClips.length, 1, 'no clip applied without staging memory');
   proc.port.onmessage?.(chunk(9, 1, 1 << 20, 0, Array.from({ length: 1 << 17 }, () => 0)));
   assert.equal(fake.samples.length, sampleCount, 'no sample adopted without memory');
   assert.ok(

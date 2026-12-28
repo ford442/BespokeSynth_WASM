@@ -1,0 +1,231 @@
+/**
+ * BespokeSynth WASM - Canvas UI of the note clip player
+ */
+
+#include "BespokeWasm/modules/NoteClipModule.h"
+#include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/Theme.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace bespoke
+{
+   namespace wasm
+   {
+      namespace
+      {
+         constexpr float kPanelWidth = 220.0f;
+         constexpr float kRollHeight = 76.0f;
+         constexpr float kStatusHeight = 14.0f;
+         constexpr float kHeaderGap = 5.0f;
+         /** The roll is drawn on this grid, so a clip of any size is a bounded number of boxes. */
+         constexpr int kColumns = 200;
+         constexpr int kMaxRows = 38;
+         /** At least two octaves, so one note is not a solid block. */
+         constexpr int kMinPitches = 24;
+
+         Color faded(const Color& color, float alpha)
+         {
+            return Color(color.r, color.g, color.b, color.a * alpha);
+         }
+
+         void fillRect(Renderer2D& renderer, float x, float y, float w, float h, const Color& color)
+         {
+            renderer.fillColor(color);
+            renderer.rect(x, y, w, h);
+            renderer.fill();
+         }
+      }
+
+      NoteClipModule::NoteClipModule(int id, const WasmModuleAdapter& adapter)
+      : GridPanelModule(id, adapter, kPanelWidth, kRollHeight + kStatusHeight + kHeaderGap)
+      , mClip(makeNoteClip({}))
+      {
+      }
+
+      void NoteClipModule::setNoteClip(std::shared_ptr<const NoteClip> clip)
+      {
+         mClip = clip ? std::move(clip) : makeNoteClip({});
+      }
+
+      void NoteClipModule::setStringProperty(const std::string& name, const std::string& value)
+      {
+         NoteClip clip;
+         if (name == kNoteClipProperty && noteClipFromText(value, clip))
+            setNoteClip(makeNoteClip(std::move(clip)));
+      }
+
+      std::string NoteClipModule::getStringProperty(const std::string& name) const
+      {
+         if (name != kNoteClipProperty)
+            return {};
+         if (mTextRevision != mClip->revision)
+         {
+            mText = noteClipToText(*mClip);
+            mTextRevision = mClip->revision;
+         }
+         return mText;
+      }
+
+      bool NoteClipModule::absorbTap(const ModuleTap& tap)
+      {
+         std::memcpy(&mLive, tap.data, sizeof(mLive));
+         return false;
+      }
+
+      NoteClipState::Region NoteClipModule::region() const
+      {
+         NoteClipParams params;
+         params.start = getControlValue("start");
+         params.length = getControlValue("length");
+         return NoteClipModuleAdapter::regionOf(params, mClip.get());
+      }
+
+      double NoteClipModule::shownBeats() const
+      {
+         const NoteClipState::Region part = region();
+         return std::max(mClip->length, part.start + part.length);
+      }
+
+      double NoteClipModule::beatAt(float x) const
+      {
+         const double shown = shownBeats();
+         const double snap = shown > 64.0 ? kBeatsPerMeasure : (shown > 4.0 ? 1.0 : 0.25);
+         const double beat = shown * std::clamp(static_cast<double>(x / headerWidth()), 0.0, 1.0);
+         return std::round(beat / snap) * snap;
+      }
+
+      bool NoteClipModule::pressHeader(float x, float y)
+      {
+         if (y >= kRollHeight)
+            return false;
+         // A click plays all of the clip; the drag that may follow chooses a part.
+         setControlValue("start", 0.0f);
+         setControlValue("length", 0.0f);
+         mDragFrom = beatAt(x);
+         return true;
+      }
+
+      void NoteClipModule::dragHeader(float x, float y)
+      {
+         (void)y;
+         const double to = std::min(beatAt(x), mClip->length);
+         const double from = std::min(mDragFrom, mClip->length);
+         const bool part = to != from;
+         setControlValue("start", part ? static_cast<float>(std::min(from, to)) : 0.0f);
+         setControlValue("length", part ? static_cast<float>(std::fabs(to - from)) : 0.0f);
+      }
+
+      void NoteClipModule::layOutNotes()
+      {
+         const double shown = shownBeats();
+         if (mBarsRevision == mClip->revision && mBarsBeats == shown)
+            return;
+         mBarsRevision = mClip->revision;
+         mBarsBeats = shown;
+         mBars.clear();
+
+         int low = 127;
+         int high = 0;
+         for (const ClipNote& note : mClip->notes)
+         {
+            low = std::min<int>(low, note.pitch);
+            high = std::max<int>(high, note.pitch);
+         }
+         if (mClip->notes.empty())
+            low = high = 60;
+         const int pitches = std::max(kMinPitches, high - low + 1);
+         low = std::max(0, std::min(low, 127 - pitches + 1));
+         mRows = std::min(pitches, kMaxRows);
+
+         // The velocity in each cell; a cell where a note starts begins a box of its own.
+         std::vector<float> cells(static_cast<size_t>(mRows * kColumns), 0.0f);
+         std::vector<bool> starts(cells.size(), false);
+         const double perBeat = static_cast<double>(kColumns) / shown;
+         for (const ClipNote& note : mClip->notes)
+         {
+            const int row = mRows - 1 - (note.pitch - low) * mRows / pitches;
+            const int from = static_cast<int>(note.start * perBeat);
+            if (from >= kColumns)
+               break; // sorted: nothing further is in view
+            const int to = std::clamp(static_cast<int>(std::ceil(note.end() * perBeat)), from + 1, kColumns);
+            starts[static_cast<size_t>(row * kColumns + from)] = true;
+            for (int column = from; column < to; ++column)
+            {
+               float& cell = cells[static_cast<size_t>(row * kColumns + column)];
+               cell = std::max(cell, note.velocity);
+            }
+         }
+         for (int row = 0; row < mRows; ++row)
+         {
+            for (int column = 0; column < kColumns; ++column)
+            {
+               const size_t at = static_cast<size_t>(row * kColumns + column);
+               if (cells[at] <= 0.0f)
+                  continue;
+               if (starts[at] || column == 0 || cells[at - 1] <= 0.0f)
+                  mBars.push_back({ row, column, column + 1, cells[at] });
+               else
+                  mBars.back().to = column + 1;
+            }
+         }
+      }
+
+      void NoteClipModule::renderHeader(Renderer2D& renderer, float originX, float originY, float scale)
+      {
+         layOutNotes();
+         const float width = headerWidth() * scale;
+         const float height = kRollHeight * scale;
+         const double shown = mBarsBeats;
+         const auto xOf = [&](double beat)
+         {
+            return originX + width * static_cast<float>(std::clamp(beat / shown, 0.0, 1.0));
+         };
+
+         fillRect(renderer, originX, originY, width, height, UITheme::kBgDark);
+         const NoteClipState::Region part = region();
+         const float partFrom = xOf(part.start);
+         const float partTo = xOf(part.start + part.length);
+         fillRect(renderer, partFrom, originY, partTo - partFrom, height, UITheme::kBgElevated);
+
+         // Bar lines, thinned out so they stay apart in a long clip.
+         double every = kBeatsPerMeasure;
+         while (shown / every > 32.0)
+            every *= 2.0;
+         for (double beat = every; beat < shown; beat += every)
+            fillRect(renderer, xOf(beat), originY, 1.0f * scale, height, UITheme::kBgTrack);
+
+         const float columnWidth = width / static_cast<float>(kColumns);
+         const float rowHeight = height / static_cast<float>(mRows);
+         for (const Bar& bar : mBars)
+         {
+            const float x = originX + static_cast<float>(bar.from) * columnWidth;
+            // A hairline between two notes in a row at one pitch, where there is room for it.
+            const float w = static_cast<float>(bar.to - bar.from) * columnWidth;
+            const float gap = bar.to - bar.from > 2 ? 0.5f * scale : 0.0f;
+            const bool plays = x + w > partFrom && x < partTo;
+            const float strength = 0.35f + 0.65f * bar.velocity;
+            fillRect(renderer, x, originY + static_cast<float>(bar.row) * rowHeight, w - gap, rowHeight,
+                     faded(plays ? UITheme::kAccentAmber : UITheme::kTextSecondary, plays ? strength : 0.5f * strength));
+         }
+         if (mLive.phase == NoteClipTap::Playing || mLive.phase == NoteClipTap::Ending)
+            fillRect(renderer, xOf(static_cast<double>(mLive.position)), originY, 1.0f * scale, height, UITheme::kAccentCyan);
+
+         char status[96];
+         const char* phase = mLive.phase == NoteClipTap::Waiting ? "Waiting" : (mLive.phase == NoteClipTap::Ending ? "Ending" : "");
+         const int count = static_cast<int>(mClip->notes.size());
+         if (count == 0)
+            std::snprintf(status, sizeof(status), "Empty clip");
+         else
+            std::snprintf(status, sizeof(status), "%d note%s, %g beats%s%s", count, count == 1 ? "" : "s", mClip->length,
+                          *phase ? " - " : "", phase);
+         const float font = UITheme::kSmallFontSize * scale;
+         drawText(renderer, originX, textBaselineCentered(originY + height + 0.5f * kStatusHeight * scale, font), status,
+                  UITheme::kTextSecondary, font);
+      }
+
+   } // namespace wasm
+} // namespace bespoke

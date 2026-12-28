@@ -299,6 +299,43 @@ namespace bespoke
             uint32_t stamp = 0; // last prepareRuntimeStates that saw the module
          };
 
+         /**
+          * Notes that wait for their note-off. When it will not come any more (orphanAll), the engine
+          * sends one itself (endOrphans).
+          */
+         struct OpenNotes
+         {
+            static constexpr int kMaxNotes = 160; // every pitch at once, plus a few doubled by gestures
+
+            struct Note
+            {
+               int noteId = 0;
+               int16_t pitch = 0;
+               int8_t channel = 0;
+               int8_t port = 0;
+               bool orphaned = false;
+            };
+
+            void follow(const WasmNoteEvent& event, int port);
+            void orphanAll();
+            /** Writes note-offs at `beat` for up to `room` orphans to `out`; returns how many. */
+            int endOrphans(WasmNoteEvent* out, int room, double beat);
+
+            Note notes[kMaxNotes]{};
+            int count = 0;
+         };
+
+         /** The open notes of a note emitter. */
+         struct EmitterNotes
+         {
+            /** What a processor's input holds; orphaned when the cables it came through change. */
+            OpenNotes input;
+            uint32_t inputKey = 0; // those cables (EventSourcePlan::noteSourceKey)
+            /** What the emitter plays; orphaned when a stop makes the module forget it. */
+            OpenNotes output;
+            uint32_t stamp = 0; // last prepareRuntimeStates that saw the emitter
+         };
+
          struct NodeRuntime
          {
             int moduleId = -1;
@@ -306,6 +343,7 @@ namespace bespoke
             int slotIndex = -1; // into mRuntimeSlots; -1 when the adapter has no state
             int tapSlot = -1; // into mTapBus->taps; -1 when the module is not watched
             int signalHead = -1; // first of the node's signal taps (mSignalNext chains the rest)
+            EmitterNotes* emitterNotes = nullptr; // into mEmitterNotes; note emitters in the plan only
          };
 
          struct ParamSmoother
@@ -332,6 +370,8 @@ namespace bespoke
          /** Prepared runtime state of `node` (no allocation); false when it was never prepared. */
          bool preparedState(int nodeIndex, const AudioGraphNode& node, void*& state);
          void adoptSnapshot(const AudioGraphSnapshot& graph);
+         /** True when `graph` is the adopted one with other note clips: only those are taken over. */
+         bool adoptNoteClips(const AudioGraphSnapshot& graph);
          void drainParamQueue(const AudioGraphSnapshot& graph);
          void applyParamChange(const AudioGraphSnapshot& graph, const ParamChange& change, bool smooth);
          void advanceSmoothers(const AudioGraphSnapshot& graph, int numSamples, float sampleRate);
@@ -352,6 +392,7 @@ namespace bespoke
             int noteId = 0;
             int pitch = 0;
             int channel = 0;
+            int moduleId = -1; // the emitter that played it; -1: the performance
          };
 
          void destroySlot(RuntimeSlot& slot);
@@ -609,8 +650,19 @@ namespace bespoke
          /** `input` read `delay` frames late through the ring of plan input `inputIndex`. */
          void delayAudioInput(const Piece& piece, size_t inputIndex, int delay, int scratchIndex, WasmAudioInput& input);
 
-         void pushMidiOut(const WasmNoteEvent* notes, int count);
+         /** `moduleId`: the emitter whose notes they are (-1: the performance). */
+         void pushMidiOut(const WasmNoteEvent* notes, int count, int moduleId = -1);
          void flushMidiOutHeld();
+         void endMidiOutNote(const MidiOutGestureNote& note);
+         /** Ends the MIDI-out notes of emitters that `graph` no longer plays out. */
+         void releaseOrphanedMidiOut(const AudioGraphSnapshot& graph);
+         /** The open notes of the emitter at `nodeIndex`; null when it was never prepared. */
+         EmitterNotes* emitterNotes(int nodeIndex, int moduleId);
+         /** Puts the note-offs of notes whose cables are gone in front of a processor's input. */
+         void followInputNotes(const Piece& piece, EmitterNotes& open, uint32_t sourceKey,
+                               const WasmNoteEvent*& notes, int& count);
+         /** Puts the note-offs of notes the emitter forgot at a stop in front of what it plays now. */
+         void followOutputNotes(const Piece& piece, EmitterNotes& open, WasmNoteEvent* emitted, int& count);
          /** Planar slot: channel 0 at slot * 2 * block, channel 1 one block later. */
          float* audioSlotBuffer(int slot, int channel, int numSamples);
          int audioSlotChannels(int slot) const;
@@ -633,6 +685,7 @@ namespace bespoke
          std::vector<RuntimeSlot> mRuntimeSlots;
          std::vector<int> mFreeSlots; // released mRuntimeSlots indices, reused first
          std::unordered_map<int, int> mSlotIndexByModuleId;
+         std::unordered_map<int, std::unique_ptr<EmitterNotes>> mEmitterNotes; // by module id
          uint32_t mPrepareStamp = 0;
          size_t mRuntimeStateBytes = 0;
          std::vector<float> mAudioArena;
@@ -699,6 +752,7 @@ namespace bespoke
          bool mLiveParamsValid = false;
          const AudioGraphSnapshot* mAdoptedGraph = nullptr;
          uint64_t mAdoptedGeneration = 0;
+         uint64_t mAdoptedTopology = 0;
          uint32_t mAdoptedParamSeq = 0;
          bool mLivePlaying = false;
          float mLiveBpm = 120.0f;

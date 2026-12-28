@@ -98,12 +98,13 @@ namespace bespoke
          state.held.release(writer, block.beatEnd);
       }
 
-      void NoteHumanizerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool NoteHumanizerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          auto& state = stateOf(runtimeState);
          state.held.stop();
          for (double& beat : state.lastBeat)
             beat = 0.0;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(NoteHumanizerModuleAdapter);

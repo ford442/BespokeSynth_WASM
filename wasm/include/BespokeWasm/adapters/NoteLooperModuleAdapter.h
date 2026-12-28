@@ -75,7 +75,7 @@ namespace bespoke
                            int& outCount) const override;
          /** data: count, playhead, bars, 0, then (pitch, velocity, start, length) per note. */
          void writeTapData(const void* runtimeState, const void* params, uint8_t* data) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
       };
    } // namespace wasm
 } // namespace bespoke

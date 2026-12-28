@@ -10,5 +10,6 @@
   "feedback-loop": { "hash": "da60394d5620464f", "rmsDb": -15.78 },
   "generative": { "hash": "d172b48843635974", "rmsDb": -27.12 },
   "unison-pad": { "hash": "d0ba79df862bdea2", "rmsDb": -19.08 },
-  "live-set": { "hash": "4f1b039180861a10", "rmsDb": -20.94 }
+  "live-set": { "hash": "4f1b039180861a10", "rmsDb": -20.94 },
+  "note-clips": { "hash": "95567cb1195a06a3", "rmsDb": -15.60 }
 }

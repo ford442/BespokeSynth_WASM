@@ -18,7 +18,8 @@
  *   record   worklet -> take writer worker  while a take records: interleaved frames of the
  *                               master (L, R) and each armed stem (L, R), for
  *                               src/audio/processors/takeWriter.worker.js
- * Messages in: { type: 'snapshot', bytes, reset }, { type: 'sampleChunk', id, generation,
+ * Messages in: { type: 'snapshot', bytes, reset }, { type: 'noteClip', bytes } (one module's new
+ * notes, for the graph that plays already), { type: 'sampleChunk', id, generation,
  * channels, frames, rate, offset, pcm }, { type: 'evictSample', id }, { type: 'scriptChannel',
  * moduleId, ring, clock }, { type: 'recordStart', ring, stems } and { type: 'recordStop' }.
  * Messages out: { type: 'ready', abi }, { type: 'error', message }, { type: 'recordStarted',
@@ -315,22 +316,11 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     }
     const m = this._m;
     if (data.type === 'snapshot' && data.bytes) {
-      const bytes = new Uint8Array(data.bytes);
-      if (bytes.length > this._stagingBytes) {
-        if (this._stagingPtr) m._free(this._stagingPtr);
-        this._stagingBytes = Math.max(bytes.length, this._stagingBytes * 2, 4096);
-        this._stagingPtr = m._malloc(this._stagingBytes);
-        if (!this._stagingPtr) {
-          // A failed allocation returns 0; writing there would corrupt the heap.
-          this._stagingBytes = 0;
-          this.port.postMessage({ type: 'error', message: `out of memory staging a ${bytes.length}-byte snapshot` });
-          return;
-        }
-      }
-      m.HEAPU8.set(bytes, this._stagingPtr);
-      if (m._bespoke_audio_apply_snapshot(this._stagingPtr, bytes.length, data.reset ? 1 : 0) !== 0) {
-        this.port.postMessage({ type: 'error', message: m.UTF8ToString(m._bespoke_audio_last_error()) });
-      }
+      this._applyBytes(m, data.bytes, 'snapshot', (ptr, length) =>
+        m._bespoke_audio_apply_snapshot(ptr, length, data.reset ? 1 : 0),
+      );
+    } else if (data.type === 'noteClip' && data.bytes) {
+      this._applyBytes(m, data.bytes, 'note clip', (ptr, length) => m._bespoke_audio_apply_note_clip(ptr, length));
     } else if (data.type === 'sampleChunk' && data.pcm) {
       this._sampleChunk(m, data);
     } else if (data.type === 'evictSample') {
@@ -341,6 +331,26 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
       this._recordStart(m, data);
     } else if (data.type === 'recordStop') {
       this._recordStop(m, true);
+    }
+  }
+
+  /** Copies a message's bytes into this heap and hands them to `apply`, which returns 0 on success. */
+  _applyBytes(m, data, what, apply) {
+    const bytes = new Uint8Array(data);
+    if (bytes.length > this._stagingBytes) {
+      if (this._stagingPtr) m._free(this._stagingPtr);
+      this._stagingBytes = Math.max(bytes.length, this._stagingBytes * 2, 4096);
+      this._stagingPtr = m._malloc(this._stagingBytes);
+      if (!this._stagingPtr) {
+        // A failed allocation returns 0; writing there would corrupt the heap.
+        this._stagingBytes = 0;
+        this.port.postMessage({ type: 'error', message: `out of memory staging a ${bytes.length}-byte ${what}` });
+        return;
+      }
+    }
+    m.HEAPU8.set(bytes, this._stagingPtr);
+    if (apply(this._stagingPtr, bytes.length) !== 0) {
+      this.port.postMessage({ type: 'error', message: m.UTF8ToString(m._bespoke_audio_last_error()) });
     }
   }
 

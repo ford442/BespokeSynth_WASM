@@ -62,7 +62,7 @@ namespace bespoke
                                     int& outCount,
                                     const WasmPulseEvent* pulses,
                                     int pulseCount) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
 
          /**
           * Whether step `step` (0 .. steps-1) of a ring is a hit: `onsets` spread evenly over

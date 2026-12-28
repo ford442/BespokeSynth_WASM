@@ -137,10 +137,11 @@ namespace bespoke
          }
       }
 
-      void NoteStrummerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool NoteStrummerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          // Held keys stay: their releases must still find what is sounding.
          (void)runtimeState;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(NoteStrummerModuleAdapter);

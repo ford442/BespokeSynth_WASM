@@ -127,10 +127,11 @@ namespace bespoke
          }
       }
 
-      void UnstablePitchModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool UnstablePitchModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          // Held keys stay: a release is only passed on for a note this module knows is sounding.
          (void)runtimeState;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(UnstablePitchModuleAdapter);
