@@ -140,6 +140,8 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_encode_audio_graph(outLength: number): number;
     /** The graph as the canvas holds it now, for the export Worker. */
     _bespoke_encode_offline_graph(outLength: number): number;
+    /** Encodes the clip `moduleId` plays (0 when it plays none); the byte length goes to `outLength`. */
+    _bespoke_encode_note_clip(moduleId: number, outLength: number): number;
     /** out[0] channels, out[1] frames, out[2]/out[3] plane pointers; 0 when the looper holds nothing here. */
     _bespoke_get_looper_info(moduleId: number, out: number): number;
     _bespoke_get_sample_count(): number;
@@ -360,6 +362,8 @@ export interface BespokeAudioRemoteHooks {
     event(head: number, a: number, b: number, c: number): boolean;
     /** A snapshot was published; `reset` when a patch was loaded. */
     graphChanged(reset: boolean): void;
+    /** Only the clip `moduleId` plays changed. */
+    clipChanged(moduleId: number): void;
 }
 
 /**

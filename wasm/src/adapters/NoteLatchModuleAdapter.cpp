@@ -76,10 +76,11 @@ namespace bespoke
          }
       }
 
-      void NoteLatchModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool NoteLatchModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          // Latched notes stay latched: pressing one again must still release its voice.
          (void)runtimeState;
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(NoteLatchModuleAdapter);

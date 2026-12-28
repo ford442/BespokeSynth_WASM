@@ -325,6 +325,16 @@ polyrhythms~rows that each divide one bar into their own number of steps
 ~row*~the steps switched on in this row (click the cells)
 ~velocity~how hard the notes are played
 
+noteclip~plays a clip of notes in time with the transport: chords, any length, off the grid. notes at its input pass through
+~play~start or stop the clip, at the next launch point
+~loop~repeat the part between start and length; off plays it once
+~start~where in the clip playing begins, in beats (or drag across the notes)
+~length~how many beats are played or looped; 0 plays to the end of the clip
+~transpose~shifts every note of the clip, in semitones
+~swing~delays every second eighth or sixteenth, as the swing grid says
+~swingGrid~which notes the swing moves: eighths or sixteenths
+~launch~when a switch of Play takes effect: now, or on the next beat, bar, two bars or four bars
+
 notelooper~records the notes passing through and loops them over a number of bars
 ~bars~length of the loop, in bars
 ~write~while on, incoming notes are recorded into the loop

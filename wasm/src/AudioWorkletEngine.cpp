@@ -268,6 +268,24 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_apply_snapshot(const unsigned char* bytes
 }
 
 /**
+ * Applies the new notes of one module (encodeNoteClipUpdate bytes) to the graph that plays: nothing
+ * else of it changes, and no state is prepared. Bytes for another graph than this one are skipped,
+ * because a snapshot that has the clip is on its way. Returns 0, or -1 with bespoke_audio_last_error
+ * set.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_apply_note_clip(const unsigned char* bytes, int length)
+{
+   auto& w = worklet();
+   NoteClipUpdate update;
+   if (!decodeNoteClipUpdate(bytes, static_cast<size_t>(std::max(0, length)), update, w.lastError))
+      return -1;
+   if (w.graph && w.graph->topology == update.topology &&
+       replaceNoteClip(*w.graph, update.moduleId, std::move(update.clip)))
+      w.graph->generation = update.generation;
+   return 0;
+}
+
+/**
  * For an export (src/export/, in a plain Worker): takes a snapshot to render from beat 0 with a
  * silent input, after bespoke_audio_init and the sample adoptions. bespoke_audio_process then
  * renders consecutive blocks (blockFrame -1). Returns 0, or -1 with bespoke_audio_last_error set.

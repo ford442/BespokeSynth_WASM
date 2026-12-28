@@ -213,8 +213,13 @@ namespace bespoke
          using ModuleEdges = std::unordered_map<int, std::vector<int>>;
          using PortEdges = std::unordered_map<int, std::vector<std::pair<int, int>>>;
 
-         /** Names the note cables into `moduleId`, whatever their order; 0 without one. */
-         uint32_t noteSourceKeyOf(const PortEdges& noteInputsByDest, int moduleId)
+         /**
+          * Names the note cables into `moduleId` that something plays into, whatever their order; 0
+          * without a cable. A bypassed source counts as unplugged: its note-offs will not come.
+          */
+         uint32_t noteSourceKeyOf(const PortEdges& noteInputsByDest,
+                                  const std::unordered_map<int, int>& noteScratchByModuleId,
+                                  int moduleId)
          {
             const auto inputs = noteInputsByDest.find(moduleId);
             if (inputs == noteInputsByDest.end())
@@ -222,6 +227,8 @@ namespace bespoke
             uint32_t key = 0;
             for (const auto& [sourceId, sourcePort] : inputs->second)
             {
+               if (noteScratchByModuleId.count(sourceId) == 0)
+                  continue;
                uint32_t hash = (static_cast<uint32_t>(sourceId) * 31u + static_cast<uint32_t>(sourcePort) + 1u) * 2654435761u;
                hash ^= hash >> 15;
                key += hash * 2246822519u;
@@ -796,6 +803,7 @@ namespace bespoke
             sourcePlan.nodeIndex = plan.noteSourceNodeIndices[static_cast<size_t>(slot)];
             const auto& node = snapshot.nodes[static_cast<size_t>(sourcePlan.nodeIndex)];
             sourcePlan.isProcessor = noteProcessorIds.count(node.id) != 0;
+            sourcePlan.noteSourceKey = noteSourceKeyOf(noteInputsByDest, noteScratchByModuleId, node.id);
 
             if (sourcePlan.isProcessor)
             {
@@ -1008,7 +1016,7 @@ namespace bespoke
             }
 
             fillNoteScratchSlots(step.noteSources, step.hasNoteCable, moduleId);
-            step.noteSourceKey = noteSourceKeyOf(noteInputsByDest, moduleId);
+            step.noteSourceKey = noteSourceKeyOf(noteInputsByDest, noteScratchByModuleId, moduleId);
             fillPulseScratchSlots(step.pulseSources, step.hasPulseCable, moduleId, -1);
 
             if (step.kind == PlanStepKind::Modulation)

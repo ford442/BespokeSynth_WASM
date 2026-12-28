@@ -82,7 +82,8 @@ namespace bespoke
             mLiveBpm = graph.transportBPM;
             return;
          }
-         if (mAdoptedGraph == &graph && mAdoptedGeneration == graph.generation && mLiveParamsValid)
+         const bool adopted = mAdoptedGraph == &graph && mAdoptedGeneration == graph.generation && mLiveParamsValid;
+         if (adopted || adoptNoteClips(graph))
          {
             if (!mScenesReady && !mSceneBanks.empty())
                adoptScenes(graph, false); // the same graph was prepared again
@@ -91,7 +92,9 @@ namespace bespoke
 
          mAdoptedGraph = &graph;
          mAdoptedGeneration = graph.generation;
+         mAdoptedTopology = graph.topology;
          mAdoptedParamSeq = graph.paramSeq;
+         releaseOrphanedMidiOut(graph);
          mLivePlaying = graph.transportPlaying;
          mLiveBpm = graph.transportBPM;
          for (auto& smoother : mScratch->smoothers)
@@ -124,6 +127,31 @@ namespace bespoke
             if (seqAfter(change.seq, mAdoptedParamSeq))
                applyParamChange(graph, change, false);
          }
+      }
+
+      bool AudioGraphEngine::adoptNoteClips(const AudioGraphSnapshot& graph)
+      {
+         if (!mLiveParamsValid || graph.topology == 0 || graph.topology != mAdoptedTopology ||
+             graph.paramArena.size() != mLiveParams.size())
+            return false;
+         // The live params stay: they hold the queued changes, and glides under way go on.
+         auto& registry = WasmModuleAdapterRegistry::instance();
+         const auto& byModule = graph.processPlan.nodeIndexByModuleId;
+         for (const GraphNoteClip& entry : graph.noteClips)
+         {
+            if (entry.moduleId < 0 || static_cast<size_t>(entry.moduleId) >= byModule.size() ||
+                byModule[static_cast<size_t>(entry.moduleId)] < 0)
+               continue;
+            const AudioGraphNode& node = graph.nodes[static_cast<size_t>(byModule[static_cast<size_t>(entry.moduleId)])];
+            const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
+            void* params = writableLiveParamsFor(graph, node);
+            const NoteClip** slot = adapter && params ? adapter->clipSlot(params) : nullptr;
+            if (slot)
+               *slot = entry.clip.get();
+         }
+         mAdoptedGraph = &graph;
+         mAdoptedGeneration = graph.generation;
+         return true;
       }
 
       void AudioGraphEngine::drainParamQueue(const AudioGraphSnapshot& graph)

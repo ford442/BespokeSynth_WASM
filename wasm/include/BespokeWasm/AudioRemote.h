@@ -32,6 +32,8 @@ namespace bespoke
 
       /** Snapshot listener, remote mode: the host encodes and posts the latest graph. */
       void notifyAudioGraphPublished();
+      /** Note clip listener, remote mode: the host encodes and posts that module's clip. */
+      void notifyNoteClipChanged(int moduleId);
       /** Patch swap, remote mode: the worklet resets clock and state with the next graph. */
       void notifyAudioGraphReset();
 

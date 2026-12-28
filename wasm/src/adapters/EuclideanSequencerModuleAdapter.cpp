@@ -112,9 +112,10 @@ namespace bespoke
          releaseBlock(writer, state.offs, beatEnd);
       }
 
-      void EuclideanSequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool EuclideanSequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          stateOf(runtimeState).offs.rewind();
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(EuclideanSequencerModuleAdapter);

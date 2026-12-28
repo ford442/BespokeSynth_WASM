@@ -310,6 +310,11 @@ namespace bespoke
          auto it = mModules.find(moduleId);
          if (it == mModules.end())
             return false;
+         if (name == kNoteClipProperty && it->second->noteClip())
+         {
+            NoteClip clip;
+            return noteClipFromText(value, clip) && setNoteClipLocked(moduleId, std::move(clip), recordUndo);
+         }
          std::string before = it->second->getStringProperty(name);
          it->second->setStringProperty(name, value);
          // Compare what the module kept, not what was asked for: it may normalize the text.

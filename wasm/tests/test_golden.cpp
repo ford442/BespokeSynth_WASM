@@ -38,6 +38,8 @@ namespace
       { "every-dsp", "/golden/every-dsp.json" },
       // Three fingers on an MPE controller (#159): a swell, a glide into vibrato, a slide up the key.
       { "mpe-gesture", "/golden/mpe-gesture.json", "/golden/mpe-gesture.notes" },
+      // Two note clips (#174): a swung, transposed loop inside a clip, and the whole clip played once.
+      { "note-clip", "/golden/note-clip.json" },
    };
 
    bool readText(const char* path, std::string& out)

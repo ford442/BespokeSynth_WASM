@@ -24,7 +24,7 @@ namespace bespoke
    namespace wasm
    {
       /** Bumped whenever the encoded layout changes. Both modules must agree. */
-      constexpr uint32_t kAudioGraphWireVersion = 9;
+      constexpr uint32_t kAudioGraphWireVersion = 10;
 
       /**
        * Version plus the sizes of every struct copied verbatim, so a stale cached
@@ -45,6 +45,20 @@ namespace bespoke
                                     size_t length,
                                     AudioGraphSnapshot& graph,
                                     std::string& error);
+
+      /** One module's new note clip, for an engine that already has the rest of the graph. */
+      struct NoteClipUpdate
+      {
+         uint64_t topology = 0; // the graph it belongs to (AudioGraphSnapshot::topology)
+         uint64_t generation = 0; // of the snapshot with this clip
+         int32_t moduleId = -1;
+         std::shared_ptr<const NoteClip> clip;
+      };
+
+      /** Writes the clip of `moduleId` in `graph` to `out` (cleared first); false when it has none. */
+      bool encodeNoteClipUpdate(const AudioGraphSnapshot& graph, int moduleId, std::vector<uint8_t>& out);
+      /** Reads and checks those bytes; false, with `error` set, when they are not a sound clip of this build. */
+      bool decodeNoteClipUpdate(const uint8_t* bytes, size_t length, NoteClipUpdate& update, std::string& error);
 
    } // namespace wasm
 } // namespace bespoke

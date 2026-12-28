@@ -9,8 +9,10 @@
 
 #include "BespokeWasm/ModuleTaps.h"
 #include "BespokeWasm/ModuleTypes.h"
+#include "BespokeWasm/NoteClip.h"
 #include "BespokeWasm/Renderer2D.h"
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -95,6 +97,14 @@ namespace bespoke
             return {};
          }
          virtual std::vector<std::string> stringPropertyNames() const { return {}; }
+
+         /**
+          * The clip a module that plays one holds, never null then; null for every other module. The
+          * canvas replaces it whole (ModuleCanvas::setModuleNoteClip) and saves it as the string
+          * property kNoteClipProperty.
+          */
+         virtual std::shared_ptr<const NoteClip> noteClip() const { return nullptr; }
+         virtual void setNoteClip(std::shared_ptr<const NoteClip> clip) { (void)clip; }
 
          /**
           * Serialized control under a world-space point ("" when none). Used by

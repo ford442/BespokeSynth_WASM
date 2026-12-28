@@ -181,13 +181,14 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_engine_stats_json(void)
    const auto snapshot = state.canvas ? state.canvas->getAudioGraphSnapshot() : nullptr;
    const int graphLatency = snapshot ? snapshot->processPlan.outputLatency : 0;
    snprintf(json, sizeof(json),
-            "{\"planCompiles\":%llu,\"publishCount\":%llu,\"paramChangesSent\":%llu,\"generation\":%llu,"
+            "{\"planCompiles\":%llu,\"publishCount\":%llu,\"clipPublishCount\":%llu,\"paramChangesSent\":%llu,\"generation\":%llu,"
             "\"paramSeq\":%u,\"remote\":%s,\"prepareCount\":%llu,\"adoptCount\":%llu,"
             "\"paramChangesApplied\":%llu,\"paramChangesDropped\":%llu,\"paramChangesStale\":%llu,"
             "\"skippedNodes\":%llu,\"residentBytes\":%llu,\"resourceBudget\":%llu,\"graphLatencyFrames\":%d,"
             "\"runtimeStateBytes\":%llu}",
             static_cast<unsigned long long>(audioPlanCompileCount()),
             static_cast<unsigned long long>(canvas.publishCount),
+            static_cast<unsigned long long>(canvas.clipPublishCount),
             static_cast<unsigned long long>(canvas.paramChangesSent),
             static_cast<unsigned long long>(canvas.generation), canvas.paramSeq,
             state.remoteAudioActive ? "true" : "false", static_cast<unsigned long long>(engine.prepareCount),
@@ -287,6 +288,24 @@ EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_encode_audio_graph(int* outLen
    if (state.canvas)
    {
       encodeAudioGraphSnapshot(state.canvas->liveAudioGraphSnapshot(), gEncodedGraph);
+   }
+   if (outLength)
+      *outLength = static_cast<int>(gEncodedGraph.size());
+   return gEncodedGraph.empty() ? nullptr : gEncodedGraph.data();
+}
+
+/**
+ * Encodes the clip `moduleId` plays, for bespoke_audio_apply_note_clip. Same buffer as
+ * bespoke_encode_audio_graph; null when the module plays none.
+ */
+EMSCRIPTEN_KEEPALIVE const unsigned char* bespoke_encode_note_clip(int moduleId, int* outLength)
+{
+   auto& state = runtimeState();
+   gEncodedGraph.clear();
+   if (const auto graph = state.canvas ? state.canvas->getAudioGraphSnapshot() : nullptr)
+   {
+      if (!encodeNoteClipUpdate(*graph, moduleId, gEncodedGraph))
+         gEncodedGraph.clear();
    }
    if (outLength)
       *outLength = static_cast<int>(gEncodedGraph.size());

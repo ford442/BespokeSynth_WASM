@@ -221,6 +221,18 @@ export function createPublicApi(app: BespokeSynthApp) {
       const mod = app.getModule();
       return mod ? readJson<Record<string, number | string>>(mod, mod._bespoke_get_module_info_json(moduleId), {}) : {};
     },
+    /** A `noteclip` module's notes as the patch saves them: {"length":beats,"notes":[[start,length,pitch,velocity],...]}. */
+    getNoteClip: (moduleId: number) => {
+      const mod = app.getModule();
+      if (!mod) return '';
+      return withCStrings(mod, ['clip'], (ptr) => readCString(mod, mod._bespoke_get_module_string(moduleId, ptr)));
+    },
+    /** Replaces the clip (one undo step) without interrupting what plays; false for text that is no clip. */
+    setNoteClip: (moduleId: number, clip: string) => {
+      const mod = app.getModule();
+      if (!mod) return false;
+      return withCStrings(mod, ['clip', clip], (key, text) => mod._bespoke_set_module_string(moduleId, key, text)) === 1;
+    },
     /** A control's box in CSS pixels relative to the canvas; null when the module shows none. */
     getControlRect: (moduleId: number, name: string) => {
       const mod = app.getModule();

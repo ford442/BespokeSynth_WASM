@@ -60,7 +60,7 @@ namespace bespoke
                                     int& outCount,
                                     const WasmPulseEvent* pulses,
                                     int pulseCount) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
 
          /** Beats a step's note lasts on a ring of `length` steps. */
          static double noteBeats(int length);

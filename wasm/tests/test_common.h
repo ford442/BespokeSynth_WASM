@@ -147,6 +147,8 @@ void test_feedback();
 void test_stems();
 void test_signal_taps();
 void test_param_ramps();
+void test_note_clip();
+void test_note_clip_graph();
 void test_snapshots();
 void test_latency();
 void test_sound_quality();

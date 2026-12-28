@@ -96,9 +96,10 @@ namespace bespoke
          releaseBlock(writer, state.offs, beatEnd);
       }
 
-      void SliderSequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool SliderSequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          stateOf(runtimeState).offs.rewind();
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(SliderSequencerModuleAdapter);

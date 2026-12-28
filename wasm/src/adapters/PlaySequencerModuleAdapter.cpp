@@ -236,13 +236,14 @@ namespace bespoke
          }
       }
 
-      void PlaySequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool PlaySequencerModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          auto& state = stateOf(runtimeState);
          // Sustaining lanes stay, so their releases still go out after Play.
          for (int lane = 0; lane < kPlaySequencerLanes; ++lane)
             state.pending[lane] = 0.0f;
          state.offs.rewind();
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(PlaySequencerModuleAdapter);

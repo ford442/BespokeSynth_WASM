@@ -21,6 +21,7 @@ namespace bespoke
       namespace
       {
          constexpr uint32_t kMagic = 0x41475342u; // "BSGA"
+         constexpr uint32_t kClipMagic = 0x43475342u; // "BSGC"
 
          static_assert(std::is_trivially_copyable<AudioGraphNode>::value, "AudioGraphNode is copied verbatim");
          static_assert(std::is_trivially_copyable<AudioGraphConnection>::value, "AudioGraphConnection is copied verbatim");
@@ -33,6 +34,7 @@ namespace bespoke
          static_assert(std::is_trivially_copyable<SceneBank>::value, "SceneBank is copied verbatim");
          static_assert(std::is_trivially_copyable<SceneTarget>::value, "SceneTarget is copied verbatim");
          static_assert(std::is_trivially_copyable<SceneSourcePlan>::value, "SceneSourcePlan is copied verbatim");
+         static_assert(std::is_trivially_copyable<NoteExpression>::value, "NoteExpression is copied verbatim");
 
          class Writer
          {
@@ -137,6 +139,27 @@ namespace bespoke
             size_t mPos = 0;
             bool mOk = true;
          };
+
+         void writeNoteClip(Writer& w, const NoteClip& clip)
+         {
+            w.value(clip.revision);
+            w.value(clip.length);
+            w.value(clip.maxNoteLength);
+            w.array(clip.notes);
+            w.array(clip.expressions);
+         }
+
+         /** Null unless the bytes are a clip as makeNoteClip leaves it: the player searches the notes. */
+         std::shared_ptr<const NoteClip> readNoteClip(Reader& r)
+         {
+            auto clip = std::make_shared<NoteClip>();
+            r.value(clip->revision);
+            r.value(clip->length);
+            r.value(clip->maxNoteLength);
+            r.array(clip->notes);
+            r.array(clip->expressions);
+            return r.ok() && clip->revision != 0 && noteClipIsNormal(*clip) ? clip : nullptr;
+         }
 
          bool rangeOk(PlanRange range, size_t listSize)
          {
@@ -303,6 +326,8 @@ namespace bespoke
          hash = mixAbi(hash, sizeof(SceneBank));
          hash = mixAbi(hash, sizeof(SceneTarget));
          hash = mixAbi(hash, sizeof(SceneSourcePlan));
+         hash = mixAbi(hash, sizeof(ClipNote));
+         hash = mixAbi(hash, sizeof(NoteExpression));
          return hash;
       }
 
@@ -313,6 +338,7 @@ namespace bespoke
          w.value(kMagic);
          w.value(audioGraphWireAbi());
          w.value(graph.generation);
+         w.value(graph.topology);
          w.value(graph.paramSeq);
 
          w.value(static_cast<uint8_t>(graph.transportPlaying ? 1 : 0));
@@ -342,6 +368,12 @@ namespace bespoke
          w.array(graph.sceneBanks);
          w.array(graph.sceneTargets);
          w.array(graph.sceneValues);
+         w.value(static_cast<uint32_t>(graph.noteClips.size()));
+         for (const GraphNoteClip& entry : graph.noteClips)
+         {
+            w.value(entry.moduleId);
+            writeNoteClip(w, *entry.clip);
+         }
 
          const AudioProcessPlan& plan = graph.processPlan;
          w.value(static_cast<uint8_t>(plan.valid ? 1 : 0));
@@ -406,6 +438,7 @@ namespace bespoke
 
          AudioGraphSnapshot decoded;
          r.value(decoded.generation);
+         r.value(decoded.topology);
          r.value(decoded.paramSeq);
          uint8_t playing = 0;
          r.value(playing);
@@ -437,6 +470,20 @@ namespace bespoke
          r.array(decoded.sceneBanks);
          r.array(decoded.sceneTargets);
          r.array(decoded.sceneValues);
+         uint32_t clipCount = 0;
+         r.value(clipCount);
+         for (uint32_t i = 0; i < clipCount && r.ok(); ++i)
+         {
+            GraphNoteClip entry;
+            r.value(entry.moduleId);
+            entry.clip = readNoteClip(r);
+            if (r.ok() && !entry.clip)
+            {
+               error = "malformed note clip in audio graph snapshot";
+               return false;
+            }
+            decoded.noteClips.push_back(std::move(entry));
+         }
 
          AudioProcessPlan& plan = decoded.processPlan;
          uint8_t valid = 0;
@@ -520,6 +567,7 @@ namespace bespoke
             if (void* params = decoded.paramsFor(node))
                adapter->rebindParams(node.id, params);
          }
+         bindNoteClips(decoded);
          for (auto& step : plan.steps)
             step.typeIndex = mapType(step.typeIndex);
          if (!planIsWellFormed(decoded))
@@ -529,6 +577,51 @@ namespace bespoke
          }
 
          graph = std::move(decoded);
+         return true;
+      }
+
+      bool encodeNoteClipUpdate(const AudioGraphSnapshot& graph, int moduleId, std::vector<uint8_t>& out)
+      {
+         out.clear();
+         for (const GraphNoteClip& entry : graph.noteClips)
+         {
+            if (entry.moduleId != moduleId)
+               continue;
+            Writer w(out);
+            w.value(kClipMagic);
+            w.value(audioGraphWireAbi());
+            w.value(graph.topology);
+            w.value(graph.generation);
+            w.value(entry.moduleId);
+            writeNoteClip(w, *entry.clip);
+            return true;
+         }
+         return false;
+      }
+
+      bool decodeNoteClipUpdate(const uint8_t* bytes, size_t length, NoteClipUpdate& update, std::string& error)
+      {
+         Reader r(bytes, bytes ? length : 0);
+         uint32_t magic = 0;
+         uint32_t abi = 0;
+         NoteClipUpdate decoded;
+         r.value(magic);
+         r.value(abi);
+         r.value(decoded.topology);
+         r.value(decoded.generation);
+         r.value(decoded.moduleId);
+         if (!r.ok() || magic != kClipMagic || abi != audioGraphWireAbi())
+         {
+            error = "not a note clip update of this build";
+            return false;
+         }
+         decoded.clip = readNoteClip(r);
+         if (!decoded.clip)
+         {
+            error = "malformed note clip update";
+            return false;
+         }
+         update = std::move(decoded);
          return true;
       }
 

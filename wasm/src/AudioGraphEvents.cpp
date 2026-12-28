@@ -146,6 +146,98 @@ namespace bespoke
          }
       }
 
+      void AudioGraphEngine::OpenNotes::follow(const WasmNoteEvent& event, int port)
+      {
+         if (isExpressionEvent(event) || isPitchBendEvent(event))
+            return;
+         int index = 0;
+         while (index < count && (notes[index].pitch != event.pitch || notes[index].noteId != event.noteId ||
+                                  notes[index].channel != event.channel || notes[index].port != port))
+            ++index;
+         if (event.isNoteOn && index < kMaxNotes)
+         {
+            notes[index] = { event.noteId, static_cast<int16_t>(event.pitch), static_cast<int8_t>(event.channel),
+                             static_cast<int8_t>(port) };
+            count = std::max(count, index + 1);
+         }
+         else if (!event.isNoteOn && index < count)
+         {
+            notes[index] = notes[--count];
+         }
+      }
+
+      void AudioGraphEngine::OpenNotes::orphanAll()
+      {
+         for (int i = 0; i < count; ++i)
+            notes[i].orphaned = true;
+      }
+
+      int AudioGraphEngine::OpenNotes::endOrphans(WasmNoteEvent* out, int room, double beat)
+      {
+         int ended = 0;
+         for (int i = 0; i < count && ended < room;)
+         {
+            if (!notes[i].orphaned)
+            {
+               ++i;
+               continue;
+            }
+            WasmNoteEvent& off = out[ended++];
+            off = WasmNoteEvent{};
+            off.pitch = notes[i].pitch;
+            off.channel = notes[i].channel;
+            off.outputPort = notes[i].port;
+            off.noteId = notes[i].noteId;
+            off.timeBeats = beat;
+            notes[i] = notes[--count];
+         }
+         return ended;
+      }
+
+      AudioGraphEngine::EmitterNotes* AudioGraphEngine::emitterNotes(int nodeIndex, int moduleId)
+      {
+         if (static_cast<size_t>(nodeIndex) >= mNodeRuntime.size())
+            return nullptr;
+         const NodeRuntime& runtime = mNodeRuntime[static_cast<size_t>(nodeIndex)];
+         return runtime.moduleId == moduleId ? runtime.emitterNotes : nullptr;
+      }
+
+      void AudioGraphEngine::followInputNotes(const Piece& piece,
+                                              EmitterNotes& open,
+                                              uint32_t sourceKey,
+                                              const WasmNoteEvent*& notes,
+                                              int& count)
+      {
+         if (sourceKey != open.inputKey)
+         {
+            open.inputKey = sourceKey;
+            open.input.orphanAll();
+         }
+         // What does not fit beside this piece's own notes goes out with the next.
+         auto& merged = mScratch->endedNotes;
+         const int ended = open.input.endOrphans(merged.data(), kMaxNoteEventsPerBlock - count, piece.beatStart);
+         for (int n = 0; n < count; ++n)
+            open.input.follow(notes[n], 0);
+         if (ended == 0)
+            return;
+         std::copy_n(notes, count, merged.begin() + ended);
+         notes = merged.data();
+         count += ended;
+      }
+
+      void AudioGraphEngine::followOutputNotes(const Piece& piece, EmitterNotes& open, WasmNoteEvent* emitted, int& count)
+      {
+         auto& endings = mScratch->endedNotes;
+         const int ended = open.output.endOrphans(endings.data(), kMaxNoteEventsPerBlock - count, piece.beatStart);
+         for (int n = 0; n < count; ++n)
+            open.output.follow(emitted[n], emitted[n].outputPort);
+         if (ended == 0)
+            return;
+         std::copy_backward(emitted, emitted + count, emitted + count + ended);
+         std::copy_n(endings.data(), ended, emitted);
+         count += ended;
+      }
+
       void AudioGraphEngine::runPulseSources(const Piece& whole, const Piece& piece, bool feeders)
       {
          const AudioGraphSnapshot& graph = piece.graph;
@@ -214,6 +306,7 @@ namespace bespoke
             WasmNoteEvent* emitted = noteSourceEvents(seqSlot);
             int& noteCount = mNoteSourceCounts[static_cast<size_t>(seqSlot)];
             noteCount = 0;
+            EmitterNotes* open = emitterNotes(sourcePlan.nodeIndex, node.id);
 
             if (sourcePlan.isProcessor)
             {
@@ -227,6 +320,8 @@ namespace bespoke
                block.hasNoteCable = sourcePlan.hasNoteCable;
                block.scale = &graph.musicScale;
                notesFor(piece, sourcePlan.hasNoteCable, sourcePlan.noteSources, seqSlot, block.notes, block.noteCount);
+               if (open)
+                  followInputNotes(piece, *open, sourcePlan.noteSourceKey, block.notes, block.noteCount);
                adapter->processNotes(state, paramsForPiece(piece, sourcePlan.nodeIndex, node, *adapter, nullptr), block,
                                      emitted, kMaxNoteEventsPerBlock, noteCount);
             }
@@ -263,9 +358,11 @@ namespace bespoke
                noteCount = static_cast<int>(std::remove_if(emitted, emitted + noteCount, startsNote) - emitted);
             }
 
-            stampNoteFrames(whole, piece, emitted, noteCount);
             if (adapter->quantizesNotesToScale())
                quantizeNotes(graph, emitted, noteCount);
+            if (open)
+               followOutputNotes(piece, *open, emitted, noteCount);
+            stampNoteFrames(whole, piece, emitted, noteCount);
             if (adapter->tapKind() == WasmTapKind::Notes)
                captureNoteTap(sourcePlan.nodeIndex, node.id, emitted, noteCount);
             else if (adapter->tapKind() == WasmTapKind::Data)
@@ -280,7 +377,7 @@ namespace bespoke
                                   adapter->tapPhase(state, liveParamsFor(graph, node), piece.beatEnd));
             }
             if (sourcePlan.reportsToMidiOut)
-               pushMidiOut(emitted, noteCount);
+               pushMidiOut(emitted, noteCount, node.id);
          }
       }
 
@@ -311,7 +408,7 @@ namespace bespoke
          return count;
       }
 
-      void AudioGraphEngine::pushMidiOut(const WasmNoteEvent* notes, int count)
+      void AudioGraphEngine::pushMidiOut(const WasmNoteEvent* notes, int count, int moduleId)
       {
          if (!notes || count <= 0 || !mMidiOutCapture.load(std::memory_order_relaxed))
             return;
@@ -344,7 +441,7 @@ namespace bespoke
                }
                if (note.isNoteOn)
                {
-                  gestures[static_cast<size_t>(index)] = { note.noteId, note.pitch, note.channel & 0x0f };
+                  gestures[static_cast<size_t>(index)] = { note.noteId, note.pitch, note.channel & 0x0f, moduleId };
                   mMidiOutGestureCount = std::max(mMidiOutGestureCount, index + 1);
                }
                else if (index < mMidiOutGestureCount)
@@ -358,7 +455,10 @@ namespace bespoke
                const uint16_t channelBit = static_cast<uint16_t>(1u << channel);
                uint16_t& held = mScratch->midiOutHeld[static_cast<size_t>(note.pitch)];
                if (note.isNoteOn)
+               {
                   held = static_cast<uint16_t>(held | channelBit);
+                  mScratch->midiOutOwner[static_cast<size_t>(note.pitch * 16 + channel)] = moduleId;
+               }
                else
                   held = static_cast<uint16_t>(held & ~channelBit);
             }
@@ -378,25 +478,56 @@ namespace bespoke
             {
                if ((mScratch->midiOutHeld[static_cast<size_t>(pitch)] & (1u << channel)) == 0)
                   continue;
-               WasmNoteEvent off;
-               off.pitch = pitch;
-               off.velocity = 0.0f;
-               off.isNoteOn = false;
-               off.channel = channel;
-               pushMidiOut(&off, 1);
+               endMidiOutNote({ 0, pitch, channel });
             }
          }
          // From the end: a released note's place is taken by the last one.
          for (int i = mMidiOutGestureCount - 1; i >= 0; --i)
+            endMidiOutNote(mScratch->midiOutGestures[static_cast<size_t>(i)]);
+      }
+
+      void AudioGraphEngine::endMidiOutNote(const MidiOutGestureNote& note)
+      {
+         WasmNoteEvent off;
+         off.pitch = note.pitch;
+         off.velocity = 0.0f;
+         off.isNoteOn = false;
+         off.channel = note.channel;
+         off.noteId = note.noteId;
+         pushMidiOut(&off, 1);
+      }
+
+      void AudioGraphEngine::releaseOrphanedMidiOut(const AudioGraphSnapshot& graph)
+      {
+         if (!mMidiOutCapture.load(std::memory_order_relaxed))
+            return;
+         const AudioProcessPlan& plan = graph.processPlan;
+         const auto playsOut = [&graph, &plan](int moduleId)
          {
-            const MidiOutGestureNote held = mScratch->midiOutGestures[static_cast<size_t>(i)];
-            WasmNoteEvent off;
-            off.pitch = held.pitch;
-            off.velocity = 0.0f;
-            off.isNoteOn = false;
-            off.channel = held.channel;
-            off.noteId = held.noteId;
-            pushMidiOut(&off, 1);
+            if (moduleId < 0)
+               return !plan.performanceNotesProcessed;
+            return std::any_of(plan.noteSourcePlans.begin(), plan.noteSourcePlans.end(),
+                               [&graph, moduleId](const EventSourcePlan& source)
+                               {
+                                  return source.reportsToMidiOut && source.nodeIndex >= 0 &&
+                                         graph.nodes[static_cast<size_t>(source.nodeIndex)].id == moduleId;
+                               });
+         };
+         for (int pitch = 0; pitch < 128; ++pitch)
+         {
+            const uint16_t held = mScratch->midiOutHeld[static_cast<size_t>(pitch)];
+            for (int channel = 0; held != 0 && channel < 16; ++channel)
+            {
+               if ((held & (1u << channel)) != 0 &&
+                   !playsOut(mScratch->midiOutOwner[static_cast<size_t>(pitch * 16 + channel)]))
+                  endMidiOutNote({ 0, pitch, channel });
+            }
+         }
+         for (int i = mMidiOutGestureCount - 1; i >= 0; --i)
+         {
+            const MidiOutGestureNote note = mScratch->midiOutGestures[static_cast<size_t>(i)];
+            if (!playsOut(note.moduleId))
+               endMidiOutNote(note);
          }
       }
 

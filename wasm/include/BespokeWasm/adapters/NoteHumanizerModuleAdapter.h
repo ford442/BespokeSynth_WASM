@@ -54,7 +54,7 @@ namespace bespoke
                            WasmNoteEvent* outNotes,
                            int maxNotes,
                            int& outCount) const override;
-         void stopRuntimeState(void* runtimeState) const override;
+         bool stopRuntimeState(void* runtimeState) const override;
       };
    } // namespace wasm
 } // namespace bespoke

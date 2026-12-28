@@ -110,9 +110,10 @@ namespace bespoke
          releaseBlock(writer, state.offs, beatEnd);
       }
 
-      void PolyrhythmsModuleAdapter::stopRuntimeState(void* runtimeState) const
+      bool PolyrhythmsModuleAdapter::stopRuntimeState(void* runtimeState) const
       {
          stateOf(runtimeState).offs.rewind();
+         return true;
       }
 
       BESPOKE_REGISTER_MODULE(PolyrhythmsModuleAdapter);

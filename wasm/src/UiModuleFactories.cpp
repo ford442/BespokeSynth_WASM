@@ -18,6 +18,7 @@
 #include "BespokeWasm/modules/AdapterPanels.h"
 #include "BespokeWasm/modules/DrumSynthModule.h"
 #include "BespokeWasm/modules/VisualizerPanels.h"
+#include "BespokeWasm/modules/NoteClipModule.h"
 #include "BespokeWasm/modules/NoteSequencerModule.h"
 #include "BespokeWasm/modules/SequencerPanels.h"
 #include "BespokeWasm/modules/SnapshotsModule.h"
@@ -659,6 +660,7 @@ namespace bespoke
             { "mixer", createMixerUi },
             { "noise", createNoiseUi },
             { "notechance", createNoteChanceUi },
+            { "noteclip", createGridUi<NoteClipModule> },
             { "notefilter", createNoteFilterUi },
             { "notelooper", createGridUi<NoteLooperModule> },
             { "noterouter", createNoteRouterUi },

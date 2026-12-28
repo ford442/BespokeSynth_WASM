@@ -1,0 +1,144 @@
+{
+ "filetype": "bespokesynth",
+ "format": "bespokesynth-wasm-state",
+ "version": 5,
+ "transport": {
+  "bpm": 240,
+  "playing": true
+ },
+ "modules": [
+  {
+   "id": 1,
+   "type": "transport",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {
+    "bpm": 240
+   }
+  },
+  {
+   "id": 2,
+   "type": "noteclip",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {
+    "play": 1,
+    "loop": 1,
+    "start": 0.5,
+    "length": 1.5,
+    "transpose": -2,
+    "swing": 0.6,
+    "swingGrid": 1,
+    "launch": 0
+   },
+   "extras": {
+    "clip": "{\"length\":2.5,\"notes\":[[0,0.75,48,0.9],[0,0.45,60,0.7],[0.02,0.45,64,0.7],[0.04,0.45,67,0.7],[0.5,0.3333333333333333,72,0.8],[0.8333333333333333,0.3333333333333333,74,0.65],[1.1666666666666665,0.3333333333333333,76,0.8],[1.25,0.5,55,0.9],[1.5,0.25,64,0.6],[1.5,0.75,69,0.6],[1.75,2.0,79,0.75],[2.0,0.5,36,1.0]]}"
+   }
+  },
+  {
+   "id": 3,
+   "type": "noteclip",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {
+    "play": 1,
+    "loop": 0,
+    "start": 0,
+    "length": 0,
+    "transpose": 0,
+    "swing": 0,
+    "swingGrid": 0,
+    "launch": 2
+   },
+   "extras": {
+    "clip": "{\"length\":2.5,\"notes\":[[0,0.75,48,0.9],[0,0.45,60,0.7],[0.02,0.45,64,0.7],[0.04,0.45,67,0.7],[0.5,0.3333333333333333,72,0.8],[0.8333333333333333,0.3333333333333333,74,0.65],[1.1666666666666665,0.3333333333333333,76,0.8],[1.25,0.5,55,0.9],[1.5,0.25,64,0.6],[1.5,0.75,69,0.6],[1.75,2.0,79,0.75],[2.0,0.5,36,1.0]]}"
+   }
+  },
+  {
+   "id": 4,
+   "type": "fmsynth",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {
+    "vol": 0.6,
+    "harmratio": 6,
+    "mod": 2,
+    "decay": 200,
+    "sustain": 0.4,
+    "release": 60,
+    "voices": 8
+   }
+  },
+  {
+   "id": 5,
+   "type": "karplusstrong",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {
+    "volume": 0.4,
+    "feedback": 0.98
+   }
+  },
+  {
+   "id": 6,
+   "type": "output",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "controls": {}
+  }
+ ],
+ "connections": [
+  {
+   "source": {
+    "module": 2,
+    "port": 0
+   },
+   "destination": {
+    "module": 4,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 3,
+    "port": 0
+   },
+   "destination": {
+    "module": 5,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 4,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 0
+   }
+  },
+  {
+   "source": {
+    "module": 5,
+    "port": 0
+   },
+   "destination": {
+    "module": 6,
+    "port": 0
+   }
+  }
+ ]
+}

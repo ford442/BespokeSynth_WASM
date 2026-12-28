@@ -215,6 +215,7 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/EuclideanSequencerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/CircleSequencerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/PolyrhythmsModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteClipModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteLooperModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/M185SequencerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/SliderSequencerModuleAdapter.cpp
@@ -263,6 +264,7 @@ set(BESPOKE_WASM_DSP_SOURCES
     ${BESPOKE_WASM_DIR}/src/AudioGraphStems.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphTaps.cpp
     ${BESPOKE_WASM_DIR}/src/AudioGraphSnapshotCodec.cpp
+    ${BESPOKE_WASM_DIR}/src/NoteClip.cpp
     ${BESPOKE_WASM_DIR}/src/WasmParams.cpp
     ${BESPOKE_WASM_DIR}/src/AudioHealth.cpp
     ${BESPOKE_WASM_DIR}/src/SampleBuffer.cpp
@@ -302,6 +304,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasHelpers.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
     ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
+    ${BESPOKE_WASM_DIR}/src/NoteClipText.cpp
     ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
@@ -328,6 +331,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/modules/CommentModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/NoteSequencerModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/SequencerPanels.cpp
+    ${BESPOKE_WASM_DIR}/src/modules/NoteClipModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/SnapshotsModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/DrumSynthModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/VisualizerPanels.cpp
@@ -694,6 +698,8 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_signal_taps.cpp
     ${BESPOKE_WASM_DIR}/tests/test_stems.cpp
     ${BESPOKE_WASM_DIR}/tests/test_param_ramps.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_note_clip.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_note_clip_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_snapshots.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp
@@ -750,6 +756,7 @@ if(BESPOKE_WASM_BUILD_FLAVOR STREQUAL "Debug")
         ${BESPOKE_WASM_DIR}/tests/test_fft.cpp
         ${BESPOKE_WASM_DIR}/tests/test_engine_acceptance.cpp
         ${BESPOKE_WASM_DIR}/tests/test_expression.cpp
+        ${BESPOKE_WASM_DIR}/tests/test_note_clip_graph.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS BESPOKE_WASM_INSTRUMENTED_TESTS=1)
 endif()
 target_link_options(BespokeSynthWASM_test PRIVATE ${BESPOKE_WASM_EH_FLAGS})

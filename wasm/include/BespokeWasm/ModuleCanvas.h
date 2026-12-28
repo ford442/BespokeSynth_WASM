@@ -96,6 +96,14 @@ namespace bespoke
          bool setModuleStringProperty(int moduleId, const std::string& name, const std::string& value,
                                       bool recordUndo = true);
          bool getModuleStringProperty(int moduleId, const std::string& name, std::string& value) const;
+         /**
+          * Replaces the notes a clip module plays, as one undo step (none when nothing changes). The
+          * audio graph is not rebuilt: the engine takes over the clip alone, and notes that sound on
+          * in the new one are not cut. False for a module that plays no clip.
+          */
+         bool setModuleNoteClip(int moduleId, NoteClip clip, bool recordUndo = true);
+         /** The clip of a clip module, else null. */
+         std::shared_ptr<const NoteClip> moduleNoteClip(int moduleId) const;
          bool applyMidiCc(int channel, int cc, float value);
          int midiNoteChannel() const;
          void setMidiNoteChannel(int channel);
@@ -140,6 +148,14 @@ namespace bespoke
          void setSnapshotListener(SnapshotListener listener);
 
          /**
+          * Called instead of the snapshot listener when only the clip of `moduleId` changed. The
+          * graph has a new generation and the topology of the last publish, so the state prepared
+          * for that one still fits.
+          */
+         using NoteClipListener = std::function<void(const AudioGraphSnapshot&, int moduleId)>;
+         void setNoteClipListener(NoteClipListener listener);
+
+         /**
           * Called (on the thread that changed it, with the canvas locked: do not block) whenever the
           * transport's play state differs from the last one the engine was told, whatever caused it:
           * the play button, Space, MIDI start/stop, a script, undo or a patch load. The runtime
@@ -161,6 +177,7 @@ namespace bespoke
          struct Stats
          {
             uint64_t publishCount = 0; // topology snapshots built and compiled
+            uint64_t clipPublishCount = 0; // snapshots that only replaced a note clip
             uint64_t paramChangesSent = 0; // control changes that went to the sink instead
             uint64_t generation = 0;
             uint32_t paramSeq = 0;
@@ -628,6 +645,10 @@ namespace bespoke
          bool isPinnableLocked(int moduleId, const std::string& control) const;
          void changePinsLocked(std::vector<PerformancePin> pins);
          void publishAudioGraphSnapshotLocked();
+         /** Publishes the last snapshot again with the clip of `moduleId` as it is now, without a compile. */
+         void publishNoteClipLocked(int moduleId);
+         bool setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo);
+         AudioGraphSnapshot liveAudioGraphSnapshotLocked() const;
          /**
           * Sends this module's changed audio params to the sink (diffed against the mirror of what
           * the engine holds); publishes instead when there is no sink, the module is not in the
@@ -801,6 +822,7 @@ namespace bespoke
          std::string mMidiLearnControl;
          bool mScriptingEnabled = false;
          SnapshotListener mSnapshotListener;
+         NoteClipListener mNoteClipListener;
          TransportListener mTransportListener;
          NoticeListener mNoticeListener;
 
@@ -817,6 +839,7 @@ namespace bespoke
          uint64_t mGeneration = 0;
          uint32_t mParamSeq = 0;
          uint64_t mPublishCount = 0;
+         uint64_t mClipPublishCount = 0;
          uint64_t mParamChangesSent = 0;
 
          static constexpr float kTitleBarHeight = 40.0f;

@@ -60,10 +60,14 @@ namespace bespoke
          /** Performance notes of the piece being rendered. */
          std::array<WasmNoteEvent, kMaxNoteEventsPerBlock> midiNoteScratch{};
          std::array<WasmNoteEvent, kMaxNoteEventsPerBlock> mergedNotes{};
+         /** followInputNotes and followOutputNotes: the note-offs the engine adds. */
+         std::array<WasmNoteEvent, kMaxNoteEventsPerBlock> endedNotes{};
          std::array<WasmPulseEvent, kMaxNoteEventsPerBlock> mergedPulses{};
          std::array<MidiOutNote, kMidiOutRingCapacity> midiOutRing{};
          /** Bit c of [pitch]: a note-on reached the MIDI-out ring on channel c without its note-off. */
          std::array<uint16_t, 128> midiOutHeld{};
+         /** The emitter that played [pitch * 16 + channel] last (-1: the performance). */
+         std::array<int32_t, 128 * 16> midiOutOwner{};
          /** The same for notes with a note id (mMidiOutGestureCount used). */
          std::array<MidiOutGestureNote, kMaxMidiOutGestureNotes> midiOutGestures{};
          /** Stopped transport, per key: bit c of [pitch] = touched / still held on channel c. */

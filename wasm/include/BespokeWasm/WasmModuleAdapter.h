@@ -389,12 +389,15 @@ namespace bespoke
          virtual bool firstNoteOutputCarriesAll() const { return false; }
          /**
           * The transport stopped: forget what is sounding and start sequences over. A module
-          * that records into its state keeps the recording.
+          * that records into its state keeps the recording. True when a note module still knows
+          * the notes it has sounding and ends them itself; false when it forgot them, and the
+          * engine sends their note-offs as the transport starts again.
           */
-         virtual void stopRuntimeState(void* runtimeState) const
+         virtual bool stopRuntimeState(void* runtimeState) const
          {
             destroyRuntimeState(runtimeState);
             initRuntimeState(runtimeState);
+            return false;
          }
 
          /**
@@ -446,6 +449,17 @@ namespace bespoke
          {
             (void)moduleId;
             (void)params;
+         }
+
+         /**
+          * Where `params` keeps the clip this module plays, or null for a module that plays none.
+          * Set from AudioGraphSnapshot::noteClips (bindNoteClips); an adapter with a slot clears it
+          * in rebindParams.
+          */
+         virtual const NoteClip** clipSlot(void* params) const
+         {
+            (void)params;
+            return nullptr;
          }
 
          /**
@@ -595,6 +609,14 @@ namespace bespoke
                                 bool enabled,
                                 const WasmControlMap& controls,
                                 const WasmStringMap& extras = {});
+
+      /** Points every node that plays a clip at its entry of `graph.noteClips`, or at nothing. */
+      void bindNoteClips(AudioGraphSnapshot& graph);
+      /**
+       * Swaps the clip `moduleId` plays, in the list and in its params. False when the graph has no
+       * such module or it plays no clips.
+       */
+      bool replaceNoteClip(AudioGraphSnapshot& graph, int moduleId, std::shared_ptr<const NoteClip> clip);
 
 #define BESPOKE_REGISTER_MODULE(AdapterClass)                                          \
    static bespoke::wasm::WasmModuleAdapterRegistrar g_bespoke_register_##AdapterClass( \

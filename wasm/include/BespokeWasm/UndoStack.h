@@ -12,10 +12,12 @@
 #pragma once
 
 #include "BespokeWasm/MidiMap.h"
+#include "BespokeWasm/NoteClip.h"
 #include "BespokeWasm/WasmParams.h"
 #include <cstddef>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -83,6 +85,8 @@ namespace bespoke
             SetModulation,
             /** The pinned controls of the performance page. */
             SetPins,
+            /** The notes of a clip module (clipBefore/clipAfter, shared with the module). */
+            SetClip,
             Group,
          };
 
@@ -110,6 +114,8 @@ namespace bespoke
          ModCurve afterCurve = ModCurve::Linear;
          std::vector<PerformancePin> pinsBefore;
          std::vector<PerformancePin> pinsAfter;
+         std::shared_ptr<const NoteClip> clipBefore;
+         std::shared_ptr<const NoteClip> clipAfter;
          float fromX = 0.0f;
          float fromY = 0.0f;
          float toX = 0.0f;
@@ -140,6 +146,17 @@ namespace bespoke
             command.control = name;
             command.beforeText = std::move(before);
             command.afterText = std::move(after);
+            return command;
+         }
+
+         static UndoCommand setClip(int moduleId, std::shared_ptr<const NoteClip> before,
+                                    std::shared_ptr<const NoteClip> after)
+         {
+            UndoCommand command;
+            command.kind = Kind::SetClip;
+            command.moduleId = moduleId;
+            command.clipBefore = std::move(before);
+            command.clipAfter = std::move(after);
             return command;
          }
 

@@ -434,6 +434,12 @@ void test_patch_load_mutation_sweep()
    scale.type = "scale";
    scale.controls = { { "root", 7.0f }, { "type", 2.0f } };
    seed.modules.push_back(scale);
+   ModuleCanvas::StateModule clip;
+   clip.id = 5;
+   clip.type = "noteclip";
+   clip.controls = { { "start", 0.0f }, { "length", 4.0f }, { "launch", 0.0f } };
+   clip.extras["clip"] = "{\"length\":4,\"notes\":[[0,1,60,0.8],[0.5,0.25,64,0.7,0.1,0.2,0.3],[2,3,67,1]]}";
+   seed.modules.push_back(clip);
    seed.connections.push_back({ 1, 0, 2, 0 });
    const std::string base = serializePatchState(seed, 0);
 

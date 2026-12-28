@@ -191,6 +191,8 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let sentWatchGeneration = -1;
   let flushScheduled = false;
   let pendingReset = false;
+  /** Modules whose clip changed since the last message about it. */
+  const changedClips = new Set<number>();
   /** Generation of each sample id the engine holds (index = id; 0 or absent = none). */
   let sentGenerations: number[] = [];
   /** Samples on their way to the worklet, one chunk in flight each. */
@@ -265,16 +267,23 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     }
   };
 
+  /** Copies what `encode` wrote out of the UI heap, or null when there was nothing. */
+  const encoded = (encode: (lengthPtr: number) => number): Uint8Array<ArrayBuffer> | null => {
+    const lengthPtr = scratch(4);
+    const ptr = encode(lengthPtr);
+    const length = new Int32Array(module.HEAPU8.buffer, lengthPtr, 1)[0];
+    return ptr && length > 0 ? new Uint8Array(module.HEAPU8.slice(ptr, ptr + length)) : null;
+  };
+
   const flushGraph = () => {
     flushScheduled = false;
+    // The snapshot has every clip as it is now.
+    changedClips.clear();
     if (!node) return;
     // Samples first: the snapshot's sampler params refer to them by id.
     sendNewSamples();
-    const lengthPtr = scratch(4);
-    const ptr = module._bespoke_encode_audio_graph(lengthPtr);
-    const length = new Int32Array(module.HEAPU8.buffer, lengthPtr, 1)[0];
-    if (!ptr || length <= 0) return;
-    const bytes = module.HEAPU8.slice(ptr, ptr + length);
+    const bytes = encoded((lengthPtr) => module._bespoke_encode_audio_graph(lengthPtr));
+    if (!bytes) return;
     node.port.postMessage({ type: 'snapshot', bytes: bytes.buffer, reset: pendingReset }, [bytes.buffer]);
     pendingReset = false;
     relayEvictions();
@@ -285,6 +294,15 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     if (flushScheduled) return;
     flushScheduled = true;
     queueMicrotask(flushGraph);
+  };
+
+  /** Clip edits go alone, once per microtask however many there were. */
+  const flushClips = () => {
+    for (const moduleId of changedClips) {
+      const bytes = encoded((lengthPtr) => module._bespoke_encode_note_clip(moduleId, lengthPtr));
+      if (bytes) node?.port.postMessage({ type: 'noteClip', bytes: bytes.buffer }, [bytes.buffer]);
+    }
+    changedClips.clear();
   };
 
   const waitForReady = (target: AudioWorkletNode) =>
@@ -422,6 +440,11 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
         graphChanged: (reset) => {
           if (reset) pendingReset = true;
           scheduleFlush();
+        },
+        clipChanged: (moduleId) => {
+          if (flushScheduled) return;
+          if (changedClips.size === 0) queueMicrotask(flushClips);
+          changedClips.add(moduleId);
         },
       };
       // From here every publish reaches the worklet; send what exists now right away.

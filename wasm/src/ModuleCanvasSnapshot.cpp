@@ -60,11 +60,17 @@ namespace bespoke
          snapshot.connections.reserve(mConnections.size());
 
          auto& registry = WasmModuleAdapterRegistry::instance();
+         snapshot.noteClips.clear();
          for (const auto& [id, module] : mModules)
          {
-            appendAudioGraphNode(snapshot, id, module->getType(), module->isEnabled(),
-                                 moduleControlMap(*module), moduleStringMap(*module));
+            // A clip crosses as shared data: its text is only for the patch.
+            auto clip = module->noteClip();
+            appendAudioGraphNode(snapshot, id, module->getType(), module->isEnabled(), moduleControlMap(*module),
+                                 clip ? std::map<std::string, std::string>{} : moduleStringMap(*module));
+            if (clip)
+               snapshot.noteClips.push_back({ id, std::move(clip) });
          }
+         bindNoteClips(snapshot);
 
          for (const auto& conn : mConnections)
          {
@@ -153,6 +159,7 @@ namespace bespoke
                snapshots->setLeftOutCount(static_cast<int>(sceneLeftOutLocked(*snapshots).size()));
          }
          snapshot.generation = ++mGeneration;
+         snapshot.topology = snapshot.generation;
          snapshot.paramSeq = mParamSeq;
          // Pin the samples / looper arenas this snapshot names; the host reclaims the rest.
          retainResources(collectSnapshotResources(snapshot), snapshot.generation);
@@ -167,6 +174,64 @@ namespace bespoke
          if (mSnapshotListener)
             mSnapshotListener(*published);
          std::atomic_store_explicit(&mPublishedAudioGraph, std::move(published), std::memory_order_release);
+      }
+
+      void ModuleCanvas::publishNoteClipLocked(int moduleId)
+      {
+         const auto found = mModules.find(moduleId);
+         if (found == mModules.end())
+            return;
+         auto next = liveAudioGraphSnapshotLocked();
+         if (!mPublishedAudioGraph || !replaceNoteClip(next, moduleId, found->second->noteClip()))
+         {
+            publishAudioGraphSnapshotLocked();
+            return;
+         }
+         next.generation = ++mGeneration;
+         retainResources(collectSnapshotResources(next), next.generation);
+         mParamMirror = next.paramArena;
+         ++mClipPublishCount;
+         auto published = std::make_shared<const AudioGraphSnapshot>(std::move(next));
+         if (mNoteClipListener)
+            mNoteClipListener(*published, moduleId);
+         std::atomic_store_explicit(&mPublishedAudioGraph, std::move(published), std::memory_order_release);
+      }
+
+      void ModuleCanvas::setNoteClipListener(NoteClipListener listener)
+      {
+         Lock lock(mMutex);
+         mNoteClipListener = std::move(listener);
+      }
+
+      bool ModuleCanvas::setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo)
+      {
+         const auto found = mModules.find(moduleId);
+         if (found == mModules.end())
+            return false;
+         auto before = found->second->noteClip();
+         if (!before)
+            return false;
+         auto after = makeNoteClip(std::move(clip));
+         if (after->sameNotes(*before))
+            return true;
+         found->second->setNoteClip(after);
+         if (recordUndo)
+            recordLocked(UndoCommand::setClip(moduleId, std::move(before), std::move(after)));
+         publishNoteClipLocked(moduleId);
+         return true;
+      }
+
+      bool ModuleCanvas::setModuleNoteClip(int moduleId, NoteClip clip, bool recordUndo)
+      {
+         Lock lock(mMutex);
+         return setNoteClipLocked(moduleId, std::move(clip), recordUndo);
+      }
+
+      std::shared_ptr<const NoteClip> ModuleCanvas::moduleNoteClip(int moduleId) const
+      {
+         ReadLock lock(mMutex);
+         const auto found = mModules.find(moduleId);
+         return found != mModules.end() ? found->second->noteClip() : nullptr;
       }
 
       ModuleCanvas::AudioGraphSnapshot ModuleCanvas::createAudioGraphSnapshot() const
@@ -195,6 +260,7 @@ namespace bespoke
          ReadLock lock(mMutex);
          Stats stats;
          stats.publishCount = mPublishCount;
+         stats.clipPublishCount = mClipPublishCount;
          stats.paramChangesSent = mParamChangesSent;
          stats.generation = mGeneration;
          stats.paramSeq = mParamSeq;
@@ -204,6 +270,11 @@ namespace bespoke
       ModuleCanvas::AudioGraphSnapshot ModuleCanvas::liveAudioGraphSnapshot() const
       {
          ReadLock lock(mMutex);
+         return liveAudioGraphSnapshotLocked();
+      }
+
+      ModuleCanvas::AudioGraphSnapshot ModuleCanvas::liveAudioGraphSnapshotLocked() const
+      {
          AudioGraphSnapshot live = mPublishedAudioGraph ? *mPublishedAudioGraph : AudioGraphSnapshot{};
          if (live.paramArena.size() == mParamMirror.size())
             live.paramArena = mParamMirror;
