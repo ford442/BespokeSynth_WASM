@@ -17,7 +17,9 @@ async function frame(page: Page): Promise<Buffer> {
 
 /**
  * The canvas box as this browser snaps it, or null where it does not say, or says something that is
- * not this layout's box (the app ignores it then too: `deviceBoxAgrees`).
+ * not this layout's box (the app ignores it then too: `deviceBoxAgrees`). Under an emulated
+ * `deviceScaleFactor` Chromium and Firefox both report CSS pixels, so above 100 % the check here is
+ * CSS size times ratio.
  */
 function deviceBox(page: Page): Promise<[number, number] | null> {
   return page.evaluate(
@@ -53,7 +55,7 @@ for (const scale of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
   test.describe(`at ${scale * 100} %`, () => {
     test.use({ deviceScaleFactor: scale, viewport: { width: 1163, height: 701 } });
 
-    test('the backing store is the canvas box in physical pixels', async ({ page, browserName }) => {
+    test('the backing store is the canvas box in physical pixels', async ({ page }) => {
       await gotoApp(page, 'recover=0');
       await waitForBespokeReady(page);
       for (const viewport of [
@@ -62,8 +64,6 @@ for (const scale of [1, 1.1, 1.25, 1.5, 1.75, 2]) {
       ]) {
         await page.setViewportSize(viewport);
         const box = await deviceBox(page);
-        // Chromium's box is right under emulation: it must not fall back to the looser check.
-        if (browserName === 'chromium') expect(box, 'device-pixel box').not.toBeNull();
         if (box) {
           await expect.poll(() => backing(page)).toEqual(box);
         } else {

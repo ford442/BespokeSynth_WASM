@@ -10,9 +10,10 @@ export interface PixelSize {
 
 /**
  * Whether an observed device box can be the box of this layout: the CSS size times the ratio, snapped
- * to whole pixels, so never more than a pixel away. Playwright's Firefox does not apply an emulated
- * ratio to `devicePixelContentBoxSize`, which then reports CSS pixels; drawing into that box would
- * leave the canvas at 1x. `cssSize` is the fractional content box, not the rounded `clientWidth`.
+ * to whole pixels, so never more than a pixel away. An emulated ratio (Playwright's, in Chromium and
+ * Firefox) does not reach `devicePixelContentBoxSize`, which then reports CSS pixels; drawing into
+ * that box would leave the canvas at 1x. `cssSize` is the fractional content box, not the rounded
+ * `clientWidth`.
  */
 export function deviceBoxAgrees(box: PixelSize, cssSize: PixelSize, devicePixelRatio: number): boolean {
   return (
