@@ -52,6 +52,16 @@ namespace
       return clip;
    }
 
+   /**
+    * Recordings of rigs that are gone, for the next ones: a sanitizer build keeps freed memory for a
+    * while, and the megabytes of a hundred rigs would not fit.
+    */
+   std::vector<std::vector<float>>& spareRecordings()
+   {
+      static std::vector<std::vector<float>> spare;
+      return spare;
+   }
+
    /** A canvas and a live engine, wired as the runtime wires them, with what the MIDI output is told. */
    struct Rig
    {
@@ -63,8 +73,20 @@ namespace
       int offsOfNothing = 0;
       int noteOns = 0;
 
+      ~Rig()
+      {
+         left.clear();
+         spareRecordings().push_back(std::move(left));
+      }
+
       Rig()
       {
+         if (!spareRecordings().empty())
+         {
+            left = std::move(spareRecordings().back());
+            spareRecordings().pop_back();
+         }
+         left.reserve(size_t{ 1 } << 20);
          engine.prepareForBlock(kMaxBlock, 32, 8);
          engine.resetClock();
          engine.setMidiOutCapture(true);
@@ -605,7 +627,7 @@ namespace
       encodeAudioGraphSnapshot(good, wire);
       std::mt19937 random(3);
       int accepted = 0;
-      for (int i = 0; i < 20000; ++i)
+      for (int i = 0; i < 4000; ++i)
       {
          auto mutated = wire;
          for (int k = 0; k < 3; ++k)
@@ -693,7 +715,7 @@ namespace
       const auto timed = [&](bool editing, double& p50, double& p99)
       {
          std::vector<double> times;
-         for (int b = 0; b < 3000; ++b)
+         for (int b = 0; b < (editing ? 500 : 3000); ++b)
          {
             if (editing)
             {

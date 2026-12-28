@@ -243,9 +243,10 @@ namespace
       Player player(clipOf(4.0, { note(0, 0.5, 60), note(third, 0.25, 62), note(2.0 * third, third, 64), note(3.5, 1.0, 65) }));
       player.run(9.1);
       TEST("Notes play on their own beats, and one that crosses the loop's end stops there",
-           heardIs(player, "60+0 62+0.3333 60-0.5 62-0.5833 64+0.6667 64-1 65+3.5 65-4 "
-                           "60+4 62+4.333 60-4.5 62-4.583 64+4.667 64-5 65+7.5 65-8 "
-                           "60+8 62+8.333 60-8.5 62-8.583 64+8.667 64-9"));
+           heardIs(player,
+                   "60+0 62+0.3333 60-0.5 62-0.5833 64+0.6667 64-1 65+3.5 65-4 "
+                   "60+4 62+4.333 60-4.5 62-4.583 64+4.667 64-5 65+7.5 65-8 "
+                   "60+8 62+8.333 60-8.5 62-8.583 64+8.667 64-9"));
       TEST("...each note-on once, each with its note-off", player.faults == 0);
 
       Player velocity(clipOf(4.0, { note(0, 1, 60, 0.31f) }));
