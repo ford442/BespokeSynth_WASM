@@ -3,9 +3,7 @@ import {
   bespokeWindow,
   type BespokeSynthFactoryConfig,
 } from './browserWindow';
-import { versionedAssetUrl } from './assetUrl';
-
-export const WASM_SCRIPT_PATH = 'wasm/BespokeSynthWASM.js';
+import { versionedAssetUrl, WASM_SCRIPT_PATH } from './assetUrl';
 
 /** Resolve Emscripten companion assets (.wasm, .data) next to the injected script. */
 export const resolveWasmAssetUrl = (scriptElement: HTMLScriptElement, file: string): string => {

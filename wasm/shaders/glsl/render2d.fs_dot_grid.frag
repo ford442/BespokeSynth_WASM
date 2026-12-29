@@ -4,15 +4,19 @@
 precision highp float;
 precision highp int;
 
-struct VertexOutput {
+struct Quad {
     vec4 position;
-    vec2 texcoord;
+    vec2 offset;
+    vec2 size;
     vec4 color;
-    vec4 shape;
+    vec4 params;
+    uint kind;
 };
 smooth in vec2 _vs2fs_location0;
-smooth in vec4 _vs2fs_location1;
-smooth in vec4 _vs2fs_location2;
+flat in vec2 _vs2fs_location1;
+flat in vec4 _vs2fs_location2;
+flat in vec4 _vs2fs_location3;
+flat in uint _vs2fs_location4;
 layout(location = 0) out vec4 _fs2p_location0;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -33,18 +37,28 @@ vec4 present(vec4 color) {
     return vec4(_e30, color.w);
 }
 
+float pixel_size(float v) {
+    float _e1 = dFdx(v);
+    float _e2 = dFdy(v);
+    return max(length(vec2(_e1, _e2)), 0.0001);
+}
+
+float edge_coverage(float d, float pixel) {
+    return clamp((0.5 - (d / pixel)), 0.0, 1.0);
+}
+
 void main() {
-    VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
-    float _e3 = fwidth(input_.texcoord.x);
-    float aa = max((_e3 * input_.shape.x), 0.0001);
-    vec2 cell = (input_.texcoord - floor((input_.texcoord + vec2(0.5))));
-    float d = (length((cell * input_.shape.xy)) - input_.shape.z);
-    float coverage = clamp((0.5 - (d / aa)), 0.0, 1.0);
-    if ((coverage <= 0.0)) {
+    Quad input_ = Quad(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2, _vs2fs_location3, _vs2fs_location4);
+    float spacing = input_.params.x;
+    float _e5 = pixel_size(input_.offset.x);
+    vec2 from_dot = (input_.offset - input_.params.zw);
+    float d_1 = (length((from_dot - (spacing * roundEven((from_dot / vec2(spacing)))))) - input_.params.y);
+    float _e19 = edge_coverage(d_1, _e5);
+    if ((_e19 <= 0.0)) {
         discard;
     }
-    vec4 _e37 = present(vec4(input_.color.xyz, (input_.color.w * coverage)));
-    _fs2p_location0 = _e37;
+    vec4 _e28 = present(vec4(input_.color.xyz, (input_.color.w * _e19)));
+    _fs2p_location0 = _e28;
     return;
 }
 

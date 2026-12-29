@@ -19,7 +19,7 @@ flowchart LR
 - `wasm/src/WasmBridge*.cpp` is the C ABI, one file per area; `WasmBridgeInit.cpp` owns runtime initialization.
 - `ModuleCanvas` owns the portable module graph and patch-state representation.
 - `WasmModuleAdapter` (`wasm/include/BespokeWasm/WasmModuleAdapter.h`) is the per-module boundary between canvas UI, serialization, and `AudioGraphEngine` processing. `FilterModuleAdapter` is the first end-to-end adapter using `Source/BiquadFilter`.
-- `Renderer2D` keeps WebGPU and WebGL2 drawing paths interchangeable. Both backends derive from `BatchedRenderer2D`, which owns all geometry (paths, text, quads) once: a backend only maps `BatchPipeline`s to its programs, uploads the frame's vertices into a buffer that grows to fit (up to `kMaxFrameVertices`; past it geometry is dropped and counted in `frameStats().droppedVertices`, never written past the GPU buffer) and issues the draws. Filled or stroked rounded rects and circles under an axis-aligned transform are one SDF quad (`fs_sdf_shape`), and the canvas grid is one quad (`drawDotGrid`, `fs_dot_grid`).
+- `Renderer2D` keeps WebGPU and WebGL2 drawing paths interchangeable. Both backends derive from `BatchedRenderer2D`, which owns all geometry (paths, text, quads) once: a backend only maps `BatchPipeline`s to its programs, uploads the frame's instances and vertices into buffers that grow to fit (up to `kMaxQuads`, `kMaxCableSegments` and `kMaxTriangleVertices`; past them geometry is dropped and counted in `frameStats().dropped`, never written past the GPU buffer) and issues the draws. Rects, rounded rects, circles, strokes, sliders and glyphs share one quad pipeline and the other widgets a second, so a whole patch takes a few dozen draws ([gpu-testing.md](gpu-testing.md#draw-calls)); the canvas grid is one quad (`drawDotGrid`, `fs_dot_grid`).
 - `AudioGraphEngine` processes the supported graph subset; do not assume desktop audio modules are present.
 
 ## Module canvas file layout
@@ -195,9 +195,9 @@ Module._bespoke_mouse_down(x, y, button);
 ### Shaders (`wasm/shaders/`)
 
 - **`render2d.wgsl`** - All WebGPU render shaders
-  - Vertex and fragment shaders for UI controls
-  - Knob, slider, button rendering
-  - SDF text (`fs_sdf_text`) and 5x7 pixel text (`fs_pixel_text`)
+  - `vs_quad`/`fs_quad`: rects, shapes, strokes, sliders and SDF text; `fs_widget`: the other widgets
+  - `vs_*_fetch`: the same quads and cables read from a storage buffer (WebGPU)
+  - Cables (`fs_cable_glow`, `fs_cable_core`), dot grid, polygon fills, 5x7 pixel text (`fs_pixel_text`)
   - Live scope/spectrum (`fs_live_waveform`, `fs_live_spectrum`) reading GPU buffers
 - **`analyzer_fft.wgsl`** - Compute FFT for the docked analyzer (WebGPU only; WebGL2 uses `AudioAnalysis::computeSpectrum`)
 - **`glsl/`** - GLSL ES 3.00 generated from `render2d.wgsl` for WebGL2 (`npm run gen:glsl`; do not edit)

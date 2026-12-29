@@ -158,51 +158,19 @@ Do not add duplicate project headers directly under `wasm/include/`. `wasm/inclu
 
 ## WebGPU Shaders
 
-The `shaders/render2d.wgsl` file contains all the WGSL shaders for rendering control panel UI elements:
+`shaders/render2d.wgsl` draws the whole canvas; WebGL2 runs GLSL generated from it.
 
-### Core Shaders
-- `vs_main` - Vertex shader for 2D rendering
-- `fs_solid` - Solid color fragment shader
+| Entry points | Draws |
+|--------------|-------|
+| `vs_quad`, `fs_quad` | Rects, rounded rects, circles, strokes, sliders and SDF text |
+| `fs_widget` | The other widgets (`ShaderKind`) |
+| `vs_quad_fetch`, `vs_cable_glow_fetch`, `vs_cable_core_fetch` | WebGPU: the same vertices, read from a storage buffer instead of drawn instanced |
+| `vs_cable_glow` / `fs_cable_glow`, `vs_cable_core` / `fs_cable_core` | Cables: glow, and body with a travelling pulse, optionally dashed |
+| `vs_fill`, `fs_fill` | Filled polygons |
+| `fs_dot_grid`, `fs_pixel_text` | The canvas grid; the 5x7 debug font |
+| `fs_live_waveform`, `fs_live_spectrum` | The docked analyzer (WebGPU only) |
 
-### Knob & Cable Shaders
-- `fs_knob_highlight` - 3D radial gradient for knob controls
-- `fs_cable_glow` - Glow around a cable
-- `fs_cable_core` - Cable body with a travelling pulse, optionally dashed
-
-### Slider Shaders
-- `fs_slider_track` - 3D inset slider track
-- `fs_slider_fill` - Animated gradient slider fill
-- `fs_slider_handle` - Metallic slider thumb/handle
-
-### Button Shaders
-- `fs_button` - 3D bevel button with pressed state
-- `fs_button_hover` - Pulsing hover glow effect
-
-### Toggle Switch Shaders
-- `fs_toggle_switch` - Toggle track with rounded ends
-- `fs_toggle_thumb` - 3D toggle handle
-
-### Envelope & Display Shaders
-- `fs_adsr_grid` - Grid background for envelope editors
-
-### Spectrum Analyzer Shaders
-- `fs_spectrum_bar` - Frequency bar with color gradient
-- `fs_spectrum_peak` - Peak hold indicator
-
-### Panel & Background Shaders
-- `fs_panel_background` - Rounded corner panel with gradient
-- `fs_panel_bordered` - Panel with border highlight
-
-### Additional Control Shaders
-- `fs_progress_bar` - Animated striped progress bar
-- `fs_scope_grid` - Oscilloscope grid overlay
-- `fs_led_indicator` - 3D LED indicator (lit state)
-- `fs_led_off` - LED indicator (off state)
-- `fs_dial_ticks` - Rotary dial tick marks
-- `fs_fader_groove` - Fader slot/groove
-- `fs_fader_cap` - Metallic fader handle
-- `fs_mod_wheel` - Modulation wheel texture
-- `fs_vu_meter` - VU meter segment
+See [gpu-testing.md](../docs/wasm/gpu-testing.md#draw-calls) for how they are batched.
 
 ## API Reference
 

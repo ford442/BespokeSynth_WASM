@@ -166,10 +166,16 @@ static void handleAdapterRequest(WebGPUContext* context, WGPURequestAdapterStatu
                                   bespoke::wasm::analyzerFitsLimits(adapterStageLimits.maxStorageBuffersInFragmentStage,
                                                                     adapterLimits.maxComputeInvocationsPerWorkgroup,
                                                                     adapterLimits.maxComputeWorkgroupSizeX);
+            const bool vertexFetch = limitsKnown && adapterStageLimits.maxStorageBuffersInVertexStage >=
+                                                    bespoke::wasm::kVertexFetchStorageBuffers;
             context->setGpuAnalyzerSupported(analyzer);
+            context->setVertexFetchSupported(vertexFetch);
+            if (analyzer || vertexFetch)
+               requiredLimits.nextInChain = &requiredStageLimits.chain;
+            if (vertexFetch)
+               requiredStageLimits.maxStorageBuffersInVertexStage = bespoke::wasm::kVertexFetchStorageBuffers;
             if (analyzer)
             {
-               requiredLimits.nextInChain = &requiredStageLimits.chain;
                requiredStageLimits.maxStorageBuffersInFragmentStage = bespoke::wasm::kAnalyzerFragmentStorageBuffers;
                requiredLimits.maxComputeInvocationsPerWorkgroup = bespoke::wasm::kAnalyzerWorkgroupSize;
                requiredLimits.maxComputeWorkgroupSizeX = bespoke::wasm::kAnalyzerWorkgroupSize;

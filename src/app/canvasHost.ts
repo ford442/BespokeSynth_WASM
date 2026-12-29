@@ -14,6 +14,8 @@ import { installCanvasInput } from './inputBridge';
 import { startRenderLoop, type RenderLoopHandle } from './renderLoop';
 import { FrameTimeMonitor, type FrameTimeStats } from './frameTime';
 import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
+import { recoveryAttempts, recoveryReason, WEBGPU_RESTORE_TIMEOUT_MS } from './rendererRecovery';
+import { bespokeWindow } from './browserWindow';
 import { installStrayDropGuard } from './dropGuard';
 import { computeCanvasSize, deviceBoxAgrees, type CanvasSize, type PixelSize } from './canvasSize';
 import {
@@ -54,6 +56,8 @@ export class CanvasHost {
   // A context lost before init completes: bespoke_reinit_renderer needs a finished init.
   private pendingContextLoss: RendererBackend | null = null;
   private recovering = false;
+  /** When the WebGPU device was last lost (performance.now()): twice within a minute is too often. */
+  private lastDeviceLoss: number | null = null;
   private readonly disposers: Array<() => void> = [];
 
   constructor(options: CanvasHostOptions) {
@@ -299,9 +303,9 @@ export class CanvasHost {
   }
 
   /**
-   * WebGPU device-lost callback (GPU driver reset, GPUDevice.destroy(), tab discard). The device
-   * is unrecoverable, so the renderer moves to WebGL2 on a fresh canvas; the patch, audio and undo
-   * history stay as they are.
+   * WebGPU device-lost callback (GPU driver reset, GPUDevice.destroy(), tab discard). That device
+   * is gone for good, so the renderer is rebuilt on a fresh canvas (`recoveryAttempts`); the patch,
+   * audio and undo history stay as they are.
    */
   handleDeviceLost(): void {
     console.error('WebGPU device lost');
@@ -321,39 +325,71 @@ export class CanvasHost {
   }
 
   private async recoverRenderer(lost: RendererBackend): Promise<void> {
-    const delaysMs = [0, 500, 2000];
-    for (const delay of delaysMs) {
-      if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+    const now = performance.now();
+    const attempts = recoveryAttempts(lost, now, this.lastDeviceLoss);
+    if (lost === 'webgpu') this.lastDeviceLoss = now;
+
+    for (const { backend, delayMs } of attempts) {
+      if (delayMs) await new Promise((resolve) => window.setTimeout(resolve, delayMs));
       const module = this.options.getModule();
       if (!module || !this.canvas) break;
+      // A canvas keeps its first context type, and a lost context: every attempt needs a new one.
       this.replaceCanvasElement();
       this.resize();
       this.sendSize(module);
-      if (module._bespoke_reinit_renderer(1) !== 0) continue;
+      const restored =
+        backend === 'webgpu' ? await this.restoreWebGPU(module) : module._bespoke_reinit_renderer(1) === 0;
+      if (!restored) continue;
 
       const canvas = this.canvas;
       installCanvasInput(canvas, module);
       this.installExtras(canvas);
       // Again with the new context's size limit.
       this.resize();
-      this.rendererBackend = 'webgl';
-      this.rendererFallbackReason =
-        lost === 'webgpu' ? 'WebGPU device lost; switched to WebGL2' : 'WebGL2 context lost; restored on a new context';
-      publishRendererBreadcrumbs('webgl', this.rendererFallbackReason);
-      // A restored WebGL2 context is not a WebGPU fallback; only a lost WebGPU device is.
-      updateRendererStatus('webgl', lost === 'webgpu' ? this.rendererFallbackReason : null);
-      const rendererSelect = document.getElementById('rendererSelect') as HTMLSelectElement | null;
-      if (rendererSelect) rendererSelect.value = 'webgl';
+      const reason = recoveryReason(lost, backend);
+      this.rendererFallbackReason = reason;
+      this.showActiveBackend(backend);
+      // Only a move from WebGPU to WebGL2 is a fallback; a renderer restored on its own backend is not.
+      updateRendererStatus(backend, lost === backend ? null : reason);
       this.startRenderLoop();
       this.recovering = false;
-      console.warn(this.rendererFallbackReason);
-      this.options.notify(`Graphics: ${this.rendererFallbackReason}`, 6000);
+      console.warn(reason);
+      this.options.notify(`Graphics: ${reason}`, 6000);
       return;
     }
     this.showRecoverableError(
       'Graphics Device Lost',
       'The GPU connection was lost (driver reset or tab suspended) and could not be restored. Reload to continue.',
     );
+  }
+
+  /** Rebuilds the renderer on a new WebGPU device; false when that fails or takes too long. */
+  private async restoreWebGPU(module: BespokeSynthModule): Promise<boolean> {
+    let settle: (status: number) => void = () => undefined;
+    const finished = new Promise<number>((resolve) => {
+      settle = resolve;
+    });
+    bespokeWindow.__bespoke_on_init_complete = settle;
+    // The render loop is stopped, and adapter and device callbacks only run while events are pumped.
+    const pump = window.setInterval(() => module._bespoke_process_events(), 50);
+    const timeout = window.setTimeout(() => settle(-1), WEBGPU_RESTORE_TIMEOUT_MS);
+    try {
+      return module._bespoke_reinit_renderer(0) === 1 && (await finished) === 0;
+    } finally {
+      window.clearInterval(pump);
+      window.clearTimeout(timeout);
+      delete bespokeWindow.__bespoke_on_init_complete;
+    }
+  }
+
+  /** The renderer in use, as the page shows it: breadcrumbs and the Settings rows that depend on it. */
+  showActiveBackend(backend: RendererBackend): void {
+    this.rendererBackend = backend;
+    publishRendererBreadcrumbs(backend, this.rendererFallbackReason);
+    const rendererSelect = document.getElementById('rendererSelect') as HTMLSelectElement | null;
+    if (rendererSelect) rendererSelect.value = backend;
+    const debugSelect = document.getElementById('webglDebugSelect') as HTMLSelectElement | null;
+    if (debugSelect) debugSelect.disabled = backend !== 'webgl';
   }
 
   showRecoverableError(header: string, detail: string): void {

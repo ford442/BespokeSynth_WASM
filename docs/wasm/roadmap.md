@@ -7,7 +7,7 @@ GitHub issues hold the acceptance criteria; this page says what is next and what
 | Issue | Priority | Work |
 |-------|----------|------|
 | [#185](https://github.com/ford442/BespokeSynth_WASM/issues/185) | P1 | One panel system: readable sliders, correct modulation marks, demos that open tidy |
-| [#186](https://github.com/ford442/BespokeSynth_WASM/issues/186) | P1 | Renderer: far fewer draw calls, sharp small text, faster start, WebGPU recovery |
+| [#186](https://github.com/ford442/BespokeSynth_WASM/issues/186) | P1 | Renderer: frame time on a real integrated GPU ([how](gpu-testing.md#draw-calls)); draw calls, small text, start-up and WebGPU recovery are done |
 | [#187](https://github.com/ford442/BespokeSynth_WASM/issues/187) | P1 | Melodies: piano roll, MIDI file import, recording into note clips |
 | [#188](https://github.com/ford442/BespokeSynth_WASM/issues/188) | P2 | Songs: timeline, automation lanes, song position, metronome, MIDI clock in |
 | [#189](https://github.com/ford442/BespokeSynth_WASM/issues/189) | P2 | Keeping work: project files, offline app, presets, prefabs, browser panel |

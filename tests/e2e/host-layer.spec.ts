@@ -117,3 +117,22 @@ test.describe('Host layer single path', () => {
     expect(shift?.up).toBe(16);
   });
 });
+
+test('the UI module is preloaded, and each of its files is downloaded once', async ({ page }) => {
+  // A preload whose address or mode differs from the request it is for shows up as a second one.
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await gotoApp(page, 'recover=0');
+  const preloads = await page
+    .locator('link[rel="preload"]')
+    .evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href));
+  await waitForBespokeReady(page);
+
+  expect(preloads.map((url) => new URL(url).pathname.split('/').pop())).toEqual([
+    'BespokeSynthWASM.js',
+    'BespokeSynthWASM.wasm',
+    'BespokeSynthWASM.data',
+  ]);
+  const ours = requests.filter((url) => /BespokeSynthWASM\.(js|wasm|data)/.test(url));
+  expect(ours.sort()).toEqual(preloads.sort());
+});

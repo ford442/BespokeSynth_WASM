@@ -1,27 +1,29 @@
-// Canvas editor v2: the batched renderer's headroom (vertex growth/cap, SDF shapes, one-quad grid,
+// Canvas editor v2: the batched renderer (one instance per quad, batching, buffer growth and caps,
 // culling) and the editing surface (z-order, cable hit test, selection, clipboard, context menu,
 // rename / minimize / bypass, comments, find, spawn menu scrolling, zoom anchor).
 #include "BespokeWasm/BatchedRenderer2D.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/Render2DShaders.h"
 #include "BespokeWasm/WidgetPainter.h"
 #include "RecordingRenderer.h"
 #include "test_common.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 #include <string>
 
 namespace
 {
-   /** A BatchedRenderer2D with every pipeline and no GPU: frames are recorded and dropped. */
+   /** A BatchedRenderer2D with no GPU: frames are recorded and dropped. */
    class HeadlessBatchedRenderer : public BatchedRenderer2D
    {
    public:
-      bool sdfShapes = true;
-      bool aaStroke = true;
+      bool cablesAndGrid = true;
       bool sdfText = false;
-      uint32_t submittedVertices = 0;
-      uint32_t peakBufferVertices = 0;
+      uint32_t peakBufferBytes = 0;
+      uint32_t covered[static_cast<size_t>(VertexStream::Count)] = {};
+      int badDraws = 0;
 
       RendererBackendType getBackendType() const override { return RendererBackendType::WebGL2; }
       bool initialize() override { return true; }
@@ -29,38 +31,57 @@ namespace
    protected:
       bool hasPipeline(BatchPipeline pipeline) const override
       {
-         if (pipeline == BatchPipeline::AaStroke)
-            return aaStroke;
-         return sdfShapes || (pipeline != BatchPipeline::SdfShape && pipeline != BatchPipeline::DotGrid);
+         return cablesAndGrid || pipeline == BatchPipeline::Quad || pipeline == BatchPipeline::Widget ||
+                pipeline == BatchPipeline::Solid || pipeline == BatchPipeline::PixelText;
       }
       bool sdfTextAvailable() const override { return sdfText; }
       void submitFrame() override
       {
-         submittedVertices = static_cast<uint32_t>(frameVertices().size());
-         peakBufferVertices = std::max(peakBufferVertices, bufferCapacityFor(submittedVertices));
-         uint32_t covered = 0;
-         for (const BatchDrawCall& call : frameDrawCalls())
-            covered += call.vertexCount;
-         // Every draw is whole triangles and stays inside what was recorded.
+         // A shader indexes the frame's buffer as any of its streams.
+         uint32_t end = 0;
+         const FrameUpload upload = frameUpload();
+         for (size_t i = 0; i < upload.size(); ++i)
+         {
+            if (upload[i].bytes == 0)
+               continue;
+            if (upload[i].offset < end || upload[i].offset % vertexStreamLayout(static_cast<VertexStream>(i)).stride != 0)
+               badDraws++;
+            end = upload[i].offset + upload[i].bytes;
+         }
+         if (end != frameStats().bytes)
+            badDraws++;
+         peakBufferBytes = std::max(peakBufferBytes, bufferCapacityFor(frameStats().bytes));
+         const size_t sizes[] = { frameQuads().size(), frameCables().size(), frameTriangles().size() };
+         std::fill(std::begin(covered), std::end(covered), 0u);
+         // Every draw stays inside what was recorded, and a triangle list is whole triangles.
          for (const BatchDrawCall& call : frameDrawCalls())
          {
-            if (call.vertexCount % 3 != 0 || call.firstVertex + call.vertexCount > submittedVertices)
+            const size_t stream = static_cast<size_t>(batchPipelineStream(call.pipeline));
+            covered[stream] += call.count;
+            if (call.count == 0 || call.first + call.count > sizes[stream] ||
+                (call.pipeline == BatchPipeline::Solid && call.count % 3 != 0))
                badDraws++;
          }
-         coveredVertices = covered;
       }
-
-   public:
-      uint32_t coveredVertices = 0;
-      int badDraws = 0;
    };
 
+   /** Elements (instances, or vertices of filled paths) drawn with `pipeline`. */
    size_t countPipeline(const HeadlessBatchedRenderer& renderer, BatchPipeline pipeline)
    {
-      size_t vertices = 0;
+      size_t elements = 0;
       for (const BatchDrawCall& call : renderer.frameDrawCalls())
-         vertices += call.pipeline == pipeline ? call.vertexCount : 0;
-      return vertices;
+         elements += call.pipeline == pipeline ? call.count : 0;
+      return elements;
+   }
+
+   bool isKind(const QuadInstance& quad, QuadKind kind)
+   {
+      return quad.kind == static_cast<uint16_t>(kind);
+   }
+
+   bool near(float a, float b)
+   {
+      return std::fabs(a - b) < 1e-3f;
    }
 
    bool drewText(const RecordingRenderer& renderer, const std::string& text)
@@ -75,77 +96,129 @@ namespace
    constexpr float kTop = 40.0f;
 }
 
-static void test_batched_renderer_headroom()
+static void test_batched_renderer()
 {
-   printf("\n=== Batched renderer headroom ===\n");
+   printf("\n=== Batched renderer ===\n");
 
    HeadlessBatchedRenderer renderer;
    renderer.beginFrame(800, 600, 1.0f);
-   renderer.fillColor(Color(1, 0, 0, 1));
+   renderer.fillColor(Color(1, 0, 0, 0.5f));
    renderer.roundedRect(10, 10, 100, 40, 6);
    renderer.fill();
    renderer.strokeColor(Color(0, 1, 0, 1));
+   renderer.strokeWidth(3);
    renderer.circle(200, 200, 20);
    renderer.stroke();
+   renderer.rect(5, 6, 7, 8);
+   renderer.fill();
+   renderer.drawQuad(ShaderKind::SliderTrack, 300, 40, 90, 8);
    renderer.endFrame();
-   TEST("A filled rounded rect and a stroked circle are two SDF quads",
-        renderer.frameStats().sdfShapes == 2 && countPipeline(renderer, BatchPipeline::SdfShape) == 12);
-
-   // Strokes: one quad per segment for fs_aa_stroke, widened by a 1px fringe, v the offset from
-   // the centre line and shape.x the half width; without the pipeline (or in wireframe) hard quads.
-   const auto strokeQuad = [](HeadlessBatchedRenderer& r, float expectExtent, float expectHalfWidth)
    {
-      r.beginFrame(800, 600, 1.0f);
-      r.strokeColor(Color(0, 1, 0, 1));
-      r.strokeWidth(2.0f);
-      r.line(10, 100, 110, 100);
-      r.endFrame();
-      bool ok = r.frameVertices().size() == 6;
-      for (const Vertex2D& v : r.frameVertices())
-      {
-         ok = ok && std::fabs(std::fabs(v.y - 100.0f) - expectExtent) < 1e-4f;
-         ok = ok && (expectHalfWidth == 0.0f || (std::fabs(std::fabs(v.v) - expectExtent) < 1e-4f &&
-                                                 std::fabs(v.shape[0] - expectHalfWidth) < 1e-4f));
-      }
-      return ok;
-   };
-   TEST("A 2px stroke is an fs_aa_stroke quad with a 1px fringe",
-        strokeQuad(renderer, 2.0f, 1.0f) && countPipeline(renderer, BatchPipeline::AaStroke) == 6);
-   {
-      HeadlessBatchedRenderer hard;
-      hard.aaStroke = false;
-      TEST("Without fs_aa_stroke a stroke is a hard quad", strokeQuad(hard, 1.0f, 0.0f) &&
-                                                           countPipeline(hard, BatchPipeline::Solid) == 6);
-      HeadlessBatchedRenderer wireframe;
-      wireframe.setDebugMode(WebGLDebugMode::Wireframe);
-      TEST("Wireframe debug keeps hard 1px strokes", strokeQuad(wireframe, 0.5f, 0.0f) &&
-                                                     countPipeline(wireframe, BatchPipeline::Solid) == 6);
+      const std::vector<QuadInstance>& quads = renderer.frameQuads();
+      TEST("Shapes, rects and widgets are one instance each, in order, in one draw call",
+           quads.size() == 4 && isKind(quads[0], QuadKind::Shape) && isKind(quads[1], QuadKind::Shape) &&
+           isKind(quads[2], QuadKind::Solid) && quads[3].kind == static_cast<uint16_t>(ShaderKind::SliderTrack) &&
+           renderer.frameStats().drawCalls == 1 && renderer.frameStats().bytes == 4 * sizeof(QuadInstance));
+      TEST("A shape carries its box, radius, stroke width and 8-bit colour",
+           quads.size() == 4 && near(quads[0].rect[0], 10) && near(quads[0].rect[3], 50) && near(quads[0].params[0], 6) &&
+           quads[0].params[1] == 0.0f && quads[0].color.r == 255 && quads[0].color.a == 128 &&
+           near(quads[1].rect[0], 180) && near(quads[1].params[0], 20) && near(quads[1].params[1], 3));
+      TEST("An instance is at most 64 bytes", sizeof(QuadInstance) <= 64 && sizeof(CableSegment) <= 64);
    }
 
    {
-      // A cable is one strip: neighbouring segments share their mitred corners, `along` only grows,
+      // A stroke is one instance per piece: its two ends and half its width.
+      renderer.beginFrame(800, 600, 1.0f);
+      renderer.strokeWidth(2.0f);
+      renderer.line(10, 100, 110, 100);
+      renderer.endFrame();
+      const std::vector<QuadInstance>& quads = renderer.frameQuads();
+      TEST("A line is one stroke instance between its ends",
+           quads.size() == 1 && isKind(quads[0], QuadKind::Stroke) && near(quads[0].rect[0], 10) &&
+           near(quads[0].rect[1], 100) && near(quads[0].rect[2], 110) && near(quads[0].params[0], 1));
+
+      HeadlessBatchedRenderer wireframe;
+      wireframe.setDebugMode(WebGLDebugMode::Wireframe);
+      wireframe.beginFrame(800, 600, 1.0f);
+      wireframe.strokeWidth(2.0f);
+      wireframe.line(10, 100, 110, 100);
+      wireframe.endFrame();
+      bool hard = wireframe.frameTriangles().size() == 6;
+      for (const Vertex2D& v : wireframe.frameTriangles())
+         hard = hard && near(std::fabs(v.y - 100.0f), 0.5f);
+      TEST("Wireframe debug keeps hard 1px strokes", hard);
+   }
+
+   {
+      // Clips split a batch only when something was drawn under them.
+      renderer.beginFrame(800, 600, 1.0f);
+      const auto box = [&renderer]()
+      {
+         renderer.rect(0, 0, 10, 10);
+         renderer.fill();
+      };
+      box();
+      renderer.scissor(0, 0, 5, 5);
+      renderer.resetScissor();
+      box();
+      const size_t unsplit = renderer.frameDrawCalls().size();
+      renderer.scissor(0, 0, 5, 5);
+      box();
+      renderer.resetScissor();
+      box();
+      renderer.endFrame();
+      const std::vector<BatchDrawCall>& calls = renderer.frameDrawCalls();
+      TEST("A clip nothing was drawn under does not split the batch", unsplit <= 1 && calls.size() == 3 &&
+                                                                      calls[0].count == 2 && calls[1].hasScissor &&
+                                                                      !calls[2].hasScissor);
+
+      renderer.beginFrame(800, 600, 1.0f);
+      box();
+      renderer.drawQuad(ShaderKind::SliderTrack, 0, 0, 40, 10);
+      renderer.drawQuad(ShaderKind::SliderHandle, 0, 0, 4, 10);
+      const size_t sliders = renderer.frameDrawCalls().size();
+      renderer.drawQuad(ShaderKind::Button, 0, 0, 40, 10);
+      renderer.drawQuad(ShaderKind::LEDOn, 0, 0, 4, 4);
+      box();
+      renderer.endFrame();
+      TEST("Sliders draw with the shapes, the other widgets between them in order",
+           sliders == 0 && calls.size() == 3 && calls[0].pipeline == BatchPipeline::Quad && calls[0].count == 3 &&
+           calls[1].pipeline == BatchPipeline::Widget && calls[1].first == 3 && calls[1].count == 2 &&
+           calls[2].pipeline == BatchPipeline::Quad && calls[2].first == 5 && renderer.badDraws == 0);
+
+      renderer.beginFrame(800, 600, 1.0f);
+      box();
+      renderer.beginPath();
+      renderer.moveTo(0, 0);
+      renderer.lineTo(20, 0);
+      renderer.lineTo(0, 20);
+      renderer.closePath();
+      renderer.fill();
+      box();
+      renderer.endFrame();
+      TEST("A filled path is triangles, drawn between the quads around it",
+           renderer.frameDrawCalls().size() == 3 && calls[1].pipeline == BatchPipeline::Solid && calls[1].count == 9 &&
+           calls[2].first == 1 && renderer.badDraws == 0);
+   }
+
+   {
+      // A cable is one strip: neighbouring pieces share their mitred corners, `along` only grows,
       // and the edge stays the same distance from the centre line.
       HeadlessBatchedRenderer strip;
       strip.beginFrame(800, 600, 1.0f);
       const float bend[] = { 100, 100, 200, 100, 200, 200 };
-      strip.drawCableStrip(CablePass::Core, { bend, 3, 2.5f, Color(0, 1, 1, 1), 0.0f });
+      strip.drawCableStrip({ bend, 3, 2.5f, Color(0, 1, 1, 1), 0.0f });
       strip.endFrame();
-      const std::vector<Vertex2D>& v = strip.frameVertices();
-      bool shared = v.size() == 12;
-      for (size_t i = 0; shared && i < 6; ++i)
-      {
-         // Vertices of the first segment at the corner reappear in the second.
-         if (std::fabs(v[i].u - 100.0f) > 0.01f)
-            continue;
-         bool found = false;
-         for (size_t j = 6; j < 12; ++j)
-            found = found || (std::fabs(v[i].x - v[j].x) < 1e-3f && std::fabs(v[i].y - v[j].y) < 1e-3f &&
-                              std::fabs(v[i].u - v[j].u) < 1e-3f && std::fabs(v[i].v - v[j].v) < 1e-3f);
-         shared = found;
-      }
-      TEST("Cable segments share mitred corners", shared && strip.badDraws == 0);
+      const std::vector<CableSegment>& pieces = strip.frameCables();
+      TEST("Cable pieces share mitred corners",
+           pieces.size() == 2 && near(pieces[0].ends[2], pieces[1].ends[0]) && near(pieces[0].ends[3], pieces[1].ends[1]) &&
+           near(pieces[0].normals[2], pieces[1].normals[0]) && near(pieces[0].normals[3], pieces[1].normals[1]) &&
+           near(pieces[0].normals[2], -1.0f) && near(pieces[0].normals[3], 1.0f) && near(pieces[0].normals[0], 0.0f) &&
+           near(pieces[0].along[1], 100.0f) && near(pieces[1].along[0], 100.0f));
+      TEST("The first and last piece know they are the ends",
+           pieces.size() == 2 && pieces[0].along[0] == 0.0f && pieces[1].along[1] == pieces[1].shape[1]);
       TEST("A cable strip carries its half width and length",
-           !v.empty() && std::fabs(v[0].shape[0] - 2.5f) < 1e-4f && std::fabs(v[0].shape[1] - 200.0f) < 1e-2f);
+           !pieces.empty() && near(pieces[0].shape[0], 2.5f) && near(pieces[0].shape[1], 200.0f));
 
       ModuleCanvas scene;
       scene.setViewTransform(0, 0, 1.0f);
@@ -158,44 +231,81 @@ static void test_batched_renderer_headroom()
       strip.beginFrame(1000, 600, 1.0f);
       scene.render(strip, 1000, 600);
       strip.endFrame();
-      int glows = 0;
-      int cores = 0;
+      std::vector<BatchDrawCall> passes;
       for (const BatchDrawCall& call : strip.frameDrawCalls())
-      {
-         glows += call.pipeline == BatchPipeline::CableGlow ? 1 : 0;
-         cores += call.pipeline == BatchPipeline::CableCore ? 1 : 0;
-      }
-      TEST("Every cable of a scene is two draw calls", scene.getConnections().size() >= 3 && glows == 1 && cores == 1);
+         if (batchPipelineStream(call.pipeline) == VertexStream::Cables)
+            passes.push_back(call);
+      TEST("All cables of a scene are two draw calls over the same pieces: every glow, then every core",
+           scene.getConnections().size() >= 3 && passes.size() == 2 && passes[0].pipeline == BatchPipeline::CableGlow &&
+           passes[1].pipeline == BatchPipeline::CableCore && passes[0].first == passes[1].first &&
+           passes[0].count == passes[1].count && passes[0].count == strip.frameCables().size() && strip.badDraws == 0);
    }
 
    renderer.beginFrame(800, 600, 1.0f);
    renderer.save();
    renderer.translate(100, 100);
+   renderer.rotate(3.14159265f * 0.5f);
+   renderer.roundedRect(0, 0, 50, 20, 4);
+   renderer.fill();
+   renderer.restore();
+   renderer.save();
+   renderer.rotate(0.5f);
+   renderer.scale(1, 3);
    renderer.rotate(0.5f);
    renderer.roundedRect(0, 0, 50, 20, 4);
    renderer.fill();
    renderer.restore();
    renderer.endFrame();
-   TEST("A rotated rounded rect is tessellated instead",
-        renderer.frameStats().sdfShapes == 0 && renderer.frameStats().vertices > 6 && renderer.badDraws == 0);
+   {
+      // A quarter turn about (100, 100) puts the box's middle (25, 10) at (90, 125).
+      const std::vector<QuadInstance>& quads = renderer.frameQuads();
+      TEST("A rotated rounded rect is one instance turned about its middle",
+           quads.size() == 1 && quads[0].turn == 16384 && near(quads[0].rect[0], 65) && near(quads[0].rect[2], 115) &&
+           near(quads[0].rect[1], 115) && near(quads[0].rect[3], 135));
+      TEST("A skewed one is tessellated", renderer.frameTriangles().size() > 6 && renderer.badDraws == 0);
+   }
 
    HeadlessBatchedRenderer fallback;
-   fallback.sdfShapes = false;
+   fallback.cablesAndGrid = false;
    fallback.beginFrame(800, 600, 1.0f);
-   fallback.roundedRect(10, 10, 100, 40, 6);
-   fallback.fill();
-   fallback.drawDotGrid(0, 40, 800, 560, 10, 0, 40, 1);
+   fallback.drawDotGrid(0, 40, 100, 100, 10, 0, 40, 1);
+   const float straight[] = { 0, 0, 50, 0 };
+   fallback.drawCableStrip({ straight, 2, 2.5f, Color(0, 1, 1, 1), 0.0f });
    fallback.endFrame();
-   TEST("Without the SDF pipeline shapes and the grid are tessellated",
-        fallback.frameStats().sdfShapes == 0 && fallback.frameStats().vertices > 6 && fallback.badDraws == 0);
+   TEST("Without their pipelines the grid is circles and a cable a stroke",
+        countPipeline(fallback, BatchPipeline::Quad) > 100 && fallback.frameCables().empty() && fallback.badDraws == 0);
 
    renderer.beginFrame(1920, 1080, 1.0f);
    renderer.drawDotGrid(0, 40, 1920, 1040, 12.5f, 3, 40, 1);
    renderer.endFrame();
-   TEST("The canvas grid is one quad at any zoom", countPipeline(renderer, BatchPipeline::DotGrid) == 6 &&
-                                                   renderer.frameStats().vertices == 6);
+   TEST("The canvas grid is one quad at any zoom",
+        countPipeline(renderer, BatchPipeline::DotGrid) == 1 && renderer.frameQuads().size() == 1);
 
-   // Past the old fixed 65,536-vertex buffer: grows and still draws everything.
+   {
+      // Baselines land on device pixels, unless the view is being moved.
+      HeadlessBatchedRenderer text;
+      text.sdfText = true;
+      const auto top = [&text](float y, float ratio, bool snap)
+      {
+         text.beginFrame(800, 600, ratio);
+         text.translate(0, y);
+         text.scale(0.8f, 0.8f);
+         text.fontSize(12);
+         if (!snap)
+            text.snapText(false);
+         text.text(10, 0, "Voices");
+         text.endFrame();
+         return text.frameQuads().empty() ? -1.0f : text.frameQuads()[0].rect[1];
+      };
+      const float onPixel = top(50.0f, 1.0f, true);
+      TEST("Text baselines snap to device pixels",
+           near(top(50.3f, 1.0f, true), onPixel) && near(top(49.7f, 1.0f, true), onPixel) &&
+           near(top(50.4f, 2.0f, true), onPixel + 0.5f));
+      TEST("Text follows a moving canvas exactly", near(top(50.3f, 1.0f, false), onPixel + 0.3f));
+      TEST("Snapping is back on in the next frame", near(top(50.3f, 1.0f, true), onPixel));
+   }
+
+   // Far past the initial buffer: it grows and everything is still drawn.
    renderer.beginFrame(1920, 1080, 1.0f);
    for (int i = 0; i < 20000; ++i)
    {
@@ -203,31 +313,37 @@ static void test_batched_renderer_headroom()
       renderer.fill();
    }
    renderer.endFrame();
-   // A filled rect is a fan of four triangles around its centre.
-   TEST("240,000 vertices are drawn, in a grown buffer",
-        renderer.frameStats().vertices == 240000 && renderer.frameStats().droppedVertices == 0 &&
-        renderer.coveredVertices == 240000 && renderer.peakBufferVertices >= 240000 && renderer.badDraws == 0);
+   TEST("20,000 rects are drawn in one call, from a grown buffer",
+        renderer.frameQuads().size() == 20000 && renderer.frameStats().dropped == 0 &&
+        renderer.frameStats().drawCalls == 1 && renderer.covered[0] == 20000 &&
+        renderer.peakBufferBytes >= 20000 * sizeof(QuadInstance) &&
+        renderer.peakBufferBytes > BatchedRenderer2D::kInitialBufferBytes && renderer.badDraws == 0);
 
-   // Past the hard ceiling: dropped and counted, never uploaded, triangles stay whole.
+   // Past the hard ceilings: dropped and counted, never uploaded, triangles stay whole.
    renderer.beginFrame(1920, 1080, 1.0f);
-   const uint32_t rects = BatchedRenderer2D::kMaxFrameVertices / 12 + 1000;
-   for (uint32_t i = 0; i < rects; ++i)
+   for (uint32_t i = 0; i < BatchedRenderer2D::kMaxQuads + 1000; ++i)
+      renderer.drawQuad(ShaderKind::Solid, 1, 1, 2, 2);
+   for (uint32_t i = 0; i < BatchedRenderer2D::kMaxTriangleVertices / 9 + 1000; ++i)
    {
-      renderer.rect(1, 1, 2, 2);
+      renderer.beginPath();
+      renderer.moveTo(0, 0);
+      renderer.lineTo(20, 0);
+      renderer.lineTo(0, 20);
+      renderer.closePath();
       renderer.fill();
    }
    renderer.endFrame();
-   printf("  over the cap: %u vertices, %u dropped, %u draws\n", renderer.frameStats().vertices,
-          renderer.frameStats().droppedVertices, renderer.frameStats().drawCalls);
-   TEST("Geometry past the frame cap is dropped and counted",
-        renderer.frameStats().droppedVertices > 0 &&
-        renderer.frameStats().vertices <= BatchedRenderer2D::kMaxFrameVertices &&
-        renderer.frameStats().vertices % 3 == 0 && renderer.badDraws == 0);
+   printf("  over the caps: %zu quads, %zu vertices, %u dropped, %u draws\n", renderer.frameQuads().size(),
+          renderer.frameTriangles().size(), renderer.frameStats().dropped, renderer.frameStats().drawCalls);
+   TEST("Geometry past a frame cap is dropped and counted",
+        renderer.frameQuads().size() == BatchedRenderer2D::kMaxQuads &&
+        renderer.frameTriangles().size() == BatchedRenderer2D::kMaxTriangleVertices &&
+        renderer.frameStats().dropped > 1000 && renderer.badDraws == 0);
 
    TEST("Buffer capacity is a power of two from the initial size",
-        BatchedRenderer2D::bufferCapacityFor(0) == BatchedRenderer2D::kInitialBufferVertices &&
-        BatchedRenderer2D::bufferCapacityFor(65537) == 131072 &&
-        BatchedRenderer2D::bufferCapacityFor(131072) == 131072);
+        BatchedRenderer2D::bufferCapacityFor(0) == BatchedRenderer2D::kInitialBufferBytes &&
+        BatchedRenderer2D::bufferCapacityFor((1u << 20) + 1) == 1u << 21 &&
+        BatchedRenderer2D::bufferCapacityFor(1u << 21) == 1u << 21);
 
    // Issue #147's case: a big patch zoomed all the way out at 1920x1080.
    ModuleCanvas canvas;
@@ -246,13 +362,12 @@ static void test_batched_renderer_headroom()
       canvas.render(big, 1920, 1080);
       big.endFrame();
       const auto stats = canvas.lastRenderStats();
-      printf("  100 modules at %.0f%% (%s text): %u vertices, %u draws, %u SDF shapes, %d drawn / %d culled\n",
-             ModuleCanvas::kMinScale * 100.0f, sdfText ? "SDF" : "pixel", big.frameStats().vertices,
-             big.frameStats().drawCalls, big.frameStats().sdfShapes, stats.modulesDrawn, stats.modulesCulled);
+      printf("  100 modules at %.0f%% (%s text): %zu quads, %u KB, %u draws, %d drawn / %d culled\n",
+             ModuleCanvas::kMinScale * 100.0f, sdfText ? "SDF" : "pixel", big.frameQuads().size(),
+             big.frameStats().bytes / 1024, big.frameStats().drawCalls, stats.modulesDrawn, stats.modulesCulled);
       TEST(sdfText ? "A 100-module patch at minimum zoom fits the frame (SDF text)"
                    : "A 100-module patch at minimum zoom fits the frame (pixel text)",
-           big.frameStats().droppedVertices == 0 && stats.modulesDrawn + stats.modulesCulled == 102 &&
-           big.badDraws == 0);
+           big.frameStats().dropped == 0 && stats.modulesDrawn + stats.modulesCulled == 102 && big.badDraws == 0);
    }
 
    // Culling: far away modules and cables are skipped.
@@ -673,7 +788,7 @@ void test_canvas_editor()
 {
    test_descriptor_driven_panels();
    test_filter_labels_do_not_overlap();
-   test_batched_renderer_headroom();
+   test_batched_renderer();
    test_canvas_z_order_and_cables();
    test_canvas_selection_and_clipboard();
    test_canvas_context_menu_and_attributes();

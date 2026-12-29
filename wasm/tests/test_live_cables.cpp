@@ -69,14 +69,14 @@ namespace
       }
    };
 
-   /** The core strip that starts at output `port` of `module` (render offset: the 40 px title bar). */
-   const RecordingRenderer::Strip* coreFrom(const RecordingRenderer& recorder, const Module& module, int port = 0)
+   /** The cable that starts at output `port` of `module` (render offset: the 40 px title bar). */
+   const RecordingRenderer::Strip* cableFrom(const RecordingRenderer& recorder, const Module& module, int port = 0)
    {
       const float x = module.portWorldX(true);
       const float y = module.portWorldY(port) + 40.0f;
       for (const auto& strip : recorder.strips)
       {
-         if (strip.pass == CablePass::Core && std::fabs(strip.firstX - x) < 0.5f && std::fabs(strip.firstY - y) < 0.5f)
+         if (std::fabs(strip.firstX - x) < 0.5f && std::fabs(strip.firstY - y) < 0.5f)
             return &strip;
       }
       return nullptr;
@@ -95,7 +95,7 @@ namespace
       Scene scene;
       const RecordingRenderer plain = scene.draw();
       TEST("A stopped transport watches nothing", scene.canvas.signalWatches().empty() && !scene.canvas.hasLiveContent());
-      const auto* cable = coreFrom(plain, *scene.canvas.getModule(scene.osc));
+      const auto* cable = cableFrom(plain, *scene.canvas.getModule(scene.osc));
       TEST("A stopped cable is the plain curve", cable && cable->halfWidth == 2.5f &&
                                                  scene.canvas.cableSignal(scene.osc, 0) == CableSignal::Plain);
 
@@ -105,7 +105,7 @@ namespace
       scene.fillSine(scene.osc, 0.8f);
       scene.canvas.feedSignals(scene.bus.get(), 1.0);
       const RecordingRenderer fed = scene.draw();
-      const auto* still = coreFrom(fed, *scene.canvas.getModule(scene.osc));
+      const auto* still = cableFrom(fed, *scene.canvas.getModule(scene.osc));
       TEST("Fed taps draw nothing while stopped",
            still && still->halfWidth == 2.5f && still->count == cable->count && !scene.canvas.hasLiveContent() &&
            plain.count("circle") == fed.count("circle"));
@@ -161,11 +161,11 @@ namespace
    {
       Scene scene;
       const RecordingRenderer stopped = scene.draw();
-      const auto* plain = coreFrom(stopped, *scene.canvas.getModule(scene.osc));
+      const auto* plain = cableFrom(stopped, *scene.canvas.getModule(scene.osc));
       const size_t plainPoints = plain ? plain->count : 0;
       const float plainLength = plain ? plain->length : 0.0f;
       const float plainAlpha = plain ? plain->color.a : 0.0f;
-      const auto* plainGain = coreFrom(stopped, *scene.canvas.getModule(scene.gain));
+      const auto* plainGain = cableFrom(stopped, *scene.canvas.getModule(scene.gain));
 
       scene.canvas.setTransportPlaying(true);
       scene.draw();
@@ -176,8 +176,8 @@ namespace
       const RecordingRenderer live = scene.draw();
       const Module& osc = *scene.canvas.getModule(scene.osc);
       const Module& gain = *scene.canvas.getModule(scene.gain);
-      const auto* loud = coreFrom(live, osc);
-      const auto* silent = coreFrom(live, gain);
+      const auto* loud = cableFrom(live, osc);
+      const auto* silent = cableFrom(live, gain);
       TEST("A cable with signal is active, one without is silent",
            scene.canvas.cableSignal(scene.osc, 0) == CableSignal::Active &&
            scene.canvas.cableSignal(scene.gain, 0) == CableSignal::Silent);
@@ -194,33 +194,28 @@ namespace
       TEST("The waveform still meets both ports",
            loud && std::fabs(loud->firstY - portY) < 0.01f && std::fabs(loud->lastY - endY) < 0.01f &&
            std::fabs(loud->lastX - gain.portWorldX(false)) < 0.01f);
-      const size_t glows = std::count_if(live.strips.begin(), live.strips.end(),
-                                         [](const RecordingRenderer::Strip& s)
-                                         {
-                                            return s.pass == CablePass::Glow;
-                                         });
-      TEST("Live cables are still one glow and one core each", live.strips.size() == 8 && glows == 4);
+      TEST("Live cables are still one strip each", live.strips.size() == 4);
 
       // A quieter signal: thinner and dimmer, but still drawn tall enough to read.
       scene.adoptWatches();
       scene.fillSine(scene.osc, 0.05f);
       scene.canvas.feedSignals(scene.bus.get(), 1.1);
       const RecordingRenderer quietFrame = scene.draw();
-      const auto* quiet = coreFrom(quietFrame, osc);
+      const auto* quiet = cableFrom(quietFrame, osc);
       TEST("Width and brightness follow the level",
            quiet && loud && quiet->halfWidth < loud->halfWidth && quiet->color.a < loud->color.a &&
            quiet->length > plainLength * 1.002f && quiet->length < loud->length);
 
       scene.canvas.setCableActivity(CableActivity::Subtle);
       const RecordingRenderer subtleFrame = scene.draw();
-      const auto* subtle = coreFrom(subtleFrame, osc);
+      const auto* subtle = cableFrom(subtleFrame, osc);
       TEST("Subtle keeps the level but draws no waveform",
            subtle && quiet && subtle->count == plainPoints && subtle->halfWidth == quiet->halfWidth &&
            std::fabs(subtle->length - plainLength) < 0.01f);
 
       scene.canvas.setCableActivity(CableActivity::Off);
       const RecordingRenderer offFrame = scene.draw();
-      const auto* off = coreFrom(offFrame, osc);
+      const auto* off = cableFrom(offFrame, osc);
       TEST("Off draws the plain cable while playing",
            off && off->halfWidth == 2.5f && off->count == plainPoints && scene.canvas.cableSignal(scene.osc, 0) == CableSignal::Plain);
 

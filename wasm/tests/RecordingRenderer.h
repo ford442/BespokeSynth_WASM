@@ -28,10 +28,9 @@ namespace bespoke
             std::string text;
          };
 
-         /** A drawCableStrip call in full: the "cableGlow" / "cableCore" entry of `calls` keeps a summary. */
+         /** A drawCableStrip call in full: the "cable" entry of `calls` keeps a summary. */
          struct Strip
          {
-            CablePass pass = CablePass::Core;
             size_t count = 0;
             float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
             float firstX = 0.0f, firstY = 0.0f, lastX = 0.0f, lastY = 0.0f;
@@ -178,18 +177,18 @@ namespace bespoke
             return string ? static_cast<float>(std::char_traits<char>::length(string)) * mState.fontSize * 0.5f : 0.0f;
          }
          float textHeight() const override { return mState.fontSize; }
+         void snapText(bool snap) override { calls.push_back({ snap ? "snapText" : "moveText" }); }
 
          void drawQuad(ShaderKind kind, float x, float y, float w, float h) override
          {
             calls.push_back({ "quad", kind, x, y, w, h, mState.fill });
          }
-         void drawCableStrip(CablePass pass, const CableStrip& strip) override
+         void drawCableStrip(const CableStrip& strip) override
          {
             // x, y: the lowest point of the strip; w: half width; h: dash period.
             float lowX = 0.0f;
             float lowY = -1e9f;
             Strip record;
-            record.pass = pass;
             record.count = static_cast<size_t>(strip.count);
             record.halfWidth = strip.halfWidth;
             record.color = strip.color;
@@ -222,8 +221,7 @@ namespace bespoke
                   lowY = strip.points[i * 2 + 1];
                }
             }
-            calls.push_back({ pass == CablePass::Glow ? "cableGlow" : "cableCore", ShaderKind::Solid, lowX, lowY,
-                              strip.halfWidth, strip.dashPeriod, strip.color });
+            calls.push_back({ "cable", ShaderKind::Solid, lowX, lowY, strip.halfWidth, strip.dashPeriod, strip.color });
          }
          Color currentFillColor() const override { return mState.fill; }
 

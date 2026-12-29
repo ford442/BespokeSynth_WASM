@@ -5,11 +5,12 @@
  * directly; WebGL2 compiles the GLSL ES 3.00 that tools/wgsl_to_glsl generates from it
  * (wasm/shaders/glsl/, checked in, embedded by scripts/embed_shaders.cmake). This header is the
  * one place that says
- *   - which WGSL entry point draws each BatchPipeline (kBatchPipelineEntryPoints),
+ *   - which WGSL entry points draw each BatchPipeline (kBatchPipelineShaders),
+ *   - how each VertexStream is laid out (kVertexStreams),
  *   - what each @group/@binding holds and where WebGL2 binds it (kRender2DBindings), and
  *   - the CPU layout of `struct Uniforms` (FrameUniforms).
- * WebGPURendererPipelines.cpp builds its bind group layout from kRender2DBindings, and
- * WebGL2Renderer.cpp uses the same rows to bind uniform blocks and texture units.
+ * WebGPURendererPipelines.cpp builds its bind group and vertex buffer layouts from these tables, and
+ * WebGL2Renderer.cpp binds uniform blocks, texture units and vertex attributes from the same rows.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -78,6 +79,8 @@ namespace bespoke
          { 0, 2, ShaderResourceKind::Texture2D, kShaderStageFragment, 0, "textureData" },
          { 0, 3, ShaderResourceKind::ReadOnlyStorage, kShaderStageFragment, -1, "analysisSamples" },
          { 0, 4, ShaderResourceKind::ReadOnlyStorage, kShaderStageFragment, -1, "analysisSpectrum" },
+         { 0, 5, ShaderResourceKind::ReadOnlyStorage, kShaderStageVertex, -1, "quadRecords" },
+         { 0, 6, ShaderResourceKind::ReadOnlyStorage, kShaderStageVertex, -1, "cableRecords" },
       };
       inline constexpr size_t kRender2DBindingCount = sizeof(kRender2DBindings) / sizeof(kRender2DBindings[0]);
 
@@ -89,50 +92,98 @@ namespace bespoke
          return nullptr;
       }
 
-      inline constexpr const char* kRender2DVertexEntryPoint = "vs_main";
-
-      // render2d.wgsl fragment entry point for each BatchPipeline, indexed by the enum.
-      inline constexpr const char* kBatchPipelineEntryPoints[] = {
-         "fs_solid", // Solid
-         "fs_pixel_text", // PixelText
-         "fs_sdf_text", // SdfText
-         "fs_sdf_shape", // SdfShape
-         "fs_dot_grid", // DotGrid
-         "fs_knob_highlight", // KnobHighlight
-         "fs_dial_ticks", // DialTicks
-         "fs_cable_glow", // CableGlow
-         "fs_cable_core", // CableCore
-         "fs_slider_track", // SliderTrack
-         "fs_slider_fill", // SliderFill
-         "fs_slider_handle", // SliderHandle
-         "fs_button", // Button
-         "fs_button_hover", // ButtonHover
-         "fs_toggle_switch", // ToggleSwitch
-         "fs_toggle_thumb", // ToggleThumb
-         "fs_vu_meter", // VUMeter
-         "fs_adsr_grid", // ADSRGrid
-         "fs_panel_background", // PanelBackground
-         "fs_panel_bordered", // PanelBordered
-         "fs_led_indicator", // LEDOn
-         "fs_led_off", // LEDOff
-         "fs_spectrum_bar", // SpectrumBar
-         "fs_spectrum_peak", // SpectrumPeak
-         "fs_progress_bar", // ProgressBar
-         "fs_mod_wheel", // ModWheel
-         "fs_scope_grid", // ScopeGrid
-         "fs_fader_groove", // FaderGroove
-         "fs_fader_cap", // FaderCap
-         "fs_live_waveform", // LiveWaveform (WebGPU only: reads var<storage>)
-         "fs_live_spectrum", // LiveSpectrum (WebGPU only: reads var<storage>)
-         "fs_aa_stroke", // AaStroke
-      };
-      static_assert(sizeof(kBatchPipelineEntryPoints) / sizeof(kBatchPipelineEntryPoints[0]) ==
-                    static_cast<size_t>(BatchPipeline::Count),
-                    "one entry point per BatchPipeline");
-
-      constexpr const char* batchPipelineEntryPoint(BatchPipeline pipeline)
+      /** render2d.wgsl's entry points for one BatchPipeline. */
+      struct BatchPipelineShaders
       {
-         return kBatchPipelineEntryPoints[static_cast<size_t>(pipeline)];
+         const char* vertex;
+         const char* fragment;
+         /** WebGPU's vertex shader where the device allows it: reads the stream by vertex_index. */
+         const char* vertexFetch;
+      };
+
+      // Indexed by BatchPipeline.
+      inline constexpr BatchPipelineShaders kBatchPipelineShaders[] = {
+         { "vs_quad", "fs_quad", "vs_quad_fetch" }, // Quad
+         { "vs_quad", "fs_widget", "vs_quad_fetch" }, // Widget
+         { "vs_fill", "fs_fill", nullptr }, // Solid
+         { "vs_cable_glow", "fs_cable_glow", "vs_cable_glow_fetch" }, // CableGlow
+         { "vs_cable_core", "fs_cable_core", "vs_cable_core_fetch" }, // CableCore
+         { "vs_quad", "fs_dot_grid", "vs_quad_fetch" }, // DotGrid
+         { "vs_quad", "fs_pixel_text", "vs_quad_fetch" }, // PixelText
+         { "vs_quad", "fs_live_waveform", "vs_quad_fetch" }, // LiveWaveform (WebGPU only: reads var<storage>)
+         { "vs_quad", "fs_live_spectrum", "vs_quad_fetch" }, // LiveSpectrum (WebGPU only: reads var<storage>)
+      };
+      static_assert(sizeof(kBatchPipelineShaders) / sizeof(kBatchPipelineShaders[0]) ==
+                    static_cast<size_t>(BatchPipeline::Count),
+                    "one row per BatchPipeline");
+
+      constexpr const BatchPipelineShaders& batchPipelineShaders(BatchPipeline pipeline)
+      {
+         return kBatchPipelineShaders[static_cast<size_t>(pipeline)];
+      }
+
+      enum class VertexFormat : uint8_t
+      {
+         Float2,
+         Float3,
+         Float4,
+         Unorm8x4,
+         Uint32,
+      };
+
+      struct VertexAttribute
+      {
+         VertexFormat format;
+         uint32_t offset;
+      };
+
+      // struct QuadInstance, CableInstance and FillVertex in render2d.wgsl; a row's index is its @location.
+      // QuadRecord and CableRecord there are the same bytes, for the vertexFetch entry points.
+      inline constexpr VertexAttribute kQuadAttributes[] = {
+         { VertexFormat::Float4, offsetof(QuadInstance, rect) },
+         { VertexFormat::Float4, offsetof(QuadInstance, params) },
+         { VertexFormat::Unorm8x4, offsetof(QuadInstance, color) },
+         { VertexFormat::Uint32, offsetof(QuadInstance, kind) }, // and turn
+      };
+      inline constexpr VertexAttribute kCableAttributes[] = {
+         { VertexFormat::Float4, offsetof(CableSegment, ends) },
+         { VertexFormat::Float4, offsetof(CableSegment, normals) },
+         { VertexFormat::Float2, offsetof(CableSegment, along) },
+         { VertexFormat::Float3, offsetof(CableSegment, shape) },
+         { VertexFormat::Unorm8x4, offsetof(CableSegment, color) },
+      };
+      inline constexpr VertexAttribute kTriangleAttributes[] = {
+         { VertexFormat::Float2, offsetof(Vertex2D, x) },
+         { VertexFormat::Unorm8x4, offsetof(Vertex2D, color) },
+      };
+      inline constexpr size_t kMaxVertexAttributes = 5;
+
+      struct VertexStreamLayout
+      {
+         uint32_t stride;
+         /**
+          * An element is four corners, drawn as an instance (a strip of four vertices) or fetched by
+          * the six vertices of two triangles; otherwise it is one vertex of a triangle list.
+          */
+         bool quads;
+         uint32_t attributeCount;
+         const VertexAttribute* attributes;
+      };
+
+      // Indexed by VertexStream.
+      inline constexpr VertexStreamLayout kVertexStreams[] = {
+         { sizeof(QuadInstance), true, 4, kQuadAttributes },
+         { sizeof(CableSegment), true, 5, kCableAttributes },
+         { sizeof(Vertex2D), false, 2, kTriangleAttributes },
+      };
+      static_assert(sizeof(kVertexStreams) / sizeof(kVertexStreams[0]) == static_cast<size_t>(VertexStream::Count),
+                    "one row per VertexStream");
+      static_assert(offsetof(QuadInstance, turn) == offsetof(QuadInstance, kind) + 2,
+                    "vs_quad reads kind and turn as one u32");
+
+      constexpr const VertexStreamLayout& vertexStreamLayout(VertexStream stream)
+      {
+         return kVertexStreams[static_cast<size_t>(stream)];
       }
 
       // --- Generated GLSL (tools/wgsl_to_glsl -> wasm/shaders/glsl/) ---------------------------

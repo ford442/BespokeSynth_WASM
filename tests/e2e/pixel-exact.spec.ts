@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { gotoApp, testRenderer, waitForBespokeReady } from './helpers';
-import { pixelAt } from './pixelDiff';
+import { comparePngs, pixelAt } from './pixelDiff';
 
 async function frame(page: Page): Promise<Buffer> {
   const dataUrl = await page.evaluate(() => {
@@ -166,10 +166,11 @@ test.describe('WebGPU start-up', () => {
     test.skip(testRenderer() !== 'webgpu', 'requires a WebGPU-capable browser');
   });
 
-  test('without a core adapter a compatibility one is requested before giving up', async ({ page }) => {
-    await page.addInitScript(() => {
+  /** Only a compatibility adapter; `storageBuffers` is how many it allows vertex and fragment shaders. */
+  async function onlyCompatibility(page: Page, storageBuffers: number | null = null): Promise<void> {
+    await page.addInitScript((allowed) => {
       type Options = { featureLevel?: string } | undefined;
-      const gpu = (navigator as unknown as { gpu: { requestAdapter(options?: Options): Promise<unknown> } }).gpu;
+      const { gpu } = navigator as unknown as { gpu: { requestAdapter(options?: Options): Promise<unknown> } };
       const requestAdapter = gpu.requestAdapter.bind(gpu);
       const levels: string[] = [];
       (window as unknown as { requestedLevels: string[] }).requestedLevels = levels;
@@ -177,7 +178,16 @@ test.describe('WebGPU start-up', () => {
         levels.push(options?.featureLevel ?? 'core');
         return options?.featureLevel === 'compatibility' ? requestAdapter(options) : Promise.resolve(null);
       };
-    });
+      if (allowed === null) return;
+      const limits = (window as unknown as { GPUSupportedLimits: { prototype: object } }).GPUSupportedLimits.prototype;
+      for (const stage of ['Vertex', 'Fragment']) {
+        Object.defineProperty(limits, `maxStorageBuffersIn${stage}Stage`, { get: () => allowed });
+      }
+    }, storageBuffers);
+  }
+
+  test('without a core adapter a compatibility one is requested before giving up', async ({ page }) => {
+    await onlyCompatibility(page);
     await gotoApp(page, 'renderTest=1&recover=0');
     await waitForBespokeReady(page);
     const levels = await page.evaluate(() => (window as unknown as { requestedLevels: string[] }).requestedLevels);
@@ -189,6 +199,26 @@ test.describe('WebGPU start-up', () => {
     await page.locator('#canvas').click({ position: { x: 300, y: 20 } });
     expect(await pixelAt(page, await frame(page), 600, 20)).toEqual([26, 26, 31, 255]);
     expect((await page.evaluate(() => window.__bespoke?.getGpuHealth()))?.uncapturedErrorCount).toBe(0);
+  });
+
+  test('a device without storage buffers in vertex shaders draws the same picture', async ({ browser, page }) => {
+    const shot = async (target: Page) => {
+      await gotoApp(target, 'renderTest=2&recover=0');
+      await waitForBespokeReady(target);
+      expect(await target.evaluate(() => window.__bespoke?.getRendererBackend())).toBe('webgpu');
+      expect((await target.evaluate(() => window.__bespoke?.getGpuHealth()))?.uncapturedErrorCount).toBe(0);
+      return frame(target);
+    };
+    const usual = await browser.newPage();
+    try {
+      const expected = await shot(usual);
+      await onlyCompatibility(page, 0);
+      const diff = await comparePngs(page, await shot(page), expected, { channelThreshold: 2 });
+      expect(diff.actualSize).toEqual(diff.expectedSize);
+      expect(diff.differingPixels, `largest difference ${diff.maxChannelDiff}`).toBe(0);
+    } finally {
+      await usual.close();
+    }
   });
 
   for (const mode of ['p3', 'hdr'] as const) {

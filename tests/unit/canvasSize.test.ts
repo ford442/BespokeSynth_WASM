@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { computeCanvasSize, deviceBoxAgrees } from '../../src/app/canvasSize.ts';
 import { getRenderTestScene } from '../../src/rendererMode.ts';
-import { colorModeCode, colorModeFromCode, resolveColorMode } from '../../src/colorMode.ts';
+import {
+  colorModeCode,
+  colorModeFromCode,
+  resolveColorMode,
+  setStoredColorMode,
+  supportedColorModes,
+} from '../../src/colorMode.ts';
 import {
   RENDER_SCALES,
   resolveRenderScale,
@@ -90,7 +96,23 @@ assert.equal(resolveRenderScale('native', 0, false), 1);
   assert.equal(resolveRenderScalePreference('?scale=native', null), 'native');
 }
 
-// --- Colour mode is opt-in ---
+// --- Colour mode is opt-in: the address wins, then what Settings stored ---
+{
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  };
+  assert.equal(resolveColorMode('', storage), 'srgb');
+  setStoredColorMode('hdr', storage);
+  assert.equal(resolveColorMode('', storage), 'hdr');
+  assert.equal(resolveColorMode('?color=p3', storage), 'p3');
+  assert.equal(resolveColorMode('?color=srgb', storage), 'srgb');
+  assert.equal(resolveColorMode('?color=rec2020', storage), 'hdr', 'an unknown value is ignored');
+}
+assert.deepEqual(supportedColorModes(() => false), ['srgb']);
+assert.deepEqual(supportedColorModes((query) => query === '(color-gamut: p3)'), ['srgb', 'p3']);
+assert.deepEqual(supportedColorModes(() => true), ['srgb', 'p3', 'hdr']);
 assert.equal(resolveColorMode(''), 'srgb');
 assert.equal(resolveColorMode('?color=p3'), 'p3');
 assert.equal(resolveColorMode('?color=HDR'), 'hdr');

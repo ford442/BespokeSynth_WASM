@@ -75,7 +75,7 @@ export async function runInitSequence(ctx: InitSequenceContext): Promise<void> {
     module._bespoke_set_renderer_backend(backendCode);
     // Low power unless asked for (?gpu=high, or stored after slow frames): the canvas redraws only on change.
     module._bespoke_set_gpu_power_preference(resolveGpuPowerPreference() === 'high' ? 1 : 0);
-    // ?color=p3|hdr: read when the WebGPU surface is configured; WebGL2 stays sRGB.
+    // Settings or ?color=p3|hdr: read when the WebGPU surface is configured; WebGL2 stays sRGB.
     module._bespoke_set_color_mode(colorModeCode(resolveColorMode()));
     // ?gpuProfile=1: timestamp-query is requested only then (and only if the adapter has it).
     module._bespoke_set_gpu_profiling(isGpuProfileRequested() ? 1 : 0);
@@ -266,15 +266,7 @@ export function applyPostInitOptions(ctx: PostInitContext): void {
     else console.warn(`Bundled patch ${bundledPatch} could not be loaded`);
   }
 
-  const activeBackend = module._bespoke_get_renderer_backend() === 1 ? 'webgl' : 'webgpu';
-  canvasHost.rendererBackend = activeBackend;
-  publishRendererBreadcrumbs(activeBackend, canvasHost.rendererFallbackReason);
-
-  const debugSelect = document.getElementById('webglDebugSelect') as HTMLSelectElement | null;
-  if (debugSelect) debugSelect.disabled = activeBackend !== 'webgl';
-
-  const rendererSelect = document.getElementById('rendererSelect') as HTMLSelectElement | null;
-  if (rendererSelect) rendererSelect.value = activeBackend;
+  canvasHost.showActiveBackend(module._bespoke_get_renderer_backend() === 1 ? 'webgl' : 'webgpu');
 
   audio.announceBackend();
 

@@ -222,7 +222,10 @@ namespace bespoke
          ReadLock lock(mMutex);
          if (mMutex.revision.load(std::memory_order_relaxed) != mDrawnRevision)
             return true;
-         // The tooltip appears after a dwell counted in drawn frames, so it needs them to arrive.
+         // Both are counted in drawn frames, so they need them to arrive: text that sharpens once a pan
+         // or zoom has ended, and the tooltip that appears after a dwell.
+         if (mViewMoveFrames > 0)
+            return true;
          return mHoverModuleId >= 0 && mHoverFrames < kHoverDwellFrames;
       }
 
@@ -350,6 +353,12 @@ namespace bespoke
          }
          renderCableDots(renderer);
 
+         // Text on the modules moves with them while the user pans or zooms, and sits on whole device
+         // pixels once they have stopped.
+         renderer.snapText(mViewMoveFrames == 0);
+         if (mViewMoveFrames > 0)
+            --mViewMoveFrames;
+
          // Draw modules bottom to top, so the last one raised is drawn (and hit-tested) first.
          for (const int id : mZOrder)
          {
@@ -397,6 +406,7 @@ namespace bespoke
          renderSelectionOverlay(renderer);
          renderTextEdit(renderer);
          renderMidiOverlay(renderer, viewWidth, canvasTop);
+         renderer.snapText(true);
 
          // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
          // FFT in a compute pass (analyzer_fft.wgsl); other backends use the CPU path here.

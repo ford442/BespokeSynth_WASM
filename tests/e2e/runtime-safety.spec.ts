@@ -209,7 +209,7 @@ test.describe('Runtime safety nets', () => {
 });
 
 test.describe('WebGPU failure paths', () => {
-  test('GPUDevice.destroy() switches the renderer to WebGL2 and keeps the patch', async ({ page }) => {
+  test('a lost device comes back on WebGPU, a second loss goes to WebGL2, and the patch survives both', async ({ page }) => {
     test.setTimeout(120000);
     await page.addInitScript(() => {
       const gpuAdapter = (globalThis as { GPUAdapter?: { prototype: { requestDevice: (...a: unknown[]) => Promise<unknown> } } })
@@ -226,19 +226,36 @@ test.describe('WebGPU failure paths', () => {
     test.skip(!(await webgpuCanPresent(page)), 'WebGPU cannot present to a canvas in this browser');
     await waitForBespokeReady(page, 90000);
     expect(await page.evaluate(() => window.__bespoke?.getRendererBackend())).toBe('webgpu');
-    const modulesBefore = await page.evaluate(() => window.__bespoke?.getModules().length ?? 0);
+    const patchBefore = await page.evaluate(() => window.__bespoke?.getStateJson());
 
-    await page.evaluate(() => {
-      (window as Window & { __testGpuDevice?: { destroy(): void } }).__testGpuDevice?.destroy();
-    });
+    const loseDevice = () =>
+      page.evaluate(() => {
+        const w = window as Window & { __testGpuDevice?: { destroy(): void }; rendererFallbackReason?: string | null };
+        w.rendererFallbackReason = null; // set again when the recovery is through
+        w.__testGpuDevice?.destroy();
+      });
+    const expectRecovered = async (backend: 'webgpu' | 'webgl', reason: RegExp) => {
+      await expect
+        .poll(
+          () => page.evaluate(() => (window as Window & { rendererFallbackReason?: string | null }).rendererFallbackReason ?? ''),
+          { timeout: 30000 },
+        )
+        .toMatch(reason);
+      expect(await page.evaluate(() => window.__bespoke?.getRendererBackend())).toBe(backend);
+      const frames = await page.evaluate(() => window.__bespoke?.getHostFrameCount() ?? 0);
+      await expect.poll(() => page.evaluate(() => window.__bespoke?.getHostFrameCount() ?? 0)).toBeGreaterThan(frames + 5);
+      expect(await page.evaluate(() => window.__bespoke?.getStateJson())).toBe(patchBefore);
+      await expect(page.locator('#status')).toHaveClass(/hidden/);
+      const image = await page.evaluate(() => window.__bespoke?.captureScreenshot({ x: 0, y: 0, width: 400, height: 300 }));
+      expect((await pngStats(page, image ?? '')).lit, 'the new canvas shows the patch').toBeGreaterThan(1000);
+    };
 
-    await expect
-      .poll(() => page.evaluate(() => window.__bespoke?.getRendererBackend()), { timeout: 15000 })
-      .toBe('webgl');
-    const frames = await page.evaluate(() => window.__bespoke?.getHostFrameCount() ?? 0);
-    await expect.poll(() => page.evaluate(() => window.__bespoke?.getHostFrameCount() ?? 0)).toBeGreaterThan(frames + 5);
-    expect(await page.evaluate(() => window.__bespoke?.getModules().length ?? 0)).toBe(modulesBefore);
-    await expect(page.locator('#status')).toHaveClass(/hidden/);
+    await loseDevice();
+    await expectRecovered('webgpu', /restored on a new device/);
+    await expect(page.locator('.renderer-fallback-badge')).toHaveCount(0);
+
+    await loseDevice();
+    await expectRecovered('webgl', /switched to WebGL2/);
     await expect(page.locator('.renderer-fallback-badge')).toHaveText('WebGL2 fallback');
   });
 

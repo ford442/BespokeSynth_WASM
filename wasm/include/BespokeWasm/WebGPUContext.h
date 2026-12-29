@@ -63,6 +63,9 @@ public:
    // Whether the device can run the analyzer FFT and read its buffers in fragment shaders.
    void setGpuAnalyzerSupported(bool supported) { mGpuAnalyzerSupported = supported; }
    bool gpuAnalyzerSupported() const { return mGpuAnalyzerSupported; }
+   // Whether vertex shaders can read storage buffers; quads and cables are drawn instanced otherwise.
+   void setVertexFetchSupported(bool supported) { mVertexFetchSupported = supported; }
+   bool vertexFetchSupported() const { return mVertexFetchSupported; }
 
    // Render Pass Management. Screenshots read the canvas itself (toDataURL in the
    // same task as the frame), so there is no GPU readback here.
@@ -126,6 +129,7 @@ private:
    bespoke::wasm::CanvasColorMode mColorMode = bespoke::wasm::CanvasColorMode::Srgb;
    bool mCompatibilityAdapter = false;
    bool mGpuAnalyzerSupported = true;
+   bool mVertexFetchSupported = true;
    bool mDeviceLost = false;
    bool mTearingDown = false;
    GpuErrorCounter mUncapturedErrorCount;

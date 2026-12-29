@@ -44,7 +44,7 @@ export default defineConfig({
       // docs/wasm/gpu-testing.md.
       name: 'chromium-webgpu',
       metadata: { renderer: 'webgpu' },
-      testMatch: [...GPU_SPECS, 'runtime-safety.spec.ts', 'live-cables-perf.spec.ts'],
+      testMatch: [...GPU_SPECS, 'draw-budget.spec.ts', 'runtime-safety.spec.ts', 'live-cables-perf.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {

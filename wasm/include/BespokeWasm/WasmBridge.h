@@ -170,7 +170,8 @@ EMSCRIPTEN_KEEPALIVE int bespoke_get_webgl_debug_mode(void);
 // Renderer-only re-initialization after a lost GPU device or WebGL context. The host
 // replaces #canvas first (a canvas keeps its first context type); the module graph,
 // audio and undo history are untouched. backend: 1 = WebGL2 (synchronous; returns 0 on
-// success, -5 on failure). WebGPU is not re-requested here: a lost device falls back.
+// success, -5 on failure), 0 = WebGPU (returns 1 and reports through __bespoke_on_init_complete
+// while the host pumps bespoke_process_events; -4 when WebGPU is not there).
 EMSCRIPTEN_KEEPALIVE int bespoke_reinit_renderer(int backend);
 
 // Canonical render-test scene for visual regression (resets user modules)

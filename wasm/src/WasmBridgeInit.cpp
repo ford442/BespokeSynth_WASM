@@ -291,60 +291,38 @@ namespace
       std::string error;
    };
 
-   void onWebGPURenderer(bool ok, const std::string& error, int sampleRate, int bufferSize)
+   /** How far a WebGPU start got when it ended: the statuses of __bespoke_on_init_complete. */
+   constexpr int kWebGPUReady = 0;
+   constexpr int kNoWebGPUDevice = -1;
+   constexpr int kNoWebGPURenderer = -2;
+   using WebGPUDone = std::function<void(int status, const std::string& error)>;
+
+   /** Second half of startWebGPU: the device is there, `done` runs once the pipelines are (or are not). */
+   void startWebGPURenderer(uint64_t generation, WebGPUDone done)
    {
       auto& state = runtimeState();
-      if (!ok)
-      {
-         printf("BespokeSynth WASM: WebGPU pipeline creation failed: %s\n", error.c_str());
-         state.renderer.reset();
-         state.initPhase = InitPhase::Failed;
-         state.initErrorMessage = "Shader pipeline creation failed";
-         if (!error.empty())
-            state.initErrorMessage += ": " + error;
-         reportInitProgress("renderer_failed", state.initErrorMessage.c_str());
-         reportInitComplete(-2);
-         return;
-      }
-
-      reportInitProgress("renderer_ready", "Basic shader pipelines compiled");
-      state.initPhase = InitPhase::RendererReady;
-      reportInitComplete(initializeAudioAndControls(sampleRate, bufferSize) ? 0 : -3);
-   }
-
-   void onWebGPUContext(bool success, int sampleRate, int bufferSize, uint64_t generation)
-   {
-      auto& state = runtimeState();
-      if (!state.gpuInitGeneration.isCurrent(generation))
-         return; // shut down (or retried) meanwhile
-      if (!success)
-      {
-         printf("BespokeSynth WASM: Failed to initialize WebGPU\n");
-         reportInitProgress("webgpu_failed", "WebGPU initialization failed - browser may not support WebGPU");
-         state.initPhase = InitPhase::Failed;
-         state.initErrorMessage = "WebGPU initialization failed";
-         reportInitComplete(-1);
-         return;
-      }
-
-      printf("WasmBridge: WebGPU context ready, proceeding with remaining initialization\n");
-      state.initPhase = InitPhase::ContextReady;
-      reportInitProgress("webgpu_ready", "GPU adapter and device acquired successfully");
-
-      printf("WasmBridge: Initializing renderer...\n");
-      reportInitProgress("renderer_init", "Creating shader pipelines...");
       // WGSL and resource errors arrive through error scopes, pipeline errors through each
       // pipeline's own callback; without both a bad shader leaves a black canvas.
       const auto check = std::make_shared<RendererCheck>();
-      const auto finish = [check, sampleRate, bufferSize, generation](bool ok, const std::string& error)
+      const auto finish = [check, generation, done = std::move(done)](bool ok, const std::string& error)
       {
-         if (!runtimeState().gpuInitGeneration.isCurrent(generation))
+         auto& state = runtimeState();
+         if (!state.gpuInitGeneration.isCurrent(generation))
             return;
          check->ok = check->ok && ok;
          if (check->error.empty())
             check->error = error;
-         if (--check->remaining == 0)
-            onWebGPURenderer(check->ok, check->error, sampleRate, bufferSize);
+         if (--check->remaining > 0)
+            return;
+         // A lost device still hands out pipelines, and reports no error for them.
+         if (check->ok && state.context->isDeviceLost())
+         {
+            check->ok = false;
+            check->error = "the GPU device was lost";
+         }
+         if (!check->ok)
+            state.renderer.reset();
+         done(check->ok ? kWebGPUReady : kNoWebGPURenderer, check->error);
       };
       state.context->pushErrorScopes();
       state.renderer = createWebGPURenderer(*state.context);
@@ -357,6 +335,83 @@ namespace
                                 {
                                    requestRedraw();
                                 });
+   }
+
+   /**
+    * Asks for an adapter, device and surface on #canvas. `onDevice` runs when they are there (and
+    * goes on with startWebGPURenderer) or are not. False when nothing was started.
+    */
+   bool startWebGPUContext(std::function<void(bool ok, uint64_t generation)> onDevice)
+   {
+      auto& state = runtimeState();
+      state.context = std::make_unique<WebGPUContext>();
+      state.context->setHighPerformance(state.gpuPowerPreference == 1);
+      state.context->setGpuProfiling(state.gpuProfiling);
+      state.context->setColorMode(state.colorMode);
+      state.context->resize(state.surface.pixelWidth, state.surface.pixelHeight);
+
+      const uint64_t generation = state.gpuInitGeneration.begin();
+      return state.context->initializeAsync("#canvas", [generation, onDevice = std::move(onDevice)](bool ok)
+                                            {
+                                               // Not when it was shut down (or retried) meanwhile.
+                                               if (runtimeState().gpuInitGeneration.isCurrent(generation))
+                                                  onDevice(ok, generation);
+                                            });
+   }
+
+   void onInitialWebGPURenderer(int status, const std::string& error, int sampleRate, int bufferSize)
+   {
+      auto& state = runtimeState();
+      if (status != kWebGPUReady)
+      {
+         printf("BespokeSynth WASM: WebGPU pipeline creation failed: %s\n", error.c_str());
+         state.initPhase = InitPhase::Failed;
+         state.initErrorMessage = "Shader pipeline creation failed";
+         if (!error.empty())
+            state.initErrorMessage += ": " + error;
+         reportInitProgress("renderer_failed", state.initErrorMessage.c_str());
+         reportInitComplete(status);
+         return;
+      }
+
+      reportInitProgress("renderer_ready", "Basic shader pipelines compiled");
+      state.initPhase = InitPhase::RendererReady;
+      reportInitComplete(initializeAudioAndControls(sampleRate, bufferSize) ? 0 : -3);
+   }
+
+   void onInitialWebGPUDevice(bool ok, uint64_t generation, int sampleRate, int bufferSize)
+   {
+      auto& state = runtimeState();
+      if (!ok)
+      {
+         printf("BespokeSynth WASM: Failed to initialize WebGPU\n");
+         reportInitProgress("webgpu_failed", "WebGPU initialization failed - browser may not support WebGPU");
+         state.initPhase = InitPhase::Failed;
+         state.initErrorMessage = "WebGPU initialization failed";
+         reportInitComplete(kNoWebGPUDevice);
+         return;
+      }
+
+      printf("WasmBridge: WebGPU context ready, proceeding with remaining initialization\n");
+      state.initPhase = InitPhase::ContextReady;
+      reportInitProgress("webgpu_ready", "GPU adapter and device acquired successfully");
+      reportInitProgress("renderer_init", "Creating shader pipelines...");
+      startWebGPURenderer(generation, [sampleRate, bufferSize](int status, const std::string& error)
+                          {
+                             onInitialWebGPURenderer(status, error, sampleRate, bufferSize);
+                          });
+   }
+
+   /** The end of a bespoke_reinit_renderer(0): the patch was never touched, only the drawing stood still. */
+   void finishRendererRestore(int status, const std::string& error)
+   {
+      auto& state = runtimeState();
+      state.rendererRestoring = false;
+      if (status == kWebGPUReady)
+         state.redraw.request(); // a fresh canvas context starts blank
+      else
+         printf("BespokeSynth WASM: WebGPU could not be restored: %s\n", error.c_str());
+      reportInitComplete(status);
    }
 } // namespace
 
@@ -400,18 +455,11 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    state.initPhase = InitPhase::ContextRequested;
    reportInitProgress("webgpu_requested", "Creating WebGPU instance and surface");
 
-   state.context = std::make_unique<WebGPUContext>();
-   state.context->setHighPerformance(state.gpuPowerPreference == 1);
-   state.context->setGpuProfiling(state.gpuProfiling);
    printf("WasmBridge: starting async WebGPU initialization (selector=#canvas)\n");
-
-   const uint64_t generation = state.gpuInitGeneration.begin();
-   state.context->setColorMode(state.colorMode);
-   state.context->resize(state.surface.pixelWidth, state.surface.pixelHeight);
-   const bool started = state.context->initializeAsync("#canvas", [sampleRate, bufferSize, generation](bool success)
-                                                       {
-                                                          onWebGPUContext(success, sampleRate, bufferSize, generation);
-                                                       });
+   const bool started = startWebGPUContext([sampleRate, bufferSize](bool ok, uint64_t generation)
+                                           {
+                                              onInitialWebGPUDevice(ok, generation, sampleRate, bufferSize);
+                                           });
 
    if (!started)
    {
@@ -425,21 +473,45 @@ EMSCRIPTEN_KEEPALIVE int bespoke_init(int width, int height, int sampleRate, int
    return 1;
 }
 
+/**
+ * Rebuilds the renderer on a fresh #canvas after its device or context was lost; the patch, audio and
+ * undo history stay as they are. WebGL2 (1) answers at once: 0 or a negative error. WebGPU (0) returns
+ * 1 and reports through __bespoke_on_init_complete, with bespoke_process_events pumped until then.
+ */
 EMSCRIPTEN_KEEPALIVE int bespoke_reinit_renderer(int backend)
 {
    auto& state = runtimeState();
-   if (backend != 1 || state.initPhase != InitPhase::FullyInitialized)
+   if ((backend != 0 && backend != 1) || state.initPhase != InitPhase::FullyInitialized)
       return -1;
+   if (backend == 0 && !bespoke_js_has_webgpu())
+      return -4;
 
-   printf("BespokeSynth WASM: Re-initializing the renderer on WebGL2\n");
+   printf("BespokeSynth WASM: Re-initializing the renderer on %s\n", backend == 1 ? "WebGL2" : "WebGPU");
    // Renderers hold a reference to their context: release them first.
    state.gpuInitGeneration.invalidate();
    state.renderer.reset();
    state.context.reset();
    state.webGL2Context.reset();
-   state.rendererBackend = RendererBackendType::WebGL2;
-   state.redraw.request(); // a fresh canvas context starts blank
+   state.rendererBackend = backend == 1 ? RendererBackendType::WebGL2 : RendererBackendType::WebGPU;
 
+   if (backend == 0)
+   {
+      state.rendererRestoring = true;
+      const bool started = startWebGPUContext([](bool ok, uint64_t generation)
+                                              {
+                                                 if (ok)
+                                                    startWebGPURenderer(generation, finishRendererRestore);
+                                                 else
+                                                    finishRendererRestore(kNoWebGPUDevice, "no adapter or device");
+                                              });
+      if (started)
+         return 1;
+      state.rendererRestoring = false;
+      return -4;
+   }
+
+   state.rendererRestoring = false; // a WebGPU attempt still running was given up on
+   state.redraw.request(); // a fresh canvas context starts blank
    std::string error;
    if (!createWebGL2RendererOnCanvas(error))
    {

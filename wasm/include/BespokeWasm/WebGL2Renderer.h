@@ -49,25 +49,33 @@ namespace bespoke
          /** Reports a shader that did not compile. */
          bool checkShader(GLuint shader, const char* entryPoint);
          /** Waits for the link and keeps the program, or reports why there is none. */
-         bool finishProgram(BatchPipeline kind, GLuint program, GLuint fragmentShader);
+         bool finishProgram(BatchPipeline kind, GLuint program, GLuint vertexShader, GLuint fragmentShader);
          /** Points the program's uniform blocks and samplers at their kRender2DBindings slots. */
-         void bindProgramResources(GLuint program, const char* entryPoint);
+         void bindProgramResources(GLuint program, const BatchPipelineShaders& shaders);
          void createPrograms();
          void createBuffers();
          void createTextAtlas();
-         /** Grows the GL vertex buffer (power of two) so `vertices` fit. */
-         void ensureVertexCapacity(uint32_t vertices);
+         /** Points the stream's attributes at the element `byteOffset` bytes into the frame's buffer. */
+         void bindStream(VertexStream stream, uint32_t byteOffset);
          const GL2Program& programFor(BatchPipeline kind) const;
 
          WebGL2Context& mContext;
 
-         GLuint mSharedVertexShader = 0;
          std::array<GL2Program, static_cast<size_t>(BatchPipeline::Count)> mPrograms{};
 
-         GLuint mVertexBuffer = 0;
-         GLuint mVertexArray = 0;
-         uint32_t mVertexCapacity = 0;
-         GLuint mUniformBuffer = 0; ///< FrameUniforms, at the uniforms row's binding point
+         /**
+          * What a frame writes. Each frame takes the next set, so writing one never waits for the GPU
+          * to finish drawing the frame before from it.
+          */
+         struct FrameBuffers
+         {
+            GLuint vertices = 0;
+            uint32_t capacity = 0; ///< bytes
+            GLuint uniforms = 0; ///< FrameUniforms, at the uniforms row's binding point
+         };
+         std::array<FrameBuffers, 3> mFrames{};
+         size_t mFrameIndex = 0;
+         std::array<GLuint, static_cast<size_t>(VertexStream::Count)> mVertexArrays{};
          FrameUniforms mUniforms;
          GLuint mAtlasTexture = 0; ///< SdfFont atlas (R8), at the textureData row's unit
       };

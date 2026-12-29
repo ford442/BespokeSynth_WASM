@@ -52,20 +52,10 @@ namespace bespoke
          }
       };
 
-      struct Vertex2D
-      {
-         float x, y;
-         float u, v;
-         Color color;
-         /**
-          * Per-shape parameters, in px. SDF shapes: half width, half height, corner radius, stroke
-          * width. Dot grid: cell width, cell height, dot radius. Cables: core half width, length,
-          * dash period. Widget quads: width, height.
-          */
-         float shape[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-      };
-
-      /** The widget fragment shaders both backends implement (render2d.wgsl and its GLSL port). */
+      /**
+       * The widgets render2d.wgsl draws. The values are the KIND_* constants of the shader
+       * (tests/unit/shaderKinds.test.ts compares them).
+       */
       enum class ShaderKind : uint8_t
       {
          Solid,
@@ -92,13 +82,6 @@ namespace bespoke
          FaderGroove,
          FaderCap,
          Count
-      };
-
-      /** A cable is drawn twice: every glow of the scene first, then every core on top. */
-      enum class CablePass : uint8_t
-      {
-         Glow,
-         Core,
       };
 
       /** One continuous cable: a polyline in the current transform and how to stroke it. */
@@ -196,6 +179,12 @@ namespace bespoke
          virtual void text(float x, float y, const char* string) = 0;
          virtual float textWidth(const char* string) = 0;
          virtual float textHeight() const = 0;
+         /**
+          * Whether text() moves baselines to the nearest device pixel (on at the start of every
+          * frame), which keeps small text sharp. Off while the canvas is panned or zoomed: text would
+          * step from pixel to pixel beside boxes that move smoothly.
+          */
+         virtual void snapText(bool snap) { (void)snap; }
 
          /**
     * One quad shaded by `kind`'s fragment shader, tinted with the current fill color, under
@@ -230,13 +219,14 @@ namespace bespoke
          }
 
          /**
-          * One pass of a cable. The batched backends build a single mitred strip with the distance
-          * along and across it in the vertices, so consecutive cables of one pass share a draw call;
-          * this fallback strokes the core as a path and has no glow.
+          * One cable: a glow and a core over it. The batched backends draw consecutive cables
+          * together, every glow first and then every core, as one mitred strip each with the distance
+          * along and across it in the vertices; this fallback strokes the core as a path and has no
+          * glow.
           */
-         virtual void drawCableStrip(CablePass pass, const CableStrip& strip)
+         virtual void drawCableStrip(const CableStrip& strip)
          {
-            if (pass != CablePass::Core || strip.count < 2)
+            if (strip.count < 2)
                return;
             strokeColor(strip.color);
             strokeWidth(strip.halfWidth * 2.0f);

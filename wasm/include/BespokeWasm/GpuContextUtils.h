@@ -69,6 +69,9 @@ namespace bespoke::wasm
              workgroupSizeX >= kAnalyzerWorkgroupSize;
    }
 
+   // The vs_*_fetch entry points' quadRecords and cableRecords. A compatibility device may have none.
+   inline constexpr uint32_t kVertexFetchStorageBuffers = 2;
+
    struct PixelRect
    {
       int x = 0;
