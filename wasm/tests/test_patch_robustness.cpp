@@ -290,6 +290,14 @@ void test_patch_load_clamps_controls()
    }
    TEST("The re-saved patch holds the clamped values", rereadWaveform == 0.0f);
 
+   // A view scrolled out of all proportion still draws its dot grid, on the screen (seeds/patch/far-view.json).
+   RecordingRenderer far;
+   far.drawDotGrid(0.0f, 40.0f, 200.0f, 100.0f, 20.0f, -1.1e30f, 6.8e36f, 1.0f);
+   size_t onScreen = 0;
+   for (const RecordingRenderer::Call& call : far.calls)
+      onScreen += call.op == "circle" && call.x >= 0.0f && call.x <= 200.0f && call.y >= 40.0f && call.y <= 140.0f ? 1 : 0;
+   TEST("A far-off view offset leaves the dot grid on the screen", onScreen >= 50 && onScreen == far.count("circle"));
+
    // The module classes are safe on their own too: the live setters (MIDI, API, scripts, undo) skip the loader.
    canvas.setModuleControlValue(canvas.findFirstModuleOfType("oscillator"), "waveform", -9.0f);
    canvas.setModuleControlValue(canvas.findFirstModuleOfType("filter"), "type", 77.0f);

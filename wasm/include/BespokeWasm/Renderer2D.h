@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -204,8 +205,9 @@ namespace bespoke
          {
             if (!(spacing > 0.5f) || !(w > 0.0f) || !(h > 0.0f))
                return;
-            const float startX = originX - spacing * static_cast<float>(static_cast<long>((originX - x) / spacing));
-            const float startY = originY - spacing * static_cast<float>(static_cast<long>((originY - y) / spacing));
+            // fmod, not a cast: a patch can hold any view offset, and the grid is off screen by that much.
+            const float startX = x + std::fmod(originX - x, spacing);
+            const float startY = y + std::fmod(originY - y, spacing);
             int budget = 20000;
             for (float gx = startX < x ? startX + spacing : startX; gx <= x + w && budget > 0; gx += spacing)
             {

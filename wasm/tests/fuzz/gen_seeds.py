@@ -140,6 +140,13 @@ clip = {"length": 16, "notes": [
     ],
 }, indent=2))
 
+# A view scrolled out of all proportion: the dot grid once cast it to an integer.
+(root / "patch" / "far-view.json").write_text(json.dumps({
+    "filetype": "bespokesynth", "format": "bespokesynth-wasm-state", "version": 5,
+    "wasm": {"canvas": {"offset_x": -1.1e30, "offset_y": 6.8e36, "scale": 0.8}},
+    "modules": [{"id": 1, "type": "gain", "position": {"x": 10, "y": 80}, "controls": {}}], "connections": [],
+}, indent=2))
+
 (root / "patch" / "number-edges.json").write_text(
     '{"version":5,"transport":{"bpm":-0},"modules":[{"id":1e0,"type":"gain","position":{"x":1E+2,"y":-1.5e-3},'
     '"controls":{"gain":0.5,"bad":-}}]}')
