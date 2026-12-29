@@ -193,7 +193,8 @@ namespace
          state.context->processEvents();
       if (state.initPhase != InitPhase::FullyInitialized)
          return false;
-      if (!state.renderer)
+      // While a lost renderer is rebuilt it exists before its pipelines do.
+      if (!state.renderer || state.rendererRestoring)
          return false;
       if (state.context && state.context->isDeviceLost())
          return false;

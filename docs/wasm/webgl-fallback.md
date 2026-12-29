@@ -107,7 +107,8 @@ Opens `wasm/render_test.html` for quick links. Modules placed at fixed positions
 ## Text: SDF atlas + pixel font
 
 UI text on both backends draws from one SDF atlas (`SdfFont`, `wasm/resource-pack/fonts/ui_font.bsdf`).
-Both backends sample it in `fs_sdf_text` (WebGL2 through the generated GLSL), as an R8 texture.
+Both backends sample it in `glyph_color` (WebGL2 through the generated GLSL), as an R8 texture; see
+[Small text](gpu-testing.md#small-text).
 Layout and `textWidth()` share `SdfFont::layout`/`textWidth` and use the pixel font's baseline
 convention (`kPixelFontBaselineRatio`, `textHeight() == fontSize`).
 
@@ -136,8 +137,9 @@ entry point per pipeline come from one table, `Render2DShaders.h`. See
 
 To change a shader:
 
-1. Edit `wasm/shaders/render2d.wgsl` (a new pipeline also needs a `BatchPipeline` value and a row
-   in `kBatchPipelineEntryPoints`).
+1. Edit `wasm/shaders/render2d.wgsl` (a new kind of quad also needs its enum value,
+   see [Draw calls](gpu-testing.md#draw-calls); a new pipeline a `BatchPipeline` value and a row in
+   `kBatchPipelineShaders`).
 2. `npm run gen:glsl` and commit `wasm/shaders/glsl/` with it.
 3. Rebuild, check `?renderer=webgl` and `?renderer=webgpu`, and refresh the pixel baselines if the
    change is meant to be visible ([gpu-testing.md](gpu-testing.md#pixel-baselines)).
@@ -208,6 +210,6 @@ Progress callbacks (`window.__bespoke_on_init_progress(step, detail)`) emit back
 
 ### Losing the GPU after init
 
-- **WebGPU device lost** (driver reset, `GPUDevice.destroy()`): this is the one automatic switch to WebGL2, because the live patch would otherwise be lost. The badge reads "WebGL2 fallback". The device-lost callback is registered with `WGPUCallbackMode_AllowSpontaneous`, so it fires without anyone pumping `wgpuInstanceProcessEvents`. The host then replaces `#canvas` (a canvas keeps its first context type) and calls `bespoke_reinit_renderer(1)`. That rebuilds only the renderer, on WebGL2. The patch, audio and undo history are untouched.
-- **WebGL2 context lost** (`webglcontextlost`): the same path runs on a fresh canvas, retrying after 0.5 s and 2 s. If every attempt fails, the status screen offers a reload.
+- **WebGPU device lost** (driver reset, `GPUDevice.destroy()`): the host replaces `#canvas` (a canvas keeps its first context type, and a lost context) and calls `bespoke_reinit_renderer`, which rebuilds only the renderer. The patch, audio and undo history are untouched. WebGPU gets one more attempt (`bespoke_reinit_renderer(0)`: asynchronous, answered through `__bespoke_on_init_complete`, given up on after 15 s). If that fails, or the device was already lost within the last minute, the renderer moves to WebGL2 (`bespoke_reinit_renderer(1)`): the one automatic switch, because the live patch would otherwise be lost. The badge then reads "WebGL2 fallback". The order is `recoveryAttempts` in `src/app/rendererRecovery.ts`. The device-lost callback is registered with `WGPUCallbackMode_AllowSpontaneous`, so it fires without anyone pumping `wgpuInstanceProcessEvents`.
+- **WebGL2 context lost** (`webglcontextlost`): WebGL2 is restored on a fresh canvas the same way, retrying after 0.5 s and 2 s. If every attempt fails, the status screen offers a reload.
 - **Stale swapchain**: when `GetCurrentTexture` returns `Outdated` or `Lost`, the surface is configured again and the texture requested once more. A devicePixelRatio change without a resize (dragging the window to another monitor) is caught by a `matchMedia('(resolution: Xdppx)')` listener, which resizes the canvas. If WebGL2 is also unavailable, `bespoke_get_webgl2_error()` returns a human-readable reason (missing canvas, blocked WebGL, or canvas already bound to another API).

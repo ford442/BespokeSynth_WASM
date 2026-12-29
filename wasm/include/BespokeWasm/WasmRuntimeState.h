@@ -30,6 +30,8 @@ namespace bespoke::wasm
       std::unique_ptr<WebGPUContext> context;
       std::unique_ptr<WebGL2Context> webGL2Context;
       std::unique_ptr<Renderer2D> renderer;
+      /** bespoke_reinit_renderer(0) is under way: nothing is drawn until the new pipelines are ready. */
+      bool rendererRestoring = false;
       std::unique_ptr<SDL2AudioBackend> audioBackend;
       std::unique_ptr<AudioGraphEngine> audioGraphEngine;
       std::unique_ptr<ModuleCanvas> canvas;

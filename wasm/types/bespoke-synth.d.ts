@@ -210,7 +210,9 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
 
     /**
      * After a lost GPU device / WebGL context, with #canvas already replaced: rebuilds only the
-     * renderer (1 = WebGL2). 0 on success, -5 when the new context or shaders fail.
+     * renderer. WebGL2 (1): 0 on success, -5 when the new context or shaders fail. WebGPU (0): 1 when
+     * started, and `window.__bespoke_on_init_complete` gets the outcome (0 on success) while the host
+     * pumps `_bespoke_process_events`; -4 when WebGPU is not there.
      */
     _bespoke_reinit_renderer(backend: number): number;
 
