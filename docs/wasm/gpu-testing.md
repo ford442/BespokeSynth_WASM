@@ -15,7 +15,7 @@ WebGL2 runs GLSL ES 3.00 generated from it.
 | Generate | `npm run gen:glsl` runs `tools/wgsl_to_glsl` (Rust, [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga) 31, pinned in `Cargo.lock`): one `.vert`/`.frag` per entry point plus `GlslReflection.inc` | `wasm/shaders/glsl/` (checked in) |
 | Embed | `scripts/embed_shaders.cmake -DGLSL_DIR=...` writes `GlslSources.inc` (raw strings + a lookup table + the reflection rows) at build time, beside `WgslSources.inc` | `wasm/build/.../generated/` |
 | Bind | `kRender2DBindings` in `Render2DShaders.h` says what each `@group/@binding` holds and which GL uniform-block binding or texture unit it maps to. `WebGPURendererPipelines.cpp` builds its bind group layout and bind group from it; `WebGL2Renderer.cpp` binds the generated block and sampler names (from `GlslReflection.inc`) to the same slots | `wasm/include/BespokeWasm/Render2DShaders.h` |
-| Pick | `kBatchPipelineEntryPoints` names the WGSL entry point for every `BatchPipeline`; both backends build one pipeline/program per row | same header |
+| Pick | `kBatchPipelineShaders` names the entry points of every `BatchPipeline`, `kVertexStreams` the attributes they read; both backends build one pipeline/program per row | same header |
 | Check | CI's `glsl` job runs `npm run test:glsl` (`--check`): it regenerates in memory and fails if any file differs, is missing or is stale | `.github/workflows/wasm-ci.yml` |
 
 After editing `render2d.wgsl`, run `npm run gen:glsl` and commit `wasm/shaders/glsl/` with it.
@@ -138,19 +138,79 @@ lands one row apart on the two backends. The canvas title bar border was the onl
 now sits on a half pixel (`ModuleCanvasRender.cpp`). A new hard edge on an integer coordinate shows
 up in the cross-backend test as a full-strength row.
 
+## Draw calls
+
+Almost everything on the canvas is a quad: flat rects, rounded rects, circles, stroked paths, the
+widgets of `ShaderKind` and SDF glyphs. A quad is one 40-byte `QuadInstance` (rect, four parameters,
+colour, kind, turn) that the vertex shader expands into four corners, and the fragment shader switches
+on its kind. Two pipelines draw them:
+
+| Pipeline | Shader | Kinds |
+|----------|--------|-------|
+| `BatchPipeline::Quad` | `fs_quad` | rects, shapes, strokes, sliders, text: over 98 % of a patch's quads, all interleaved |
+| `BatchPipeline::Widget` | `fs_widget` | the other widgets (knobs, toggles, LEDs, meters, ...), a few per panel |
+
+Nothing is sorted: the painter's order is the order of the quads, and a new draw starts only where the
+pipeline or the clip rect really changes. Cables, the dot grid, pixel text, polygon fills and the live
+scope and spectrum keep pipelines of their own.
+
+One frame of a stopped patch, the same on both backends (1280x720, ratio 1; playing in brackets):
+
+| Patch | Draws before | Draws now | Upload before | Upload now |
+|-------|--------------|-----------|---------------|------------|
+| unison-pad | 243 | 25 | 366 KB | 46 KB |
+| note-clips (16 modules) | 654 | 25 | 1204 KB | 157 KB |
+| live-set (28 modules) | 876 (881) | 35 (33) | 1455 (1570) KB | 188 (199) KB |
+
+`tests/e2e/draw-budget.spec.ts` counts both on live-set through the WebGL2 and WebGPU APIs and fails
+at 60 draws or 300 KB. The counts are the same on a software renderer as on a GPU; frame times are not.
+
+**How the corners are made.** WebGL2 draws an instanced strip of four vertices. WebGPU draws a plain
+triangle list, six vertices a quad, and the `vs_*_fetch` entry points read the quad from a storage
+buffer by `vertex_index`. The bytes, the order and the draw count are the same. Both choices were
+measured on SwiftShader, the renderer of CI (live-set, GPU time of the main pass):
+
+| WebGPU main pass | Time |
+|------------------|------|
+| One pipeline per widget, six vertices of 48 bytes each (before) | 21 ms |
+| One shader for every kind, instanced | 225 ms |
+| One shader for every kind, fetched | 172 ms |
+| `fs_quad` and `fs_widget`, instanced | 108 ms |
+| `fs_quad` and `fs_widget`, fetched (now) | 31 ms |
+
+SwiftShader's Vulkan takes each instance for a draw of its own, about 20 us apiece, and four-vertex
+instances are also a known slow path on some GPUs. On WebGL2 the difference is small (13 ms against
+10 ms for 5000 quads), so it keeps the instanced path, which needs no data texture. A WebGPU
+compatibility device without storage buffers in vertex shaders is drawn instanced too
+(`WebGPUContext::vertexFetchSupported`, tested in `pixel-exact.spec.ts`).
+
+- A new kind is a `KIND_*` constant with a `*_color(q)` function, a `case` in `fs_quad` or `fs_widget`,
+  and a `ShaderKind` or `QuadKind` with the same value; `batchPipelineFor` names the pipeline
+  (`tests/unit/shaderKinds.test.ts` checks that they agree). It belongs in `fs_quad` only when it comes
+  in large numbers between text, because each kind there costs every glyph. Derivatives are taken once
+  before the `switch`, because inside it control flow is not uniform; a branch that samples a texture
+  uses `textureSampleLevel`.
+- `frameUpload()` puts each stream at a multiple of its element's size, so the shader can index the
+  whole buffer; replacing the buffer with a larger one also replaces the bind group.
+- WebGL2 rotates three sets of buffers, so a frame never writes into one the GPU may still read.
+  It has no first-instance argument, so it points the attributes at each draw's first instance.
+- **Frame time** has to be compared on a real GPU: open live-set with `?renderer=webgpu&gpuProfile=1`,
+  press Play and read `main2d.avgMs` ([below](#gpu-profiling-gpuprofile1)).
+
 ## Anti-aliasing
 
-**Widgets.** `drawQuad` passes the widget's size in px (`shape.xy`) and draws a quad a pixel larger on
-each side. The shaders measure edges in px and turn them into coverage with the derivative helpers at
+**Widgets.** `quad_vertex` draws every quad a pixel larger on each side and hands the shader the offset
+from its middle in px. The shaders measure edges in px and turn them into coverage with the derivative helpers at
 the top of `render2d.wgsl` (`pixel_size`, `edge_coverage`, `rounded_box_coverage`, `span_coverage`,
 `line_coverage`), so an edge is one screen pixel wide at any zoom and DPR. A fixed `smoothstep` width in
 uv is a blur on a large widget and a staircase on a small one; use it for shading only, never for an
 edge. Corner radii are fractions of the short side.
 
-**Cables.** `BatchedRenderer2D::drawCableStrip` builds one mitred strip per cable; `texcoord` is the
-distance along it and the signed distance across it in px, and `shape` is (core half width, length,
-dash period, 0). `WidgetPainter::drawCables` takes every visible cable at once and draws all glows,
-then all cores: two draw calls for the scene. `CableCurve::segments()` picks the segment count from
+**Cables.** `BatchedRenderer2D::drawCableStrip` builds one mitred strip per cable, one `CableSegment`
+per piece; `at` is the distance along it and the signed distance across it in px, and `shape`
+is (core half width, length, dash period). `WidgetPainter::drawCables` takes every visible cable at
+once and the renderer draws the same segments twice, all glows and then all cores: two draw calls
+for the scene. `CableCurve::segments()` picks the segment count from
 the bend on screen (the chord stays within about 0.1 px), and hit testing walks the same segments. A
 core thinner than a pixel is drawn a pixel wide and fainter.
 
@@ -165,12 +225,38 @@ curves) were hard-edged triangles. Two fixes were compared at 1x DPR, WebGPU on 
 | 4x MSAA (multisampled target + resolve) | 29.1 ms | smooth | 4x colour target memory (about 11 MB at 1280x565, 4x that at DPR 2); WebGPU only, so WebGL2 would need its own MSAA path to stay comparable |
 | Analytic `fs_aa_stroke` (kept) | 11.5 ms | smooth, indistinguishable from MSAA on the traces | none; both backends, through the generated GLSL |
 
-`BatchedRenderer2D::stroke` widens each segment's quad by a 1px fringe and passes the offset from
-the centre line; `fs_aa_stroke` turns it into coverage over the true pixel size (the gradient's
+(It is `stroke_color` in `fs_quad` now.) `BatchedRenderer2D::stroke` makes one quad per segment;
+`quad_vertex` widens it by a 1px fringe and `stroke_color` turns the offset from the centre line into
+coverage over the true pixel size (the gradient's
 length, so diagonal strokes stay as sharp as axis-aligned ones). Wireframe debug mode, or a
 backend without the pipeline, keeps the hard quads. `multisample.count` stays 1 and WebGL2 keeps
 `antialias: false`. SwiftShader is a CPU rasterizer, so the absolute times are not a GPU's; the
 ratio is the point.
+
+## Small text
+
+The SDF atlas is baked at 32 px per em. On a display with ratio 1 at 80 % zoom a label is about 10 px
+high, and its strokes and the gaps between them are thinner than a pixel: one distance per pixel cannot
+see them ("Voices" read like "Voloes"). `glyph_color` takes nine, in a 3x3 grid, and averages their
+coverage. The options were compared as screenshots of the opening patch at 80 % zoom; the figure is the
+rms difference in text pixels from a 64-sample reference, in levels of 255:
+
+| | Ratio 1 | 1.25 | 1.5 | 2 | Cost |
+|-|---------|------|-----|---|------|
+| One sample (before) | 15.3 | 11.6 | 11.4 | 15.1 | - |
+| Mipmaps | 30.2 | 29.8 | 31.3 | 33.4 | 1/3 more texture |
+| Second atlas baked at 12 px | 13.9 | 16.5 | 22.6 | 38.9 | a second atlas file |
+| Second atlas baked at 16 px | 14.0 | 15.4 | 19.0 | 25.5 | a second atlas file |
+| 2x2 samples | 5.9 | 3.9 | 3.6 | 4.1 | 4 fetches per text pixel |
+| **3x3 samples (kept)** | 3.0 | 2.0 | 1.7 | 1.8 | 9 fetches per text pixel |
+
+A lower-resolution atlas or mipmap averages distances, which rounds the shapes off; it does not average
+coverage.
+
+`BatchedRenderer2D::text` also puts baselines on whole device pixels, so the feet of the letters are
+sharp. While the user pans or zooms, module text keeps its exact place instead, or it would jump against
+its panel; it snaps `ModuleCanvas::kViewSettleFrames` drawn frames after the last movement
+(`Renderer2D::snapText`).
 
 ## Colour
 

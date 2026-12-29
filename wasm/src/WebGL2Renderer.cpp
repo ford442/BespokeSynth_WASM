@@ -27,12 +27,18 @@ namespace bespoke
 
       WebGL2Renderer::~WebGL2Renderer()
       {
-         if (mVertexBuffer)
-            glDeleteBuffers(1, &mVertexBuffer);
-         if (mUniformBuffer)
-            glDeleteBuffers(1, &mUniformBuffer);
-         if (mVertexArray)
-            glDeleteVertexArrays(1, &mVertexArray);
+         for (FrameBuffers& frame : mFrames)
+         {
+            if (frame.vertices)
+               glDeleteBuffers(1, &frame.vertices);
+            if (frame.uniforms)
+               glDeleteBuffers(1, &frame.uniforms);
+         }
+         for (GLuint& vertexArray : mVertexArrays)
+         {
+            if (vertexArray)
+               glDeleteVertexArrays(1, &vertexArray);
+         }
          if (mAtlasTexture)
             glDeleteTextures(1, &mAtlasTexture);
          for (GL2Program& prog : mPrograms)
@@ -40,8 +46,6 @@ namespace bespoke
             if (prog.program)
                glDeleteProgram(prog.program);
          }
-         if (mSharedVertexShader)
-            glDeleteShader(mSharedVertexShader);
       }
 
       GLuint WebGL2Renderer::compileShader(GLenum type, const char* source)
@@ -65,10 +69,10 @@ namespace bespoke
          return ok != 0;
       }
 
-      void WebGL2Renderer::bindProgramResources(GLuint program, const char* entryPoint)
+      void WebGL2Renderer::bindProgramResources(GLuint program, const BatchPipelineShaders& shaders)
       {
          glUseProgram(program);
-         for (const char* stage : { kRender2DVertexEntryPoint, entryPoint })
+         for (const char* stage : { shaders.vertex, shaders.fragment })
          {
             size_t count = 0;
             const GlslBindingName* names = render2dGlslBindings(stage, count);
@@ -98,66 +102,80 @@ namespace bespoke
          glUseProgram(0);
       }
 
-      bool WebGL2Renderer::finishProgram(BatchPipeline kind, GLuint program, GLuint fragmentShader)
+      bool WebGL2Renderer::finishProgram(BatchPipeline kind, GLuint program, GLuint vertexShader, GLuint fragmentShader)
       {
-         const char* entryPoint = batchPipelineEntryPoint(kind);
+         const BatchPipelineShaders& shaders = batchPipelineShaders(kind);
          GLint ok = 0;
          glGetProgramiv(program, GL_LINK_STATUS, &ok);
          if (!ok)
          {
-            if (checkShader(mSharedVertexShader, kRender2DVertexEntryPoint) && checkShader(fragmentShader, entryPoint))
+            if (checkShader(vertexShader, shaders.vertex) && checkShader(fragmentShader, shaders.fragment))
             {
                char log[1024];
                glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-               printf("WebGL2Renderer: %s link error: %s\n", entryPoint, log);
+               printf("WebGL2Renderer: %s link error: %s\n", shaders.fragment, log);
             }
             glDeleteProgram(program);
             return false;
          }
-         bindProgramResources(program, entryPoint);
+         bindProgramResources(program, shaders);
          mPrograms[static_cast<size_t>(kind)].program = program;
          return true;
       }
 
       void WebGL2Renderer::createPrograms()
       {
-         const char* vertexSrc = render2dGlslSource(kRender2DVertexEntryPoint, true);
-         if (!vertexSrc)
-            return;
-         mSharedVertexShader = compileShader(GL_VERTEX_SHADER, vertexSrc);
-
          // Everything is handed to the driver before the first status query: a query waits for its
          // program, so asking after each one would make the driver compile them one at a time.
          struct Pending
          {
             GLuint program = 0;
+            GLuint vertexShader = 0;
             GLuint fragmentShader = 0;
          };
          std::array<Pending, static_cast<size_t>(BatchPipeline::Count)> pending{};
          for (size_t i = 0; i < pending.size(); ++i)
          {
-            const char* source = render2dGlslSource(batchPipelineEntryPoint(static_cast<BatchPipeline>(i)), false);
-            if (!source)
+            const BatchPipelineShaders& shaders = kBatchPipelineShaders[i];
+            const char* vertexSource = render2dGlslSource(shaders.vertex, true);
+            const char* fragmentSource = render2dGlslSource(shaders.fragment, false);
+            if (!vertexSource || !fragmentSource)
                continue; // WebGPU-only entry point (reads var<storage>); the caller falls back.
-            pending[i].fragmentShader = compileShader(GL_FRAGMENT_SHADER, source);
+            // Pipelines that draw from the same stream can share a vertex shader.
+            for (size_t j = 0; j < i && !pending[i].vertexShader; ++j)
+               if (std::strcmp(kBatchPipelineShaders[j].vertex, shaders.vertex) == 0)
+                  pending[i].vertexShader = pending[j].vertexShader;
+            if (!pending[i].vertexShader)
+               pending[i].vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource);
+            pending[i].fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
             pending[i].program = glCreateProgram();
-            glAttachShader(pending[i].program, mSharedVertexShader);
+            glAttachShader(pending[i].program, pending[i].vertexShader);
             glAttachShader(pending[i].program, pending[i].fragmentShader);
             glLinkProgram(pending[i].program);
          }
          for (size_t i = 0; i < pending.size(); ++i)
          {
-            if (!pending[i].program)
-               continue;
-            finishProgram(static_cast<BatchPipeline>(i), pending[i].program, pending[i].fragmentShader);
-            glDeleteShader(pending[i].fragmentShader);
+            const Pending& p = pending[i];
+            if (p.program)
+               finishProgram(static_cast<BatchPipeline>(i), p.program, p.vertexShader, p.fragmentShader);
+         }
+         for (size_t i = 0; i < pending.size(); ++i)
+         {
+            if (pending[i].fragmentShader)
+               glDeleteShader(pending[i].fragmentShader);
+            const auto sameVertexShader = [&](const Pending& p)
+            {
+               return p.vertexShader == pending[i].vertexShader;
+            };
+            if (pending[i].vertexShader && std::none_of(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(i), sameVertexShader))
+               glDeleteShader(pending[i].vertexShader);
          }
       }
 
       void WebGL2Renderer::createTextAtlas()
       {
          const SdfFont& font = uiSdfFont();
-         if (!font.isLoaded() || !programFor(BatchPipeline::SdfText).program)
+         if (!font.isLoaded() || !programFor(BatchPipeline::Quad).program)
             return;
 
          glGenTextures(1, &mAtlasTexture);
@@ -193,29 +211,49 @@ namespace bespoke
 
       void WebGL2Renderer::createBuffers()
       {
-         glGenVertexArrays(1, &mVertexArray);
-         glGenBuffers(1, &mVertexBuffer);
-
-         glBindVertexArray(mVertexArray);
-         glBindBuffer(GL_ARRAY_BUFFER, mVertexBuffer);
-         mVertexCapacity = kInitialBufferVertices;
-         glBufferData(GL_ARRAY_BUFFER, sizeof(Vertex2D) * mVertexCapacity, nullptr, GL_DYNAMIC_DRAW);
-
-         glEnableVertexAttribArray(0);
-         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex2D), reinterpret_cast<void*>(0));
-         glEnableVertexAttribArray(1);
-         glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex2D), reinterpret_cast<void*>(offsetof(Vertex2D, u)));
-         glEnableVertexAttribArray(2);
-         glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex2D), reinterpret_cast<void*>(offsetof(Vertex2D, color)));
-         glEnableVertexAttribArray(3);
-         glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex2D), reinterpret_cast<void*>(offsetof(Vertex2D, shape)));
-
-         glBindVertexArray(0);
-
-         glGenBuffers(1, &mUniformBuffer);
-         glBindBuffer(GL_UNIFORM_BUFFER, mUniformBuffer);
-         glBufferData(GL_UNIFORM_BUFFER, sizeof(FrameUniforms), nullptr, GL_DYNAMIC_DRAW);
+         for (FrameBuffers& frame : mFrames)
+         {
+            glGenBuffers(1, &frame.vertices);
+            glGenBuffers(1, &frame.uniforms);
+            glBindBuffer(GL_UNIFORM_BUFFER, frame.uniforms);
+            glBufferData(GL_UNIFORM_BUFFER, sizeof(FrameUniforms), nullptr, GL_DYNAMIC_DRAW);
+         }
          glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
+         glGenVertexArrays(static_cast<GLsizei>(mVertexArrays.size()), mVertexArrays.data());
+         for (size_t i = 0; i < mVertexArrays.size(); ++i)
+         {
+            const VertexStreamLayout& layout = kVertexStreams[i];
+            glBindVertexArray(mVertexArrays[i]);
+            for (GLuint location = 0; location < layout.attributeCount; ++location)
+            {
+               glEnableVertexAttribArray(location);
+               glVertexAttribDivisor(location, layout.quads ? 1 : 0);
+            }
+         }
+         glBindVertexArray(0);
+      }
+
+      void WebGL2Renderer::bindStream(VertexStream stream, uint32_t byteOffset)
+      {
+         const VertexStreamLayout& layout = vertexStreamLayout(stream);
+         const GLsizei stride = static_cast<GLsizei>(layout.stride);
+         glBindVertexArray(mVertexArrays[static_cast<size_t>(stream)]);
+         for (GLuint location = 0; location < layout.attributeCount; ++location)
+         {
+            const VertexAttribute& attribute = layout.attributes[location];
+            const void* pointer = reinterpret_cast<const void*>(static_cast<uintptr_t>(byteOffset + attribute.offset));
+            switch (attribute.format)
+            {
+               case VertexFormat::Float2: glVertexAttribPointer(location, 2, GL_FLOAT, GL_FALSE, stride, pointer); break;
+               case VertexFormat::Float3: glVertexAttribPointer(location, 3, GL_FLOAT, GL_FALSE, stride, pointer); break;
+               case VertexFormat::Float4: glVertexAttribPointer(location, 4, GL_FLOAT, GL_FALSE, stride, pointer); break;
+               case VertexFormat::Unorm8x4:
+                  glVertexAttribPointer(location, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, pointer);
+                  break;
+               case VertexFormat::Uint32: glVertexAttribIPointer(location, 1, GL_UNSIGNED_INT, stride, pointer); break;
+            }
+         }
       }
 
       bool WebGL2Renderer::initialize()
@@ -227,16 +265,8 @@ namespace bespoke
          createPrograms();
          createBuffers();
          createTextAtlas();
-         return programFor(BatchPipeline::Solid).program != 0 && programFor(BatchPipeline::PixelText).program != 0;
-      }
-
-      void WebGL2Renderer::ensureVertexCapacity(uint32_t vertices)
-      {
-         if (vertices <= mVertexCapacity)
-            return;
-         mVertexCapacity = bufferCapacityFor(vertices);
-         glBindBuffer(GL_ARRAY_BUFFER, mVertexBuffer);
-         glBufferData(GL_ARRAY_BUFFER, sizeof(Vertex2D) * mVertexCapacity, nullptr, GL_DYNAMIC_DRAW);
+         return hasPipeline(BatchPipeline::Quad) && hasPipeline(BatchPipeline::Widget) && hasPipeline(BatchPipeline::Solid) &&
+                hasPipeline(BatchPipeline::PixelText);
       }
 
       void WebGL2Renderer::onBeginFrame()
@@ -246,17 +276,25 @@ namespace bespoke
 
       void WebGL2Renderer::submitFrame()
       {
-         const std::vector<Vertex2D>& vertices = frameVertices();
-         if (vertices.empty())
+         const uint32_t bytes = frameStats().bytes;
+         if (bytes == 0)
          {
             mContext.endFrame();
             return;
          }
 
-         glBindVertexArray(mVertexArray);
-         ensureVertexCapacity(static_cast<uint32_t>(vertices.size()));
-         glBindBuffer(GL_ARRAY_BUFFER, mVertexBuffer);
-         glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(Vertex2D), vertices.data());
+         mFrameIndex = (mFrameIndex + 1) % mFrames.size();
+         FrameBuffers& frame = mFrames[mFrameIndex];
+         glBindBuffer(GL_ARRAY_BUFFER, frame.vertices);
+         if (bytes > frame.capacity)
+         {
+            frame.capacity = bufferCapacityFor(bytes);
+            glBufferData(GL_ARRAY_BUFFER, frame.capacity, nullptr, GL_DYNAMIC_DRAW);
+         }
+         const FrameUpload upload = frameUpload();
+         for (const StreamUpload& stream : upload)
+            if (stream.bytes > 0)
+               glBufferSubData(GL_ARRAY_BUFFER, stream.offset, stream.bytes, stream.data);
 
          // One uniform block for every program (struct Uniforms in render2d.wgsl), and the SDF atlas
          // on its unit, both at the slots kRender2DBindings gives them.
@@ -264,10 +302,10 @@ namespace bespoke
          mUniforms.viewSize[1] = static_cast<float>(mContext.height()) / mPixelRatio;
          mUniforms.time = mTime;
          const ShaderBindingSlot* uniformSlot = findRender2DBinding(0, 0);
-         glBindBuffer(GL_UNIFORM_BUFFER, mUniformBuffer);
+         glBindBuffer(GL_UNIFORM_BUFFER, frame.uniforms);
          glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(FrameUniforms), &mUniforms);
          glBindBuffer(GL_UNIFORM_BUFFER, 0);
-         glBindBufferBase(GL_UNIFORM_BUFFER, static_cast<GLuint>(uniformSlot->glSlot), mUniformBuffer);
+         glBindBufferBase(GL_UNIFORM_BUFFER, static_cast<GLuint>(uniformSlot->glSlot), frame.uniforms);
          if (mAtlasTexture)
          {
             glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(findRender2DBinding(0, 2)->glSlot));
@@ -277,7 +315,8 @@ namespace bespoke
          glDisable(GL_SCISSOR_TEST); // default for the frame
          for (const BatchDrawCall& dc : frameDrawCalls())
          {
-            if (dc.vertexCount == 0)
+            const GL2Program& prog = programFor(dc.pipeline);
+            if (!prog.program)
                continue;
 
             if (dc.hasScissor)
@@ -294,12 +333,15 @@ namespace bespoke
                glDisable(GL_SCISSOR_TEST);
             }
 
-            const GL2Program& prog = programFor(dc.pipeline);
-            if (!prog.program)
-               continue;
-
+            // WebGL2 has no first instance: the attributes start at the batch instead.
+            const VertexStream stream = batchPipelineStream(dc.pipeline);
+            const VertexStreamLayout& layout = vertexStreamLayout(stream);
+            bindStream(stream, upload[static_cast<size_t>(stream)].offset + dc.first * layout.stride);
             glUseProgram(prog.program);
-            glDrawArrays(GL_TRIANGLES, static_cast<GLint>(dc.firstVertex), static_cast<GLsizei>(dc.vertexCount));
+            if (layout.quads)
+               glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(dc.count));
+            else
+               glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(dc.count));
          }
 
          glDisable(GL_SCISSOR_TEST);

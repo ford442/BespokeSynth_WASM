@@ -1,15 +1,16 @@
 /**
  * BespokeSynth WASM - Batched 2D renderer (backend-independent geometry)
  *
- * Both GPU backends used to carry their own copy of the path, text and quad code, with a fixed
- * 65,536-vertex buffer that endFrame never checked. This class owns that geometry once: it turns
- * Renderer2D calls into a frame's vertices and draw calls, and a backend only maps
- * BatchPipeline to its programs/pipelines, uploads the vertices (growing its GPU buffer to fit)
- * and issues the draws.
+ * Turns Renderer2D calls into a frame's geometry and draw calls once, for both GPU backends: a
+ * backend only maps BatchPipeline to its programs/pipelines, uploads the frame (growing its GPU
+ * buffer to fit) and issues the draws.
  *
- * Rounded rects and circles that are filled or stroked under an axis-aligned transform become one
- * quad shaded by an SDF fragment shader (BatchPipeline::SdfShape) instead of a tessellated fan;
- * the canvas dot grid is one quad (BatchPipeline::DotGrid).
+ * Nearly everything on the canvas is one QuadInstance: a flat rect, a rounded rect or circle, a
+ * path stroke, a widget or a glyph. BatchPipeline::Quad draws nearly all of them, picking the
+ * shading by the instance's kind, so they are drawn in the order they were recorded without a
+ * pipeline change between them; the few widgets with a longer shader have their own
+ * (BatchPipeline::Widget). Cables are CableSegments, drawn twice (glow, then core); only filled
+ * paths are triangles.
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -28,74 +29,119 @@ namespace bespoke
    namespace wasm
    {
 
-      /** Everything a backend has to be able to draw. ShaderKind maps onto a subset. */
+      /** Everything a backend has to be able to draw (Render2DShaders.h has the entry points). */
       enum class BatchPipeline : uint8_t
       {
-         Solid,
-         PixelText,
-         SdfText,
-         SdfShape,
-         DotGrid,
-         KnobHighlight,
-         DialTicks,
+         Quad, ///< shapes, strokes, sliders and SDF text, by QuadInstance::kind
+         Widget, ///< every other widget, by QuadInstance::kind
+         Solid, ///< filled paths, and everything in wireframe debug mode
          CableGlow,
          CableCore,
-         SliderTrack,
-         SliderFill,
-         SliderHandle,
-         Button,
-         ButtonHover,
-         ToggleSwitch,
-         ToggleThumb,
-         VUMeter,
-         ADSRGrid,
-         PanelBackground,
-         PanelBordered,
-         LEDOn,
-         LEDOff,
-         SpectrumBar,
-         SpectrumPeak,
-         ProgressBar,
-         ModWheel,
-         ScopeGrid,
-         FaderGroove,
-         FaderCap,
+         DotGrid,
+         PixelText, ///< 5x7 fallback font
          LiveWaveform,
          LiveSpectrum,
-         AaStroke, // path strokes with analytic edge coverage (fs_aa_stroke)
          Count
       };
 
+      /** The arrays a frame is made of; a pipeline draws from one of them. */
+      enum class VertexStream : uint8_t
+      {
+         Quads, ///< QuadInstance, four corners each
+         Cables, ///< CableSegment, four corners each
+         Triangles, ///< Vertex2D, a triangle list
+         Count
+      };
+
+      VertexStream batchPipelineStream(BatchPipeline pipeline);
+
+      /** Which of the two quad pipelines has the shading of `kind`. */
       BatchPipeline batchPipelineFor(ShaderKind kind);
+
+      /** RGBA, 8 bits a channel (unorm8x4), as the canvas stores it. */
+      struct PackedColor
+      {
+         uint8_t r = 0, g = 0, b = 0, a = 0;
+
+         PackedColor() = default;
+         explicit PackedColor(const Color& color);
+      };
+
+      /** What a quad is: the ShaderKind values, then the kinds only the renderer records. */
+      enum class QuadKind : uint16_t
+      {
+         Solid = static_cast<uint16_t>(ShaderKind::Solid), ///< a flat rect, hard edges
+         Shape = static_cast<uint16_t>(ShaderKind::Count), ///< rounded rect or circle, filled or stroked
+         Stroke, ///< one piece of a stroked path
+         Text, ///< a glyph of the SDF atlas
+      };
+
+      /**
+       * One quad of BatchPipeline::Quad, Widget, DotGrid, PixelText or the live views (`struct
+       * QuadInstance` in render2d.wgsl). quad_vertex adds the pixels of margin each kind needs for
+       * its edges.
+       */
+      struct QuadInstance
+      {
+         float rect[4]; ///< x0, y0, x1, y1 on the canvas before the turn; a stroke's two ends
+         /**
+          * Shape: corner radius, stroke width (0 fills). Stroke: half width. Text: atlas uv rect.
+          * DotGrid: spacing, dot radius, a dot's offset from the middle. PixelText: glyph index.
+          * Live views: analyzer window.
+          */
+         float params[4];
+         PackedColor color;
+         uint16_t kind; ///< QuadKind or ShaderKind
+         uint16_t turn; ///< rotation about the middle, in 1/65536 of a turn
+      };
+      static_assert(sizeof(QuadInstance) == 40);
+
+      /** One straight piece of a cable (`struct CableInstance` in render2d.wgsl), for both passes. */
+      struct CableSegment
+      {
+         float ends[4]; ///< the centre line's x, y at the start and at the end
+         /** Unit offset to the strip's edge at each end: mitred to the neighbouring piece. */
+         float normals[4];
+         float along[2]; ///< distance from the cable's start at each end
+         float shape[3]; ///< core half width, cable length, dash period or 0
+         PackedColor color;
+      };
+      static_assert(sizeof(CableSegment) == 56);
+
+      struct Vertex2D
+      {
+         float x, y;
+         PackedColor color;
+      };
+      static_assert(sizeof(Vertex2D) == 12);
 
       struct BatchDrawCall
       {
-         BatchPipeline pipeline = BatchPipeline::Solid;
-         uint32_t firstVertex = 0;
-         uint32_t vertexCount = 0;
+         BatchPipeline pipeline = BatchPipeline::Quad;
+         uint32_t first = 0; ///< in elements of the pipeline's stream
+         uint32_t count = 0;
          bool hasScissor = false;
          float scissor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
       };
 
       struct BatchFrameStats
       {
-         uint32_t vertices = 0;
          uint32_t drawCalls = 0;
-         uint32_t sdfShapes = 0; ///< fills/strokes drawn as one SDF quad
-         uint32_t droppedVertices = 0; ///< over kMaxFrameVertices (never written past the buffer)
+         uint32_t bytes = 0; ///< of the frame's buffer (frameUpload)
+         uint32_t dropped = 0; ///< elements over a stream's ceiling (never written past the buffer)
       };
 
       class BatchedRenderer2D : public Renderer2D
       {
       public:
          /**
-          * Hard ceiling per frame (Vertex2D is 48 bytes, so 96 MB). Geometry past it is dropped and
-          * counted, never uploaded past the GPU buffer; backends grow their buffer up to this.
+          * Hard ceilings per frame (40, 14 and 9 MB). Geometry past one is dropped and counted, never
+          * uploaded past the GPU buffer; backends grow their buffer to fit a frame.
           */
-         static constexpr uint32_t kMaxFrameVertices = (1u << 21) - 2;
-         // Every primitive is whole triangles, so a multiple-of-3 cap never cuts one in half.
-         static_assert(kMaxFrameVertices % 3 == 0);
-         static constexpr uint32_t kInitialBufferVertices = 1u << 16;
+         static constexpr uint32_t kMaxQuads = 1u << 20;
+         static constexpr uint32_t kMaxCableSegments = 1u << 18;
+         static constexpr uint32_t kMaxTriangleVertices = 3u << 18; // whole triangles: none is cut in half
+         static constexpr uint32_t kInitialBufferBytes = 1u << 18;
 
          BatchedRenderer2D();
          ~BatchedRenderer2D() override = default;
@@ -142,38 +188,53 @@ namespace bespoke
          void text(float x, float y, const char* string) override;
          float textWidth(const char* string) override;
          float textHeight() const override;
+         void snapText(bool snap) override { mSnapText = snap; }
 
          void drawQuad(ShaderKind kind, float x, float y, float w, float h) override;
          Color currentFillColor() const override { return mCurrentState.fillColor; }
          void drawDotGrid(float x, float y, float w, float h, float spacing, float originX, float originY,
                           float dotRadius) override;
-         void drawCableStrip(CablePass pass, const CableStrip& strip) override;
+         void drawCableStrip(const CableStrip& strip) override;
 
          void setDebugMode(WebGLDebugMode mode) override { mDebugMode = mode; }
          WebGLDebugMode getDebugMode() const override { return mDebugMode; }
 
          /** The last finished frame (or the one being built, before endFrame). */
          const BatchFrameStats& frameStats() const { return mStats; }
-         const std::vector<Vertex2D>& frameVertices() const { return mVertices; }
+         const std::vector<QuadInstance>& frameQuads() const { return mQuads; }
+         const std::vector<CableSegment>& frameCables() const { return mCables; }
+         const std::vector<Vertex2D>& frameTriangles() const { return mTriangles; }
          const std::vector<BatchDrawCall>& frameDrawCalls() const { return mDrawCalls; }
 
-         /** Smallest power-of-two buffer (at least kInitialBufferVertices) that holds `vertices`. */
-         static uint32_t bufferCapacityFor(uint32_t vertices);
+         /** Smallest power-of-two buffer (at least kInitialBufferBytes) that holds `bytes`. */
+         static uint32_t bufferCapacityFor(uint32_t bytes);
 
       protected:
-         /** Whether this backend built `pipeline` (missing ones fall back to tessellation / Solid). */
+         /** Whether this backend built `pipeline`. Quad, Widget and Solid always exist once it draws. */
          virtual bool hasPipeline(BatchPipeline pipeline) const = 0;
          /** Whether text() can use the SDF atlas for the current face. */
          virtual bool sdfTextAvailable() const = 0;
          /** Called from beginFrame before anything is recorded. */
          virtual void onBeginFrame() {}
-         /** Upload frameVertices() and issue frameDrawCalls(); called from endFrame. */
+         /** Upload the frame's streams and issue frameDrawCalls(); called from endFrame. */
          virtual void submitFrame() = 0;
 
-         void setPipeline(BatchPipeline pipeline);
-         /** One untransformed-uv quad under the current transform, using `pipeline`. */
-         void pushQuad(BatchPipeline pipeline, float x0, float y0, float x1, float y1, float u0, float v0, float u1,
-                       float v1, const Color& color, const float* shape = nullptr);
+         /** One quad under the current transform; `params` as QuadInstance describes them. */
+         void pushQuad(BatchPipeline pipeline, uint16_t kind, float x0, float y0, float x1, float y1, const Color& color,
+                       std::array<float, 4> params = {});
+
+         /**
+          * A stream of the finished frame as bytes, and where it goes in the frame's one buffer: at a
+          * multiple of its element's size, so a shader can index the whole buffer as that stream.
+          */
+         struct StreamUpload
+         {
+            const void* data = nullptr;
+            uint32_t bytes = 0;
+            uint32_t offset = 0;
+         };
+         using FrameUpload = std::array<StreamUpload, static_cast<size_t>(VertexStream::Count)>;
+         FrameUpload frameUpload() const;
 
          int mWidth = 0;
          int mHeight = 0;
@@ -192,10 +253,11 @@ namespace bespoke
             bool hasScissor;
          };
 
-         /** A path that is exactly one rounded rect or circle (pre-transform), kept untessellated. */
+         /** A path that is exactly one rect, rounded rect or circle (pre-transform), kept untessellated. */
          struct PendingShape
          {
             bool active = false;
+            bool plain = false; ///< from rect(): filled with hard edges, stroked as four lines
             float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f, r = 0.0f;
          };
 
@@ -207,19 +269,25 @@ namespace bespoke
          };
 
          void flushBatch();
-         void pushVertex(float x, float y, float u, float v, const Color& color, const float* shape = nullptr);
+         void addDrawCall(BatchPipeline pipeline, uint32_t first, uint32_t count);
+         void setPipeline(BatchPipeline pipeline);
+         uint32_t streamSize(VertexStream stream) const;
+         void pushInstance(const QuadInstance& quad);
+         void pushVertex(float x, float y, PackedColor color);
          void transformPoint(float& x, float& y) const;
-         /** Tessellates a pending rounded rect / circle into path points (fallback and mixed paths). */
+         bool axisAligned() const { return mCurrentState.transform[1] == 0.0f && mCurrentState.transform[2] == 0.0f; }
+         /** Turns the pending shape into path points (skewed transforms, debug modes, mixed paths). */
          void materializeShape();
-         /** Fill or stroke the pending shape as one SDF quad; false when it has to be tessellated. */
+         /** Fill or stroke the pending shape as one quad; false when it has to become a path. */
          bool drawPendingShape(bool strokeMode);
          void tessellateRoundedRect(float x, float y, float w, float h, float r);
-         void drawSolidQuad(float x, float y, float w, float h, const Color& color);
 
-         BatchPipeline mCurrentPipeline = BatchPipeline::Solid;
-         std::vector<Vertex2D> mVertices;
+         BatchPipeline mCurrentPipeline = BatchPipeline::Quad;
+         std::vector<QuadInstance> mQuads;
+         std::vector<CableSegment> mCables;
+         std::vector<Vertex2D> mTriangles;
          std::vector<BatchDrawCall> mDrawCalls;
-         uint32_t mCurrentBatchFirstVertex = 0;
+         uint32_t mBatchFirst = 0; ///< in the current pipeline's stream
          BatchFrameStats mStats;
 
          std::vector<State> mStateStack;
@@ -235,6 +303,7 @@ namespace bespoke
          std::vector<CableJoint> mCableJoints; // scratch, kept for its capacity
 
          float mFontSize = 14.0f;
+         bool mSnapText = true;
          WebGLDebugMode mDebugMode = WebGLDebugMode::Normal;
       };
 

@@ -836,6 +836,7 @@ namespace bespoke
          // Keep the world point under the anchor where it was.
          mOffsetX = centerX / mScale - worldCenterX;
          mOffsetY = anchorY / mScale - worldCenterY;
+         mViewMoveFrames = kViewSettleFrames;
       }
 
       float ModuleCanvas::screenToWorldX(float screenX) const

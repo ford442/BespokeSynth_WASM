@@ -1,18 +1,14 @@
 #version 300 es
-// Generated from wasm/shaders/render2d.wgsl (fs_solid) by tools/wgsl_to_glsl - do not edit.
+// Generated from wasm/shaders/render2d.wgsl (fs_fill) by tools/wgsl_to_glsl - do not edit.
 
 precision highp float;
 precision highp int;
 
-struct VertexOutput {
+struct Fill {
     vec4 position;
-    vec2 texcoord;
     vec4 color;
-    vec4 shape;
 };
-smooth in vec2 _vs2fs_location0;
-smooth in vec4 _vs2fs_location1;
-smooth in vec4 _vs2fs_location2;
+flat in vec4 _vs2fs_location0;
 layout(location = 0) out vec4 _fs2p_location0;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -34,7 +30,7 @@ vec4 present(vec4 color) {
 }
 
 void main() {
-    VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
+    Fill input_ = Fill(gl_FragCoord, _vs2fs_location0);
     vec4 _e2 = present(input_.color);
     _fs2p_location0 = _e2;
     return;

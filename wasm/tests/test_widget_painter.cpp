@@ -47,14 +47,10 @@ namespace
          { CableCurve(0.0f, 90.0f, 100.0f, 10.0f, 0.3f), Color(0, 0, 1, 1), 3.0f, false },
       };
       painter.drawCables(cables, 3);
-      std::string order;
-      for (const auto& call : recorder.calls)
-         order += call.op == "cableGlow" ? 'g' : call.op == "cableCore" ? 'c'
-                                                                        : '?';
-      TEST("All glows are drawn, then all cores", order == "gggccc");
+      TEST("Each cable is one strip and nothing else", recorder.count("cable") == 3 && recorder.calls.size() == 3);
       TEST("The cable sags below its endpoints", recorder.calls[0].y > 10.0f && recorder.calls[0].y < 30.0f);
-      TEST("Only a feedback cable is dashed", recorder.calls[3].h == 0.0f && recorder.calls[4].h > 0.0f &&
-                                              recorder.calls[5].h == 0.0f);
+      TEST("Only a feedback cable is dashed", recorder.calls[0].h == 0.0f && recorder.calls[1].h > 0.0f &&
+                                              recorder.calls[2].h == 0.0f);
 
       RecordingRenderer debug;
       debug.setDebugMode(WebGLDebugMode::ConnectionDebug);

@@ -62,9 +62,12 @@ namespace bespoke
          void onAnalyzerPipeline(WGPUComputePipeline pipeline, const std::string& error);
          void reportReady();
          void createBuffers();
+         /** Whether this device's bind group has the kRender2DBindings row. */
+         bool bindsSlot(const ShaderBindingSlot& slot) const;
+         void createBindGroup();
          void dispatchAnalyzer();
-         /** Replaces the vertex buffer with a larger one (power of two) so `vertices` fit. */
-         void ensureVertexCapacity(uint32_t vertices);
+         /** Replaces the vertex buffer, and the bind group it is in, with a larger one so `bytes` fit. */
+         void ensureVertexCapacity(uint32_t bytes);
          WGPURenderPipeline pipelineFor(BatchPipeline pipeline) const;
 
          WebGPUContext& mContext;
@@ -92,7 +95,7 @@ namespace bespoke
             Ready
          };
 
-         // One pipeline per BatchPipeline: vs_main + kBatchPipelineEntryPoints (Render2DShaders.h).
+         // One pipeline per BatchPipeline (kBatchPipelineShaders, Render2DShaders.h).
          std::array<WGPURenderPipeline, static_cast<size_t>(BatchPipeline::Count)> mPipelines{};
          std::array<PipelineState, static_cast<size_t>(BatchPipeline::Count)> mPipelineStates{};
          std::shared_ptr<PipelineOwner> mPipelineOwner;
@@ -102,8 +105,8 @@ namespace bespoke
          std::function<void(bool, const std::string&)> mOnReady;
          std::function<void()> mOnProgress;
 
-         WGPUBuffer mVertexBuffer = nullptr;
-         uint32_t mVertexCapacity = 0;
+         WGPUBuffer mVertexBuffer = nullptr; // every stream of the frame, one after the other
+         uint32_t mVertexCapacity = 0; // bytes
          WGPUBuffer mUniformBuffer = nullptr;
          WGPUBindGroup mBindGroup = nullptr;
          WGPUBindGroupLayout mBindGroupLayout = nullptr; // Shared by every render pipeline

@@ -24,43 +24,73 @@ namespace bespoke
          constexpr float TWO_PI = 6.28318530f;
          constexpr float HALF_PI = 1.57079632f;
 
-         constexpr std::array<BatchPipeline, static_cast<size_t>(ShaderKind::Count)> kShaderPipelines = {
-            BatchPipeline::Solid,
-            BatchPipeline::KnobHighlight,
-            BatchPipeline::DialTicks,
-            BatchPipeline::SliderTrack,
-            BatchPipeline::SliderFill,
-            BatchPipeline::SliderHandle,
-            BatchPipeline::Button,
-            BatchPipeline::ButtonHover,
-            BatchPipeline::ToggleSwitch,
-            BatchPipeline::ToggleThumb,
-            BatchPipeline::VUMeter,
-            BatchPipeline::ADSRGrid,
-            BatchPipeline::PanelBackground,
-            BatchPipeline::PanelBordered,
-            BatchPipeline::LEDOn,
-            BatchPipeline::LEDOff,
-            BatchPipeline::SpectrumBar,
-            BatchPipeline::SpectrumPeak,
-            BatchPipeline::ProgressBar,
-            BatchPipeline::ModWheel,
-            BatchPipeline::ScopeGrid,
-            BatchPipeline::FaderGroove,
-            BatchPipeline::FaderCap,
+         uint8_t toUnorm8(float v)
+         {
+            return static_cast<uint8_t>(std::max(0.0f, std::min(v, 1.0f)) * 255.0f + 0.5f);
+         }
+
+         uint16_t kindOf(ShaderKind kind)
+         {
+            return static_cast<uint16_t>(kind);
+         }
+
+         uint16_t kindOf(QuadKind kind)
+         {
+            return static_cast<uint16_t>(kind);
+         }
+
+         /** The x and y scale of a transform, and its rotation in 1/65536 of a turn. */
+         struct Placement
+         {
+            float sx, sy;
+            uint16_t turn;
+
+            explicit Placement(const float* t)
+            : sx(std::hypot(t[0], t[1]))
+            , sy(std::hypot(t[2], t[3]))
+            , turn(t[1] == 0.0f && t[2] == 0.0f
+                   ? uint16_t{ 0 }
+                   : static_cast<uint16_t>(static_cast<int32_t>(std::lround(std::atan2(t[1], t[0]) / TWO_PI * 65536.0f))))
+            {
+            }
          };
       } // namespace
 
-      BatchPipeline batchPipelineFor(ShaderKind kind)
+      PackedColor::PackedColor(const Color& color)
+      : r(toUnorm8(color.r))
+      , g(toUnorm8(color.g))
+      , b(toUnorm8(color.b))
+      , a(toUnorm8(color.a))
       {
-         const size_t index = static_cast<size_t>(kind);
-         return index < kShaderPipelines.size() ? kShaderPipelines[index] : BatchPipeline::Solid;
       }
 
-      uint32_t BatchedRenderer2D::bufferCapacityFor(uint32_t vertices)
+      VertexStream batchPipelineStream(BatchPipeline pipeline)
       {
-         uint32_t capacity = kInitialBufferVertices;
-         while (capacity < vertices && capacity < kMaxFrameVertices)
+         switch (pipeline)
+         {
+            case BatchPipeline::Solid: return VertexStream::Triangles;
+            case BatchPipeline::CableGlow:
+            case BatchPipeline::CableCore: return VertexStream::Cables;
+            default: return VertexStream::Quads;
+         }
+      }
+
+      BatchPipeline batchPipelineFor(ShaderKind kind)
+      {
+         switch (kind)
+         {
+            case ShaderKind::Solid:
+            case ShaderKind::SliderTrack:
+            case ShaderKind::SliderFill:
+            case ShaderKind::SliderHandle: return BatchPipeline::Quad;
+            default: return BatchPipeline::Widget;
+         }
+      }
+
+      uint32_t BatchedRenderer2D::bufferCapacityFor(uint32_t bytes)
+      {
+         uint32_t capacity = kInitialBufferBytes;
+         while (capacity < bytes)
             capacity <<= 1;
          return capacity;
       }
@@ -77,11 +107,14 @@ namespace bespoke
          mPixelRatio = pixelRatio > 0.0f ? pixelRatio : 1.0f;
          mTime = time;
 
-         mVertices.clear();
+         mQuads.clear();
+         mCables.clear();
+         mTriangles.clear();
          mDrawCalls.clear();
          mStateStack.clear();
-         mCurrentBatchFirstVertex = 0;
-         mCurrentPipeline = BatchPipeline::Solid;
+         mBatchFirst = 0;
+         mCurrentPipeline = BatchPipeline::Quad;
+         mSnapText = true;
          mStats = {};
          beginPath();
 
@@ -92,32 +125,77 @@ namespace bespoke
       void BatchedRenderer2D::endFrame()
       {
          flushBatch();
-         // A batch cut at the vertex ceiling may end in a partial triangle.
-         if (!mDrawCalls.empty())
-         {
-            BatchDrawCall& last = mDrawCalls.back();
-            last.vertexCount -= last.vertexCount % 3;
-         }
-         mStats.vertices = static_cast<uint32_t>(mVertices.size());
          mStats.drawCalls = static_cast<uint32_t>(mDrawCalls.size());
+         const StreamUpload last = frameUpload().back();
+         mStats.bytes = last.offset + last.bytes;
          submitFrame();
+      }
+
+      BatchedRenderer2D::FrameUpload BatchedRenderer2D::frameUpload() const
+      {
+         FrameUpload upload{};
+         uint32_t end = 0;
+         const auto add = [&](VertexStream stream, const auto& elements)
+         {
+            const uint32_t size = sizeof(elements[0]);
+            if (!elements.empty())
+               end = (end + size - 1) / size * size;
+            const uint32_t bytes = static_cast<uint32_t>(elements.size()) * size;
+            upload[static_cast<size_t>(stream)] = { elements.data(), bytes, end };
+            end += bytes;
+         };
+         add(VertexStream::Quads, mQuads);
+         add(VertexStream::Cables, mCables);
+         add(VertexStream::Triangles, mTriangles);
+         return upload;
+      }
+
+      uint32_t BatchedRenderer2D::streamSize(VertexStream stream) const
+      {
+         switch (stream)
+         {
+            case VertexStream::Cables: return static_cast<uint32_t>(mCables.size());
+            case VertexStream::Triangles: return static_cast<uint32_t>(mTriangles.size());
+            default: return static_cast<uint32_t>(mQuads.size());
+         }
       }
 
       void BatchedRenderer2D::flushBatch()
       {
-         const uint32_t batchCount = static_cast<uint32_t>(mVertices.size()) - mCurrentBatchFirstVertex;
-         if (batchCount > 0)
+         const uint32_t end = streamSize(batchPipelineStream(mCurrentPipeline));
+         if (end > mBatchFirst)
          {
-            BatchDrawCall dc;
-            dc.pipeline = mCurrentPipeline;
-            dc.firstVertex = mCurrentBatchFirstVertex;
-            dc.vertexCount = batchCount;
-            dc.hasScissor = mCurrentState.hasScissor;
-            if (dc.hasScissor)
-               std::memcpy(dc.scissor, mCurrentState.scissor, sizeof(dc.scissor));
-            mDrawCalls.push_back(dc);
+            const uint32_t count = end - mBatchFirst;
+            addDrawCall(mCurrentPipeline, mBatchFirst, count);
+            // Every cable of the batch glows under all of their cores.
+            if (mCurrentPipeline == BatchPipeline::CableGlow)
+               addDrawCall(BatchPipeline::CableCore, mBatchFirst, count);
          }
-         mCurrentBatchFirstVertex = static_cast<uint32_t>(mVertices.size());
+         mBatchFirst = end;
+      }
+
+      void BatchedRenderer2D::addDrawCall(BatchPipeline pipeline, uint32_t first, uint32_t count)
+      {
+         const bool hasScissor = mCurrentState.hasScissor;
+         if (!mDrawCalls.empty())
+         {
+            // A clip or pipeline that was set and changed back with nothing drawn in between.
+            BatchDrawCall& last = mDrawCalls.back();
+            if (last.pipeline == pipeline && last.first + last.count == first && last.hasScissor == hasScissor &&
+                (!hasScissor || std::memcmp(last.scissor, mCurrentState.scissor, sizeof(last.scissor)) == 0))
+            {
+               last.count += count;
+               return;
+            }
+         }
+         BatchDrawCall dc;
+         dc.pipeline = pipeline;
+         dc.first = first;
+         dc.count = count;
+         dc.hasScissor = hasScissor;
+         if (hasScissor)
+            std::memcpy(dc.scissor, mCurrentState.scissor, sizeof(dc.scissor));
+         mDrawCalls.push_back(dc);
       }
 
       void BatchedRenderer2D::setPipeline(BatchPipeline pipeline)
@@ -126,25 +204,24 @@ namespace bespoke
          {
             flushBatch();
             mCurrentPipeline = pipeline;
+            mBatchFirst = streamSize(batchPipelineStream(pipeline));
          }
       }
 
-      void BatchedRenderer2D::pushVertex(float x, float y, float u, float v, const Color& color, const float* shape)
+      void BatchedRenderer2D::pushInstance(const QuadInstance& quad)
       {
-         if (mVertices.size() >= kMaxFrameVertices)
-         {
-            ++mStats.droppedVertices;
-            return;
-         }
-         Vertex2D vtx;
-         vtx.x = x;
-         vtx.y = y;
-         vtx.u = u;
-         vtx.v = v;
-         vtx.color = color;
-         if (shape)
-            std::memcpy(vtx.shape, shape, sizeof(vtx.shape));
-         mVertices.push_back(vtx);
+         if (mQuads.size() >= kMaxQuads)
+            ++mStats.dropped;
+         else
+            mQuads.push_back(quad);
+      }
+
+      void BatchedRenderer2D::pushVertex(float x, float y, PackedColor color)
+      {
+         if (mTriangles.size() >= kMaxTriangleVertices)
+            ++mStats.dropped;
+         else
+            mTriangles.push_back({ x, y, color });
       }
 
       void BatchedRenderer2D::transformPoint(float& x, float& y) const
@@ -416,15 +493,11 @@ namespace bespoke
       {
          if (mDebugMode == WebGLDebugMode::SimplifiedModules)
          {
-            drawSolidQuad(x, y, w, h, mCurrentState.fillColor);
+            drawQuad(ShaderKind::Solid, x, y, w, h);
             return;
          }
          beginPath();
-         moveTo(x, y);
-         lineTo(x + w, y);
-         lineTo(x + w, y + h);
-         lineTo(x, y + h);
-         closePath();
+         mPendingShape = { true, true, x, y, w, h, 0.0f };
       }
 
       void BatchedRenderer2D::tessellateRoundedRect(float x, float y, float w, float h, float r)
@@ -446,18 +519,13 @@ namespace bespoke
       {
          if (mDebugMode == WebGLDebugMode::SimplifiedModules)
          {
-            drawSolidQuad(x, y, w, h, mCurrentState.fillColor);
+            drawQuad(ShaderKind::Solid, x, y, w, h);
             return;
          }
          beginPath();
          if (!(w > 0.0f) || !(h > 0.0f))
             return;
-         mPendingShape.active = true;
-         mPendingShape.x = x;
-         mPendingShape.y = y;
-         mPendingShape.w = w;
-         mPendingShape.h = h;
-         mPendingShape.r = std::max(0.0f, std::min(r, std::min(w, h) * 0.5f));
+         mPendingShape = { true, false, x, y, w, h, std::max(0.0f, std::min(r, std::min(w, h) * 0.5f)) };
       }
 
       void BatchedRenderer2D::circle(float cx, float cy, float r)
@@ -465,12 +533,7 @@ namespace bespoke
          beginPath();
          if (!(r > 0.0f))
             return;
-         mPendingShape.active = true;
-         mPendingShape.x = cx - r;
-         mPendingShape.y = cy - r;
-         mPendingShape.w = r * 2.0f;
-         mPendingShape.h = r * 2.0f;
-         mPendingShape.r = r;
+         mPendingShape = { true, false, cx - r, cy - r, r * 2.0f, r * 2.0f, r };
       }
 
       void BatchedRenderer2D::materializeShape()
@@ -479,6 +542,15 @@ namespace bespoke
             return;
          const PendingShape shape = mPendingShape;
          mPendingShape.active = false;
+         if (shape.plain)
+         {
+            moveTo(shape.x, shape.y);
+            lineTo(shape.x + shape.w, shape.y);
+            lineTo(shape.x + shape.w, shape.y + shape.h);
+            lineTo(shape.x, shape.y + shape.h);
+            closePath();
+            return;
+         }
          if (shape.w == shape.h && shape.r * 2.0f >= shape.w)
          {
             const float r = shape.r;
@@ -491,43 +563,27 @@ namespace bespoke
 
       bool BatchedRenderer2D::drawPendingShape(bool strokeMode)
       {
+         // A quad cannot be skewed, and wireframe mode shows the triangles.
          const float* t = mCurrentState.transform;
-         // The SDF quad is axis-aligned; rotated or skewed shapes are tessellated.
-         if (!hasPipeline(BatchPipeline::SdfShape) || t[1] != 0.0f || t[2] != 0.0f ||
-             mDebugMode == WebGLDebugMode::Wireframe)
+         const float across = std::fabs(t[0] * t[2] + t[1] * t[3]);
+         if (across > 1e-4f * std::fabs(t[0] * t[3] - t[1] * t[2]) || mDebugMode == WebGLDebugMode::Wireframe)
             return false;
 
-         const float sx = std::fabs(t[0]);
-         const float sy = std::fabs(t[3]);
-         float cx = mPendingShape.x + mPendingShape.w * 0.5f;
-         float cy = mPendingShape.y + mPendingShape.h * 0.5f;
-         transformPoint(cx, cy);
-         const float hw = mPendingShape.w * 0.5f * sx;
-         const float hh = mPendingShape.h * 0.5f * sy;
-         const float radius = std::min(mPendingShape.r * std::min(sx, sy), std::min(hw, hh));
-         // Strokes stay at least a pixel wide, as the tessellated path does.
+         const PendingShape& s = mPendingShape;
+         if (s.plain)
+         {
+            if (strokeMode)
+               return false; // four lines, as every other path
+            pushQuad(BatchPipeline::Quad, kindOf(QuadKind::Solid), s.x, s.y, s.x + s.w, s.y + s.h, mCurrentState.fillColor);
+            return true;
+         }
+         const Placement placement(t);
+         const float radius = std::min(s.r * std::min(placement.sx, placement.sy),
+                                       std::min(s.w * placement.sx, s.h * placement.sy) * 0.5f);
+         // Strokes stay at least a pixel wide, as those of a path do.
          const float lineWidth = strokeMode ? std::max(1.0f, mCurrentState.strokeWidth) : 0.0f;
-         const float margin = lineWidth * 0.5f + 1.5f;
-         const float shape[4] = { hw, hh, radius, lineWidth };
-         const Color& color = strokeMode ? mCurrentState.strokeColor : mCurrentState.fillColor;
-
-         setPipeline(BatchPipeline::SdfShape);
-         const float x0 = cx - hw - margin;
-         const float y0 = cy - hh - margin;
-         const float x1 = cx + hw + margin;
-         const float y1 = cy + hh + margin;
-         // uv is the offset from the shape's center in px.
-         const float u0 = -hw - margin;
-         const float v0 = -hh - margin;
-         const float u1 = hw + margin;
-         const float v1 = hh + margin;
-         pushVertex(x0, y0, u0, v0, color, shape);
-         pushVertex(x1, y0, u1, v0, color, shape);
-         pushVertex(x1, y1, u1, v1, color, shape);
-         pushVertex(x0, y0, u0, v0, color, shape);
-         pushVertex(x1, y1, u1, v1, color, shape);
-         pushVertex(x0, y1, u0, v1, color, shape);
-         ++mStats.sdfShapes;
+         pushQuad(BatchPipeline::Quad, kindOf(QuadKind::Shape), s.x, s.y, s.x + s.w, s.y + s.h,
+                  strokeMode ? mCurrentState.strokeColor : mCurrentState.fillColor, { radius, lineWidth });
          return true;
       }
 
@@ -557,11 +613,12 @@ namespace bespoke
          cy /= static_cast<float>(numPoints);
 
          // Path points are stored as segments (x1, y1, x2, y2): one fan triangle per segment.
+         const PackedColor color(mCurrentState.fillColor);
          for (size_t i = 0; i + 3 < mPathPoints.size(); i += 4)
          {
-            pushVertex(cx, cy, 0.0f, 0.0f, mCurrentState.fillColor);
-            pushVertex(mPathPoints[i], mPathPoints[i + 1], 0.0f, 0.0f, mCurrentState.fillColor);
-            pushVertex(mPathPoints[i + 2], mPathPoints[i + 3], 0.0f, 0.0f, mCurrentState.fillColor);
+            pushVertex(cx, cy, color);
+            pushVertex(mPathPoints[i], mPathPoints[i + 1], color);
+            pushVertex(mPathPoints[i + 2], mPathPoints[i + 3], color);
          }
       }
 
@@ -574,18 +631,12 @@ namespace bespoke
             materializeShape();
          }
 
-         // Analytic edge coverage (fs_aa_stroke) on a quad widened by a 1px fringe; it is the
-         // anti-aliasing for strokes on both backends (4x MSAA cost more, see
+         // One quad per piece, its edges anti-aliased in the shader (4x MSAA cost more, see
          // docs/wasm/gpu-testing.md#anti-aliasing). Wireframe debug keeps hard 1px lines.
-         const bool analytic = hasPipeline(BatchPipeline::AaStroke) && mDebugMode != WebGLDebugMode::Wireframe;
-         setPipeline(analytic ? BatchPipeline::AaStroke : BatchPipeline::Solid);
-         float w = mCurrentState.strokeWidth;
-         if (w < 1.0f || mDebugMode == WebGLDebugMode::Wireframe)
-            w = 1.0f;
-         const float halfWidth = w * 0.5f;
-         const float extent = analytic ? halfWidth + 1.0f : halfWidth;
-         const float shape[4] = { halfWidth, 0.0f, 0.0f, 0.0f };
-         const Color& c = mCurrentState.strokeColor;
+         const bool wireframe = mDebugMode == WebGLDebugMode::Wireframe;
+         setPipeline(wireframe ? BatchPipeline::Solid : BatchPipeline::Quad);
+         const float halfWidth = wireframe ? 0.5f : std::max(1.0f, mCurrentState.strokeWidth) * 0.5f;
+         const PackedColor color(mCurrentState.strokeColor);
          for (size_t i = 0; i + 3 < mPathPoints.size(); i += 4)
          {
             const float x1 = mPathPoints[i];
@@ -599,15 +650,19 @@ namespace bespoke
             if (len < 0.0001f)
                continue;
 
-            // v is the offset from the centre line in px.
-            const float nx = -dy / len * extent;
-            const float ny = dx / len * extent;
-            pushVertex(x1 - nx, y1 - ny, 0.0f, -extent, c, shape);
-            pushVertex(x1 + nx, y1 + ny, 0.0f, extent, c, shape);
-            pushVertex(x2 + nx, y2 + ny, 0.0f, extent, c, shape);
-            pushVertex(x1 - nx, y1 - ny, 0.0f, -extent, c, shape);
-            pushVertex(x2 + nx, y2 + ny, 0.0f, extent, c, shape);
-            pushVertex(x2 - nx, y2 - ny, 0.0f, -extent, c, shape);
+            if (!wireframe)
+            {
+               pushInstance({ { x1, y1, x2, y2 }, { halfWidth, 0.0f, 0.0f, 0.0f }, color, kindOf(QuadKind::Stroke), 0 });
+               continue;
+            }
+            const float nx = -dy / len * halfWidth;
+            const float ny = dx / len * halfWidth;
+            pushVertex(x1 - nx, y1 - ny, color);
+            pushVertex(x1 + nx, y1 + ny, color);
+            pushVertex(x2 + nx, y2 + ny, color);
+            pushVertex(x1 - nx, y1 - ny, color);
+            pushVertex(x2 + nx, y2 + ny, color);
+            pushVertex(x2 - nx, y2 - ny, color);
          }
       }
 
@@ -656,12 +711,18 @@ namespace bespoke
             return;
 
          const Color textColor = mCurrentState.fillColor;
-         if (sdfTextAvailable() && hasPipeline(BatchPipeline::SdfText))
+         if (sdfTextAvailable())
          {
+            const float* t = mCurrentState.transform;
+            if (mSnapText && axisAligned() && t[3] != 0.0f)
+            {
+               const float baseline = t[3] * y + t[5];
+               y += (std::round(baseline * mPixelRatio) / mPixelRatio - baseline) / t[3];
+            }
             uiSdfFont().layout(string, x, y, mFontSize, [&](const SdfGlyphQuad& q)
                                {
-                                  pushQuad(BatchPipeline::SdfText, q.x0, q.y0, q.x1, q.y1, q.u0, q.v0, q.u1, q.v1,
-                                           textColor);
+                                  pushQuad(BatchPipeline::Quad, kindOf(QuadKind::Text), q.x0, q.y0, q.x1, q.y1, textColor,
+                                           { q.u0, q.v0, q.u1, q.v1 });
                                });
             return;
          }
@@ -682,11 +743,10 @@ namespace bespoke
             const float charWidth = pixelFontGlyphAdvance(glyph.index, mFontSize);
             if (glyph.index != 0)
             {
-               const float u0 = static_cast<float>(glyph.index);
                const float x1 = currentX;
                const float y1 = y - charHeight * kPixelFontBaselineRatio;
-               pushQuad(BatchPipeline::PixelText, x1, y1, x1 + charWidth, y1 + charHeight, u0, 0.0f, u0 + 1.0f, 1.0f,
-                        textColor);
+               pushQuad(BatchPipeline::PixelText, 0, x1, y1, x1 + charWidth, y1 + charHeight, textColor,
+                        { static_cast<float>(glyph.index) });
             }
             currentX += charWidth + charSpacing;
          }
@@ -694,7 +754,7 @@ namespace bespoke
 
       float BatchedRenderer2D::textWidth(const char* string)
       {
-         if (sdfTextAvailable() && hasPipeline(BatchPipeline::SdfText))
+         if (sdfTextAvailable())
             return uiSdfFont().textWidth(string, mFontSize);
          return pixelFontTextWidth(string, mFontSize);
       }
@@ -708,53 +768,58 @@ namespace bespoke
       // Shader quads
       // ---------------------------------------------------------------------------------------
 
-      void BatchedRenderer2D::pushQuad(BatchPipeline pipeline, float x0, float y0, float x1, float y1, float u0,
-                                       float v0, float u1, float v1, const Color& color, const float* shape)
+      void BatchedRenderer2D::pushQuad(BatchPipeline pipeline, uint16_t kind, float x0, float y0, float x1, float y1,
+                                       const Color& color, std::array<float, 4> params)
       {
          setPipeline(pipeline);
-         float tx1 = x0, ty1 = y0;
-         float tx2 = x1, ty2 = y0;
-         float tx3 = x1, ty3 = y1;
-         float tx4 = x0, ty4 = y1;
-         transformPoint(tx1, ty1);
-         transformPoint(tx2, ty2);
-         transformPoint(tx3, ty3);
-         transformPoint(tx4, ty4);
-         pushVertex(tx1, ty1, u0, v0, color, shape);
-         pushVertex(tx2, ty2, u1, v0, color, shape);
-         pushVertex(tx3, ty3, u1, v1, color, shape);
-         pushVertex(tx1, ty1, u0, v0, color, shape);
-         pushVertex(tx3, ty3, u1, v1, color, shape);
-         pushVertex(tx4, ty4, u0, v1, color, shape);
+         QuadInstance quad;
+         quad.color = PackedColor(color);
+         quad.kind = kind;
+         std::copy(params.begin(), params.end(), quad.params);
+         if (axisAligned())
+         {
+            transformPoint(x0, y0);
+            transformPoint(x1, y1);
+            quad.turn = 0;
+         }
+         else
+         {
+            // The quad before the turn, around the middle it is turned about.
+            const Placement placement(mCurrentState.transform);
+            float cx = (x0 + x1) * 0.5f;
+            float cy = (y0 + y1) * 0.5f;
+            const float hw = (x1 - x0) * 0.5f * placement.sx;
+            const float hh = (y1 - y0) * 0.5f * placement.sy;
+            transformPoint(cx, cy);
+            x0 = cx - hw;
+            x1 = cx + hw;
+            y0 = cy - hh;
+            y1 = cy + hh;
+            quad.turn = placement.turn;
+         }
+         quad.rect[0] = std::min(x0, x1);
+         quad.rect[1] = std::min(y0, y1);
+         quad.rect[2] = std::max(x0, x1);
+         quad.rect[3] = std::max(y0, y1);
+         pushInstance(quad);
       }
 
       void BatchedRenderer2D::drawQuad(ShaderKind kind, float x, float y, float w, float h)
       {
-         const BatchPipeline pipeline = batchPipelineFor(kind);
-         const float* t = mCurrentState.transform;
-         const float scaleX = std::hypot(t[0], t[1]);
-         const float scaleY = std::hypot(t[2], t[3]);
-         if (pipeline == BatchPipeline::Solid || !hasPipeline(pipeline) || mDebugMode == WebGLDebugMode::Wireframe)
-         {
-            drawSolidQuad(x, y, w, h, mCurrentState.fillColor);
+         const Color& color = mCurrentState.fillColor;
+         const bool plain = kind == ShaderKind::Solid || kind >= ShaderKind::Count || mDebugMode == WebGLDebugMode::Wireframe;
+         if (!plain && (!(w > 0.0f) || !(h > 0.0f)))
             return;
-         }
-         if (!(w * scaleX > 0.0f) || !(h * scaleY > 0.0f))
-            return;
-         // A pixel of room on each side: the shader covers the pixels the widget's edges touch.
-         const float marginX = 1.0f / scaleX;
-         const float marginY = 1.0f / scaleY;
-         const float shape[4] = { w * scaleX, h * scaleY, 0.0f, 0.0f };
-         pushQuad(pipeline, x - marginX, y - marginY, x + w + marginX, y + h + marginY, -marginX / w, -marginY / h,
-                  1.0f + marginX / w, 1.0f + marginY / h, mCurrentState.fillColor, shape);
+         if (plain)
+            kind = ShaderKind::Solid;
+         pushQuad(batchPipelineFor(kind), kindOf(kind), x, y, x + w, y + h, color);
       }
 
-      void BatchedRenderer2D::drawCableStrip(CablePass pass, const CableStrip& strip)
+      void BatchedRenderer2D::drawCableStrip(const CableStrip& strip)
       {
-         const BatchPipeline pipeline = pass == CablePass::Glow ? BatchPipeline::CableGlow : BatchPipeline::CableCore;
-         if (!hasPipeline(pipeline) || mDebugMode == WebGLDebugMode::Wireframe)
+         if (!hasPipeline(BatchPipeline::CableCore) || mDebugMode == WebGLDebugMode::Wireframe)
          {
-            Renderer2D::drawCableStrip(pass, strip);
+            Renderer2D::drawCableStrip(strip);
             return;
          }
 
@@ -781,12 +846,10 @@ namespace bespoke
 
          const float* t = mCurrentState.transform;
          const float halfWidth = strip.halfWidth * std::sqrt(std::fabs(t[0] * t[3] - t[1] * t[2]));
-         // fs_cable_glow fades out over 3 core widths; both passes leave room for the edge ramp.
-         const float extent = halfWidth * (pass == CablePass::Glow ? 3.0f : 1.0f) + 1.5f;
          // Whole dashes only, so both ends of the cable are drawn.
          const float period = strip.dashPeriod > 0.0f ? length / std::max(1.0f, std::round(length / strip.dashPeriod)) : 0.0f;
-         const float shape[4] = { halfWidth, length, period, 0.0f };
-         setPipeline(pipeline);
+         const PackedColor color(strip.color);
+         setPipeline(BatchPipeline::CableGlow);
 
          // The offset from the centre line to the strip's edge at a joint, for the piece on one side.
          const auto normal = [&](int piece, float& nx, float& ny)
@@ -816,64 +879,39 @@ namespace bespoke
 
          for (int piece = 0; piece + 1 < count; ++piece)
          {
-            CableJoint a = mCableJoints[static_cast<size_t>(piece)];
-            CableJoint b = mCableJoints[static_cast<size_t>(piece) + 1];
-            float anx = 0.0f, any = 0.0f, bnx = 0.0f, bny = 0.0f;
-            mitre(piece, piece, anx, any);
-            mitre(piece + 1, piece, bnx, bny);
-            // Room for the round caps, which the shaders draw past both ends.
-            const float dx = (b.x - a.x) / (b.along - a.along);
-            const float dy = (b.y - a.y) / (b.along - a.along);
-            if (piece == 0)
-               a = { a.x - dx * extent, a.y - dy * extent, a.along - extent };
-            if (piece == count - 2)
-               b = { b.x + dx * extent, b.y + dy * extent, b.along + extent };
-
-            const Color& c = strip.color;
-            pushVertex(a.x - anx * extent, a.y - any * extent, a.along, -extent, c, shape);
-            pushVertex(a.x + anx * extent, a.y + any * extent, a.along, extent, c, shape);
-            pushVertex(b.x + bnx * extent, b.y + bny * extent, b.along, extent, c, shape);
-            pushVertex(a.x - anx * extent, a.y - any * extent, a.along, -extent, c, shape);
-            pushVertex(b.x + bnx * extent, b.y + bny * extent, b.along, extent, c, shape);
-            pushVertex(b.x - bnx * extent, b.y - bny * extent, b.along, -extent, c, shape);
+            if (mCables.size() >= kMaxCableSegments)
+            {
+               ++mStats.dropped;
+               continue;
+            }
+            const CableJoint& a = mCableJoints[static_cast<size_t>(piece)];
+            const CableJoint& b = mCableJoints[static_cast<size_t>(piece) + 1];
+            CableSegment segment{ { a.x, a.y, b.x, b.y }, {}, { a.along, b.along }, { halfWidth, length, period }, color };
+            mitre(piece, piece, segment.normals[0], segment.normals[1]);
+            mitre(piece + 1, piece, segment.normals[2], segment.normals[3]);
+            mCables.push_back(segment);
          }
-      }
-
-      void BatchedRenderer2D::drawSolidQuad(float x, float y, float w, float h, const Color& color)
-      {
-         pushQuad(BatchPipeline::Solid, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, color);
       }
 
       void BatchedRenderer2D::drawDotGrid(float x, float y, float w, float h, float spacing, float originX,
                                           float originY, float dotRadius)
       {
          const float* t = mCurrentState.transform;
-         if (!hasPipeline(BatchPipeline::DotGrid) || t[1] != 0.0f || t[2] != 0.0f)
+         if (!hasPipeline(BatchPipeline::DotGrid) || !axisAligned() || std::fabs(t[0]) != std::fabs(t[3]))
          {
             Renderer2D::drawDotGrid(x, y, w, h, spacing, originX, originY, dotRadius);
             return;
          }
          if (!(spacing > 0.0f) || !(w > 0.0f) || !(h > 0.0f))
             return;
-         float x0 = x, y0 = y, x1 = x + w, y1 = y + h;
-         float ox = originX, oy = originY;
-         transformPoint(x0, y0);
-         transformPoint(x1, y1);
-         transformPoint(ox, oy);
-         const float px = spacing * std::fabs(t[0]);
-         const float py = spacing * std::fabs(t[3]);
-         // uv counts grid cells from the origin dot; shape carries the cell size and dot radius in px.
-         const float shape[4] = { px, py, dotRadius * std::min(std::fabs(t[0]), std::fabs(t[3])), 0.0f };
-         setPipeline(BatchPipeline::DotGrid);
-         const Color& c = mCurrentState.fillColor;
-         const float u0 = (x0 - ox) / px, u1 = (x1 - ox) / px;
-         const float v0 = (y0 - oy) / py, v1 = (y1 - oy) / py;
-         pushVertex(x0, y0, u0, v0, c, shape);
-         pushVertex(x1, y0, u1, v0, c, shape);
-         pushVertex(x1, y1, u1, v1, c, shape);
-         pushVertex(x0, y0, u0, v0, c, shape);
-         pushVertex(x1, y1, u1, v1, c, shape);
-         pushVertex(x0, y1, u0, v1, c, shape);
+         // The dot nearest the quad's middle, so the shader counts cells from small numbers.
+         const float middleX = x + w * 0.5f;
+         const float middleY = y + h * 0.5f;
+         const float dotX = originX + std::round((middleX - originX) / spacing) * spacing;
+         const float dotY = originY + std::round((middleY - originY) / spacing) * spacing;
+         const float scale = std::fabs(t[0]);
+         pushQuad(BatchPipeline::DotGrid, 0, x, y, x + w, y + h, mCurrentState.fillColor,
+                  { spacing * scale, dotRadius * scale, (dotX - middleX) * t[0], (dotY - middleY) * t[3] });
       }
 
    } // namespace wasm

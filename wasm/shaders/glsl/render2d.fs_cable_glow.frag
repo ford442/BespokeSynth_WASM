@@ -4,17 +4,17 @@
 precision highp float;
 precision highp int;
 
-struct VertexOutput {
+struct CableStrip {
     vec4 position;
-    vec2 texcoord;
+    vec2 at;
+    vec3 shape;
     vec4 color;
-    vec4 shape;
 };
 const float HDR_PEAK = 1.6;
 
 smooth in vec2 _vs2fs_location0;
-smooth in vec4 _vs2fs_location1;
-smooth in vec4 _vs2fs_location2;
+flat in vec3 _vs2fs_location1;
+flat in vec4 _vs2fs_location2;
 layout(location = 0) out vec4 _fs2p_location0;
 
 vec4 present_vivid(vec4 color) {
@@ -28,7 +28,7 @@ vec4 present_vivid(vec4 color) {
     return vec4((color.xyz * mix(1.0, HDR_PEAK, smoothstep(0.4, 0.8, brightest))), color.w);
 }
 
-float cable_distance(float along, float across, vec4 shape) {
+float cable_distance(float along, float across, vec3 shape) {
     float past = 0.0;
     past = max(max(-(along), (along - shape.y)), 0.0);
     if ((shape.z > 0.0)) {
@@ -41,9 +41,9 @@ float cable_distance(float along, float across, vec4 shape) {
 }
 
 void main() {
-    VertexOutput input_ = VertexOutput(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
+    CableStrip input_ = CableStrip(gl_FragCoord, _vs2fs_location0, _vs2fs_location1, _vs2fs_location2);
     float half_width = input_.shape.x;
-    float _e8 = cable_distance(input_.texcoord.x, input_.texcoord.y, input_.shape);
+    float _e8 = cable_distance(input_.at.x, input_.at.y, input_.shape);
     float falloff = clamp((1.0 - ((_e8 - half_width) / (half_width * 2.0))), 0.0, 1.0);
     if ((falloff <= 0.0)) {
         discard;

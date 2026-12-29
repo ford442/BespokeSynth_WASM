@@ -60,24 +60,26 @@ namespace bespoke
          if (mAnalyzerRequested)
             dispatchAnalyzer();
 
-         const std::vector<Vertex2D>& vertices = frameVertices();
-         if (!vertices.empty())
+         const uint32_t bytes = frameStats().bytes;
+         if (bytes > 0)
          {
-            ensureVertexCapacity(static_cast<uint32_t>(vertices.size()));
-            const size_t bytes = vertices.size() * sizeof(Vertex2D);
-            wgpuQueueWriteBuffer(mContext.getQueue(), mVertexBuffer, 0, vertices.data(), bytes);
+            ensureVertexCapacity(bytes);
+            const FrameUpload upload = frameUpload();
+            for (const StreamUpload& stream : upload)
+               if (stream.bytes > 0)
+                  wgpuQueueWriteBuffer(mContext.getQueue(), mVertexBuffer, stream.offset, stream.data, stream.bytes);
 
             WGPURenderPassEncoder pass = mContext.getCurrentPass();
             if (pass)
             {
                wgpuRenderPassEncoderSetBindGroup(pass, 0, mBindGroup, 0, nullptr);
-               wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mVertexBuffer, 0, bytes);
+               VertexStream bound = VertexStream::Count;
                const PixelRect full{ 0, 0, mContext.width(), mContext.height() };
                bool clipped = false;
                for (const BatchDrawCall& dc : frameDrawCalls())
                {
                   WGPURenderPipeline pipeline = pipelineFor(dc.pipeline);
-                  if (dc.vertexCount == 0 || !pipeline)
+                  if (!pipeline)
                      continue;
                   if (dc.hasScissor || clipped)
                   {
@@ -89,8 +91,25 @@ namespace bespoke
                                                          static_cast<uint32_t>(clip.width), static_cast<uint32_t>(clip.height));
                      clipped = dc.hasScissor;
                   }
+                  const VertexStream stream = batchPipelineStream(dc.pipeline);
+                  const VertexStreamLayout& layout = vertexStreamLayout(stream);
+                  const StreamUpload& range = upload[static_cast<size_t>(stream)];
                   wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-                  wgpuRenderPassEncoderDraw(pass, dc.vertexCount, 1, dc.firstVertex, 0);
+                  if (layout.quads && mContext.vertexFetchSupported())
+                  {
+                     // Six vertices an element, counted from the start of the buffer.
+                     wgpuRenderPassEncoderDraw(pass, 6 * dc.count, 1, 6 * (range.offset / layout.stride + dc.first), 0);
+                     continue;
+                  }
+                  if (stream != bound)
+                  {
+                     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, mVertexBuffer, range.offset, range.bytes);
+                     bound = stream;
+                  }
+                  if (layout.quads)
+                     wgpuRenderPassEncoderDraw(pass, 4, dc.count, 0, dc.first);
+                  else
+                     wgpuRenderPassEncoderDraw(pass, dc.count, 1, dc.first, 0);
                }
             }
          }
@@ -104,7 +123,7 @@ namespace bespoke
             return false;
          // fs_live_waveform only reads the sample buffer, but it is refreshed by the same upload.
          mAnalyzerRequested = true;
-         pushQuad(BatchPipeline::LiveWaveform, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, traceColor);
+         pushQuad(BatchPipeline::LiveWaveform, 0, x, y, x + w, y + h, traceColor);
          return true;
       }
 
@@ -114,7 +133,7 @@ namespace bespoke
             return false;
          mAnalyzerRequested = true;
          // Same base color drawSpectrum() passes to its bar/peak shaders.
-         pushQuad(BatchPipeline::LiveSpectrum, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, Color(0.0f, 1.0f, 0.0f, 1.0f));
+         pushQuad(BatchPipeline::LiveSpectrum, 0, x, y, x + w, y + h, Color(0.0f, 1.0f, 0.0f, 1.0f));
          return true;
       }
 
@@ -135,8 +154,7 @@ namespace bespoke
          const int index = takeWindow(BatchPipeline::LiveWaveform, window);
          if (index == 0)
             return false;
-         const float shape[4] = { static_cast<float>(index), 0.0f, 0.0f, 0.0f };
-         pushQuad(BatchPipeline::LiveWaveform, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, traceColor, shape);
+         pushQuad(BatchPipeline::LiveWaveform, 0, x, y, x + w, y + h, traceColor, { static_cast<float>(index) });
          return true;
       }
 
@@ -145,9 +163,8 @@ namespace bespoke
          const int index = takeWindow(BatchPipeline::LiveSpectrum, window);
          if (index == 0)
             return false;
-         const float shape[4] = { static_cast<float>(index), 0.0f, 0.0f, 0.0f };
-         pushQuad(BatchPipeline::LiveSpectrum, x, y, x + w, y + h, 0.0f, 0.0f, 1.0f, 1.0f, Color(0.0f, 1.0f, 0.0f, 1.0f),
-                  shape);
+         pushQuad(BatchPipeline::LiveSpectrum, 0, x, y, x + w, y + h, Color(0.0f, 1.0f, 0.0f, 1.0f),
+                  { static_cast<float>(index) });
          return true;
       }
 

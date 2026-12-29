@@ -134,6 +134,29 @@ void test_redraw_canvas_dirty_tracking()
    canvas.setViewTransform(0.0f, 0.0f, 1.0f);
    draw(canvas);
 
+   // While the view moves, text on the modules is not snapped to device pixels; the frames that
+   // follow the last pan or zoom are asked for, so it does not stay that way.
+   const auto textMoves = [&canvas]()
+   {
+      RecordingRenderer recorder;
+      recorder.beginFrame(800, 600, 1.0f, 0.0f);
+      canvas.render(recorder, 800, 600);
+      return recorder.count("moveText") > 0;
+   };
+   TEST("Text is snapped while the view rests", !textMoves() && !canvas.needsRedraw());
+   canvas.zoom(1.1f, 400.0f, 300.0f);
+   int movingFrames = 0;
+   while (textMoves() && movingFrames < 1000)
+      movingFrames += canvas.needsRedraw() ? 1 : 0;
+   TEST("A zoom moves text smoothly for a few frames, then snaps it and settles",
+        movingFrames == ModuleCanvas::kViewSettleFrames - 1 && !canvas.needsRedraw());
+   canvas.pan(3.0f, 0.0f);
+   TEST("So does a pan", textMoves() && canvas.needsRedraw());
+   canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+   draw(canvas);
+   while (canvas.needsRedraw())
+      draw(canvas);
+
    before = canvas.editGeneration();
    canvas.setTransportBPM(97.0f);
    TEST("A tempo change is an edit and a redraw", canvas.editGeneration() != before && canvas.needsRedraw());

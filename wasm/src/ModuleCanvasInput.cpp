@@ -451,6 +451,7 @@ namespace bespoke
          {
             mOffsetX += (x - prevX) / mScale;
             mOffsetY += (y - prevY) / mScale;
+            mViewMoveFrames = kViewSettleFrames;
          }
 
          if (mIsConnecting)

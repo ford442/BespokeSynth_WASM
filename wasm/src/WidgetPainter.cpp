@@ -153,36 +153,33 @@ namespace bespoke
       void WidgetPainter::drawCables(const Cable* cables, size_t count)
       {
          Renderer2D& r = mRenderer;
-         for (const CablePass pass : { CablePass::Glow, CablePass::Core })
+         for (size_t c = 0; c < count; ++c)
          {
-            for (size_t c = 0; c < count; ++c)
+            const Cable& cable = cables[c];
+            const bool wave = cable.wave && cable.waveCount >= 2;
+            const int segments = wave ? std::min(cable.waveCount - 1, CableCurve::kMaxSegments) : cable.curve.segments();
+            float points[(CableCurve::kMaxSegments + 1) * 2];
+            for (int i = 0; i <= segments; ++i)
             {
-               const Cable& cable = cables[c];
-               const bool wave = cable.wave && cable.waveCount >= 2;
-               const int segments = wave ? std::min(cable.waveCount - 1, CableCurve::kMaxSegments) : cable.curve.segments();
-               float points[(CableCurve::kMaxSegments + 1) * 2];
-               for (int i = 0; i <= segments; ++i)
-               {
-                  const float t = static_cast<float>(i) / static_cast<float>(segments);
-                  cable.curve.point(t, points[i * 2], points[i * 2 + 1]);
-                  if (!wave)
-                     continue;
-                  // Full height over the middle of the cable, none where it meets a port.
-                  const float taper = std::min(1.0f, 6.0f * std::min(t, 1.0f - t));
-                  float nx = 0.0f, ny = 0.0f;
-                  cable.curve.normal(t, nx, ny);
-                  const float offset = cable.wave[i] * cable.waveHeight * taper;
-                  points[i * 2] += nx * offset;
-                  points[i * 2 + 1] += ny * offset;
-               }
-               CableStrip strip;
-               strip.points = points;
-               strip.count = segments + 1;
-               strip.halfWidth = cable.thickness;
-               strip.color = cable.color;
-               strip.dashPeriod = cable.dashed ? cable.thickness * 8.0f : 0.0f;
-               r.drawCableStrip(pass, strip);
+               const float t = static_cast<float>(i) / static_cast<float>(segments);
+               cable.curve.point(t, points[i * 2], points[i * 2 + 1]);
+               if (!wave)
+                  continue;
+               // Full height over the middle of the cable, none where it meets a port.
+               const float taper = std::min(1.0f, 6.0f * std::min(t, 1.0f - t));
+               float nx = 0.0f, ny = 0.0f;
+               cable.curve.normal(t, nx, ny);
+               const float offset = cable.wave[i] * cable.waveHeight * taper;
+               points[i * 2] += nx * offset;
+               points[i * 2 + 1] += ny * offset;
             }
+            CableStrip strip;
+            strip.points = points;
+            strip.count = segments + 1;
+            strip.halfWidth = cable.thickness;
+            strip.color = cable.color;
+            strip.dashPeriod = cable.dashed ? cable.thickness * 8.0f : 0.0f;
+            r.drawCableStrip(strip);
          }
 
          if (r.getDebugMode() != WebGLDebugMode::ConnectionDebug)

@@ -245,8 +245,11 @@ namespace bespoke
          {
             mOffsetX += dx;
             mOffsetY += dy;
+            mViewMoveFrames = kViewSettleFrames;
          }
          void zoom(float factor, float centerX, float centerY);
+         /** Drawn frames after the last pan or zoom before text snaps to device pixels again. */
+         static constexpr int kViewSettleFrames = 6;
 
          void render(Renderer2D& renderer, int viewWidth, int viewHeight);
          void renderTitleBar(Renderer2D& renderer, int viewWidth);
@@ -765,6 +768,7 @@ namespace bespoke
          float mOffsetX = 0.0f;
          float mOffsetY = 0.0f;
          float mScale = 1.0f;
+         int mViewMoveFrames = 0; // > 0 while the user pans or zooms (kViewSettleFrames)
 
          int mDraggedModuleId = -1;
          int mControlModuleId = -1;

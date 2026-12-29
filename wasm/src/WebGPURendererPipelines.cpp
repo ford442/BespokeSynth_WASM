@@ -44,6 +44,19 @@ namespace bespoke
             return out;
          }
 
+         WGPUVertexFormat toWgpuFormat(VertexFormat format)
+         {
+            switch (format)
+            {
+               case VertexFormat::Float2: return WGPUVertexFormat_Float32x2;
+               case VertexFormat::Float3: return WGPUVertexFormat_Float32x3;
+               case VertexFormat::Float4: return WGPUVertexFormat_Float32x4;
+               case VertexFormat::Unorm8x4: return WGPUVertexFormat_Unorm8x4;
+               case VertexFormat::Uint32: return WGPUVertexFormat_Uint32;
+            }
+            return WGPUVertexFormat_Float32x4;
+         }
+
          WGPUShaderModule createWgslModule(WGPUDevice device, const char* source, const char* label)
          {
             WGPUShaderSourceWGSL wgsl = {};
@@ -65,15 +78,14 @@ namespace bespoke
             return wgpuDeviceCreateBuffer(device, &desc);
          }
 
-         // What a frame of the canvas cannot do without: background, cables, module panels and text.
-         // These are compiled first and the app starts drawing when they are there; meters, sliders
-         // and the analyzer follow within a few frames.
+         // What a frame of the canvas cannot do without: the panels, controls and text, the grid and
+         // the cables. These are compiled first and the app starts drawing when they are
+         // there; the live analyzer views follow within a few frames.
          constexpr BatchPipeline kBasicPipelines[] = {
+            BatchPipeline::Quad,
+            BatchPipeline::Widget,
             BatchPipeline::Solid,
-            BatchPipeline::SdfShape,
-            BatchPipeline::SdfText,
             BatchPipeline::PixelText,
-            BatchPipeline::AaStroke,
             BatchPipeline::DotGrid,
             BatchPipeline::CableGlow,
             BatchPipeline::CableCore,
@@ -210,14 +222,14 @@ namespace bespoke
          --mPendingPipelines;
          if (!ok)
          {
-            printf("WebGPURenderer: %s failed to compile: %s\n", batchPipelineEntryPoint(which), error.c_str());
-            // Visible in getGpuHealth(): the app runs on, drawing this widget as a plain rect.
+            printf("WebGPURenderer: %s failed to compile: %s\n", batchPipelineShaders(which).fragment, error.c_str());
+            // Visible in getGpuHealth(): the app runs on without it.
             GpuErrorCounter::record(mContext.getErrorCallbackToken());
          }
          if (isBasic(which))
          {
             if (!ok && mPipelineError.empty())
-               mPipelineError = std::string(batchPipelineEntryPoint(which)) + ": " + error;
+               mPipelineError = std::string(batchPipelineShaders(which).fragment) + ": " + error;
             if (--mPendingBasicPipelines == 0)
             {
                reportReady();
@@ -247,36 +259,31 @@ namespace bespoke
          const std::string source = render2dSource(mContext.colorMode());
          WGPUShaderModule shaderModule = createWgslModule(device, source.c_str(), "render2d.wgsl");
 
-         WGPUVertexAttribute attributes[4] = {};
-         attributes[0].format = WGPUVertexFormat_Float32x2; // position
-         attributes[0].offset = offsetof(Vertex2D, x);
-         attributes[0].shaderLocation = 0;
-         attributes[1].format = WGPUVertexFormat_Float32x2; // texcoord
-         attributes[1].offset = offsetof(Vertex2D, u);
-         attributes[1].shaderLocation = 1;
-         attributes[2].format = WGPUVertexFormat_Float32x4; // color
-         attributes[2].offset = offsetof(Vertex2D, color);
-         attributes[2].shaderLocation = 2;
-         attributes[3].format = WGPUVertexFormat_Float32x4; // SDF shape params
-         attributes[3].offset = offsetof(Vertex2D, shape);
-         attributes[3].shaderLocation = 3;
-
-         WGPUVertexBufferLayout vertexBufferLayout = {};
-         vertexBufferLayout.arrayStride = sizeof(Vertex2D);
-         vertexBufferLayout.stepMode = WGPUVertexStepMode_Vertex;
-         vertexBufferLayout.attributeCount = 4;
-         vertexBufferLayout.attributes = attributes;
+         WGPUVertexAttribute attributes[std::size(kVertexStreams)][kMaxVertexAttributes] = {};
+         WGPUVertexBufferLayout vertexBuffers[std::size(kVertexStreams)] = {};
+         for (size_t i = 0; i < std::size(kVertexStreams); ++i)
+         {
+            const VertexStreamLayout& layout = kVertexStreams[i];
+            for (uint32_t location = 0; location < layout.attributeCount; ++location)
+            {
+               attributes[i][location].format = toWgpuFormat(layout.attributes[location].format);
+               attributes[i][location].offset = layout.attributes[location].offset;
+               attributes[i][location].shaderLocation = location;
+            }
+            vertexBuffers[i].arrayStride = layout.stride;
+            vertexBuffers[i].stepMode = layout.quads ? WGPUVertexStepMode_Instance : WGPUVertexStepMode_Vertex;
+            vertexBuffers[i].attributeCount = layout.attributeCount;
+            vertexBuffers[i].attributes = attributes[i];
+         }
 
          // One bind group shared by every render pipeline; its rows are kRender2DBindings, the table
          // WebGL2Renderer binds the generated GLSL through.
-         // Without the analyzer (a compatibility device) nothing reads the storage buffers, and the
-         // fragment stage may not allow any.
          const bool analyzer = mContext.gpuAnalyzerSupported();
          WGPUBindGroupLayoutEntry entries[kRender2DBindingCount] = {};
          size_t entryCount = 0;
          for (const ShaderBindingSlot& slot : kRender2DBindings)
          {
-            if (slot.kind == ShaderResourceKind::ReadOnlyStorage && !analyzer)
+            if (!bindsSlot(slot))
                continue;
             const size_t i = entryCount++;
             entries[i].binding = slot.binding;
@@ -313,9 +320,6 @@ namespace bespoke
          WGPURenderPipelineDescriptor pipelineDesc = {};
          pipelineDesc.layout = pipelineLayout;
          pipelineDesc.vertex.module = shaderModule;
-         pipelineDesc.vertex.entryPoint = s(kRender2DVertexEntryPoint);
-         pipelineDesc.vertex.bufferCount = 1;
-         pipelineDesc.vertex.buffers = &vertexBufferLayout;
 
          WGPUBlendState blendState = {};
          blendState.color.srcFactor = WGPUBlendFactor_SrcAlpha;
@@ -336,7 +340,6 @@ namespace bespoke
          fragmentState.targets = &colorTarget;
          pipelineDesc.fragment = &fragmentState;
 
-         pipelineDesc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
          pipelineDesc.primitive.frontFace = WGPUFrontFace_CCW;
          pipelineDesc.primitive.cullMode = WGPUCullMode_None;
          pipelineDesc.multisample.count = 1;
@@ -344,9 +347,17 @@ namespace bespoke
 
          const auto compile = [&](BatchPipeline which)
          {
-            const char* entryPoint = batchPipelineEntryPoint(which);
-            pipelineDesc.label = s(entryPoint);
-            fragmentState.entryPoint = s(entryPoint);
+            const BatchPipelineShaders& shaders = batchPipelineShaders(which);
+            const size_t stream = static_cast<size_t>(batchPipelineStream(which));
+            pipelineDesc.label = s(shaders.fragment);
+            const bool fetch = kVertexStreams[stream].quads && mContext.vertexFetchSupported();
+            pipelineDesc.vertex.entryPoint = s(fetch ? shaders.vertexFetch : shaders.vertex);
+            pipelineDesc.vertex.bufferCount = fetch ? 0 : 1;
+            pipelineDesc.vertex.buffers = fetch ? nullptr : &vertexBuffers[stream];
+            pipelineDesc.primitive.topology = kVertexStreams[stream].quads && !fetch
+                                              ? WGPUPrimitiveTopology_TriangleStrip
+                                              : WGPUPrimitiveTopology_TriangleList;
+            fragmentState.entryPoint = s(shaders.fragment);
             mPipelineStates[static_cast<size_t>(which)] = PipelineState::Compiling;
             ++mPendingPipelines;
             WGPUCreateRenderPipelineAsyncCallbackInfo callback = WGPU_CREATE_RENDER_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
@@ -493,16 +504,28 @@ namespace bespoke
 
          mUniformBuffer = createBuffer(device, sizeof(FrameUniforms), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
                                        "frame-uniforms");
-         mVertexCapacity = kInitialBufferVertices;
-         mVertexBuffer = createBuffer(device, sizeof(Vertex2D) * mVertexCapacity,
-                                      WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst, "vertices");
+         ensureVertexCapacity(kInitialBufferBytes);
+      }
+
+      bool WebGPURenderer::bindsSlot(const ShaderBindingSlot& slot) const
+      {
+         // A compatibility device may not allow storage buffers in a stage; nothing reads them then.
+         if (slot.kind != ShaderResourceKind::ReadOnlyStorage)
+            return true;
+         return slot.stages & kShaderStageVertex ? mContext.vertexFetchSupported() : mContext.gpuAnalyzerSupported();
+      }
+
+      void WebGPURenderer::createBindGroup()
+      {
+         if (mBindGroup)
+            wgpuBindGroupRelease(mBindGroup);
 
          // The resource behind each kRender2DBindings row, by its WGSL name.
          WGPUBindGroupEntry entries[kRender2DBindingCount];
          size_t entryCount = 0;
          for (const ShaderBindingSlot& slot : kRender2DBindings)
          {
-            if (slot.kind == ShaderResourceKind::ReadOnlyStorage && !mContext.gpuAnalyzerSupported())
+            if (!bindsSlot(slot))
                continue;
             const size_t i = entryCount++;
             entries[i] = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -517,26 +540,29 @@ namespace bespoke
                entries[i].buffer = mAnalysisSampleBuffer;
             else if (std::strcmp(slot.name, "analysisSpectrum") == 0)
                entries[i].buffer = mAnalysisSpectrumBuffer;
+            else if (std::strcmp(slot.name, "quadRecords") == 0 || std::strcmp(slot.name, "cableRecords") == 0)
+               entries[i].buffer = mVertexBuffer;
          }
 
          WGPUBindGroupDescriptor bindGroupDesc = {};
          bindGroupDesc.layout = mBindGroupLayout;
          bindGroupDesc.entryCount = entryCount;
          bindGroupDesc.entries = entries;
-         mBindGroup = wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+         mBindGroup = wgpuDeviceCreateBindGroup(mContext.getDevice(), &bindGroupDesc);
       }
 
-      void WebGPURenderer::ensureVertexCapacity(uint32_t vertices)
+      void WebGPURenderer::ensureVertexCapacity(uint32_t bytes)
       {
-         if (vertices <= mVertexCapacity && mVertexBuffer)
+         if (bytes <= mVertexCapacity && mVertexBuffer)
             return;
-         // The vertex buffer is not in the bind group, so replacing it needs nothing else rebuilt.
          // Earlier submissions that still use the old buffer keep it alive until they finish.
          if (mVertexBuffer)
             wgpuBufferRelease(mVertexBuffer);
-         mVertexCapacity = bufferCapacityFor(vertices);
-         mVertexBuffer = createBuffer(mContext.getDevice(), sizeof(Vertex2D) * mVertexCapacity,
-                                      WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst, "vertices");
+         mVertexCapacity = bufferCapacityFor(bytes);
+         mVertexBuffer = createBuffer(mContext.getDevice(), mVertexCapacity,
+                                      WGPUBufferUsage_Vertex | WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+                                      "vertices");
+         createBindGroup();
       }
 
       void WebGPURenderer::dispatchAnalyzer()

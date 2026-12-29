@@ -3,14 +3,15 @@
 // Included by WebGL2Renderer.cpp after GlslBindingName is declared.
 
 static const GlslBindingName kRender2dGlslBindings[] = {
-   { "vs_main", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
+   { "vs_quad", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
+   { "vs_cable_glow", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
+   { "vs_cable_core", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
+   { "vs_fill", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Vertex" },
    { "fs_cable_core", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_slider_fill", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_button_hover", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_progress_bar", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_sdf_text", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
-   { "fs_sdf_text", 0, 2, GlslBindingKind::CombinedSampler, "_group_0_binding_2_fs" },
+   { "fs_quad", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
+   { "fs_quad", 0, 2, GlslBindingKind::CombinedSampler, "_group_0_binding_2_fs" },
+   { "fs_widget", 0, 0, GlslBindingKind::UniformBlock, "Uniforms_block_0Fragment" },
 };
 
-// WebGPU-only (read var<storage>, which GLSL ES 3.00 lacks): fs_live_waveform, fs_live_spectrum
+// WebGPU-only (read var<storage>, which GLSL ES 3.00 lacks): vs_quad_fetch, vs_cable_glow_fetch, vs_cable_core_fetch, fs_live_waveform, fs_live_spectrum
 
