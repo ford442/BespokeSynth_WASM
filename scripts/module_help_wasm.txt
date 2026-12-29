@@ -9,7 +9,7 @@
 @singleoscillator=oscillator
 @spectraldisplay=spectrum
 
-adsr~shapes the audio passing through with an attack/decay/sustain/release envelope, opened by input notes
+adsr~shapes the audio passing through with an attack/decay/sustain/release envelope, opened by input notes; drag the handles to shape it
 ~attack~time to rise to full level after a note-on, in milliseconds
 ~decay~time to fall from full level to the sustain level, in milliseconds
 ~sustain~level held while the note is down
@@ -81,7 +81,7 @@ envelope~an ADSR envelope as a modulation output. a note-on starts it, the last 
 ~high~output at the envelope's peak
 ~useVelocity~scale the peak by note velocity or pulse strength
 
-eq~four-band equalizer (low shelf, two peaks, high shelf). the curve shows the combined response
+eq~four-band equalizer (low shelf, two peaks, high shelf). the curve shows the combined response; drag its points to set a band's frequency and gain
 ~lowFreq~corner frequency of the low shelf
 ~lowGain~boost or cut of the low shelf, in dB
 ~midFreq~centre frequency of the first peak band
@@ -109,7 +109,7 @@ fmsynth~polyphonic fm synthesis, up to eight voices (the oldest note is stolen p
 ~slideTarget~what the slide of each note (MPE timbre, CC74) controls: volume, filter cutoff or fm index (off: nothing)
 ~slideAmount~how far a full slide moves its target
 
-filter~resonant filter. the CV input sweeps the cutoff up to two octaves either way
+filter~resonant filter. the CV input sweeps the cutoff up to two octaves either way. drag the point on the curve to set cutoff and resonance
 ~cutoff~cutoff frequency, in Hz
 ~resonance~emphasis at the cutoff frequency
 ~type~filter response: lowpass, highpass, bandpass or notch
@@ -224,7 +224,7 @@ reverb~reverb using the "freeverb" algorithm
 ~damping~how quickly high frequencies die away in the tail
 ~mix~blend between the dry input and the reverb
 
-sampler~polyphonic sample player. drop an audio file on the canvas to load it
+sampler~polyphonic sample player. drop an audio file on the canvas to load it; drag the markers on the waveform to set the start, end and loop
 ~volume~output volume
 ~start~where playback starts in the sample
 ~end~where playback ends in the sample

@@ -77,10 +77,27 @@ namespace bespoke
          static constexpr float kDisplayRate = 48000.0f;
 
          EqModule(int id, std::vector<SliderSpec> specs, ParamTable params);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
+         /** Each band has a point on the response curve: across is its frequency, up its gain. */
+         bool handleMouseDown(float worldX, float worldY) override;
+         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
+         void handleMouseUp() override;
+         std::string controlNameAt(float worldX, float worldY) const override;
+         /** World position of a band's point, as drawn. */
+         void bandPoint(int band, float& x, float& y) const;
+         /** World rect of the response curve. */
+         void curveRect(float& x, float& y, float& w, float& h) const;
+
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
 
       private:
+         /** The band whose point is under the pointer, or -1. */
+         int bandAt(float worldX, float worldY) const;
+
          ParamTable mParams;
+         int mDragBand = -1;
+         float mGrabX = 0.0f, mGrabY = 0.0f; // point minus pointer at the press
       };
 
    } // namespace wasm

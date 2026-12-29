@@ -4,6 +4,7 @@
 #include "test_common.h"
 #include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/modules/AdapterPanels.h"
 #include "BespokeWasm/Theme.h"
 #include "RecordingRenderer.h"
 
@@ -424,6 +425,51 @@ namespace
       TEST("A playing envelope shows its position on the shape", dot && live.count("circle") == recorder.count("circle") + 1);
    }
 
+   // #185: drag a band's point on the EQ curve.
+   void testEqCurvePoints()
+   {
+      constexpr float kTop = 40.0f;
+      ModuleCanvas canvas;
+      canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+      const int id = canvas.createModule("eq", 100.0f, 100.0f);
+      canvas.clearUndoHistory();
+      auto* eq = dynamic_cast<EqModule*>(canvas.getModule(id));
+      TEST("The EQ is a panel with a curve", eq != nullptr);
+      if (!eq)
+         return;
+      float cx = 0.0f, cy = 0.0f, cw = 0.0f, ch = 0.0f, px = 0.0f, py = 0.0f;
+      eq->curveRect(cx, cy, cw, ch);
+      eq->bandPoint(1, px, py);
+      TEST("A flat band's point sits on the middle line at its frequency",
+           std::fabs(py - (cy + ch * 0.5f)) < 0.01f &&
+           std::fabs(px - (cx + cw * std::log(500.0f / 20.0f) / std::log(1000.0f))) < 0.01f);
+      TEST("The point names its band's gain", eq->controlNameAt(px, py) == "midGain");
+
+      // To 1 kHz (half way along is 632 Hz) and +9 dB (a quarter of the way down).
+      const float toX = cx + cw * std::log(1000.0f / 20.0f) / std::log(1000.0f);
+      const float toY = cy + ch * 0.25f;
+      canvas.onMouseDown(px + 2.0f, py + kTop + 2.0f, 0); // the grab offset is kept
+      canvas.onMouseMove(toX + 2.0f, toY + kTop + 2.0f, px + 2.0f, py + kTop + 2.0f);
+      canvas.onMouseUp(toX + 2.0f, toY + kTop + 2.0f, 0);
+      TEST("Dragging a point sets frequency across and gain up",
+           std::fabs(eq->getControlValue("midFreq") - 1000.0f) < 1.0f &&
+           std::fabs(eq->getControlValue("midGain") - 9.0f) < 0.05f);
+      TEST("...as one undo step", canvas.undoDepth() == 1);
+      canvas.undo();
+      TEST("...which puts both back",
+           eq->getControlValue("midFreq") == 500.0f && eq->getControlValue("midGain") == 0.0f);
+
+      // Past the edges: each band stops at its own range.
+      eq->bandPoint(0, px, py);
+      eq->handleMouseDown(px, py);
+      eq->handleMouseDrag(px + 1000.0f, py - 1000.0f, 0.0f, 0.0f);
+      eq->handleMouseUp();
+      TEST("A point stops at its band's limits",
+           eq->getControlValue("lowFreq") == 1000.0f && eq->getControlValue("lowGain") == 18.0f);
+      TEST("A press on the curve away from the points is left to the canvas",
+           !eq->handleMouseDown(cx + cw * 0.05f, cy + 4.0f));
+   }
+
    /** The module of `type` on `canvas` (the persistent ones are there already). */
    int moduleOfType(ModuleCanvas& canvas, const std::string& type)
    {
@@ -550,5 +596,6 @@ void test_panel_widgets()
    testTitleIsCentred();
    testFilterCurveEditor();
    testAdsrEditor();
+   testEqCurvePoints();
    testEveryPanelMatchesItsRows();
 }
