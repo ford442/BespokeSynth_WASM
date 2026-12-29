@@ -143,7 +143,66 @@ The `noteclip` panel shows the whole clip, with the part that plays lit and a pl
 - Notes at the input pass through, so a keyboard and the clip can share a synth. With nothing cabled to it, the input hears the performance, like any note effect.
 - `ModuleCanvas::setModuleNoteClip` is the edit: one undo step, and it does not interrupt what plays. The clip follows its module through save, copy, paste and duplicate.
 
-There is no note editor yet: clips come from patches and from `__bespoke.setNoteClip(id, text)` in the console, in the [saved form](patches-and-sessions.md#note-clips).
+- **Quantize** pulls the notes to its grid by any amount while they play. The clip keeps its own timing, so turning it back gives the performance back.
+
+Notes come from the [piano roll](#piano-roll), from recording, from MIDI files, from patches and from `__bespoke.setNoteClip(id, text)` in the console, in the [saved form](patches-and-sessions.md#note-clips).
+
+### Piano roll
+
+**Edit notes** on the `noteclip` panel, or Enter with the module selected, docks the editor over the lower part of the canvas. On a canvas lower than 420 px, such as a phone in landscape, it takes all of it. The canvas above stays usable.
+
+| With the pointer | |
+|---|---|
+| **Draw** (default) | Click or drag on an empty place adds a note as long as the drag, or as the last note. Drag a note to move it, its right edge to resize it. A click on a note selects it and plays it |
+| **Select** | Drag a box around notes. Shift adds to the selection in both tools |
+| Velocity lane | Drag across the bars to paint; a bar of a selected note changes the whole selection together |
+| Ruler | Drag the end marker to set how long the clip is |
+| Keys on the left | Play a pitch without writing it |
+| Wheel, trackpad | Scroll; Shift for sideways. Ctrl or pinch zooms time, Ctrl+Shift the row height |
+| Two fingers | Scroll, and zoom along the axis they are spread on |
+| Right click, long press | The Edit menu: delete, cut, copy, duplicate, move into scale, select all |
+
+| Key | |
+|---|---|
+| Arrows | Move the cursor, or the selected notes. Shift+Up/Down moves them an octave |
+| Enter | Select the note at the cursor, or write one there |
+| Ctrl+Left/Right | To the previous or next note, which is read out |
+| Shift+Left/Right | Shorter, longer |
+| Ctrl+Up/Down | Velocity |
+| Home, End, Page Up/Down | Start and end of the clip, an octave up and down |
+| Ctrl+A, C, X, V, D, Delete | Select all, copy, cut, paste, duplicate, delete |
+| Shift+F10 | The Edit menu |
+| Escape | Closes the menu, then clears the selection, then closes the roll |
+
+- **Snap** goes from 1/4 to 1/32 with triplets, and off. **Scale** lights the rows of the patch's `scale` module; **View** has *Snap to scale* and *Other clips* (their notes in grey, behind).
+- A drag shows its result and writes it once, on release: one undo step. Arrows held down are one step too.
+- **Hearing a note**: while the transport plays, a clicked note goes through the clip's own cables, so it sounds as it will in the song. It is never recorded. While the transport is stopped, or with the clip not cabled to anything, the engine makes no sound and the app plays a plain tone in the patch's tuning (`src/app/notePreview.ts`).
+- The clipboard holds the notes as text (the saved form), so they can be pasted in another tab.
+- Only the notes in view are drawn. `draw-budget.spec.ts` holds a scrolling 5,000-note clip to the same draw calls and uploads as the largest demo.
+- Code: `PianoRoll` holds the view, the selection and the edits, and knows no canvas (`PianoRoll.cpp`, `PianoRollInput.cpp`, `PianoRollRender.cpp`). Drawing and hit tests share `BeatAxis` (`BeatGrid.h`) and the roll's layout. `ModuleCanvasPianoRoll.cpp` docks it and gives it the clip, the scale and the ghosts; its edits go through `setModuleNoteClip`. `__bespoke.openNoteEditor(id)` and `getNoteEditor()` are the script side.
+- Tests: `test_piano_roll.cpp`, `piano-roll.spec.ts`. Reading and editing notes with a screen reader is in [app-shell.md](app-shell.md#accessibility).
+
+### Recording into a clip
+
+Switch **Record** on, then **Play** the transport, and play: MIDI in, the computer keyboard and the on-screen keyboard go into the clip when nothing is cabled to it, a cable's notes when something is. The playhead is red while it records.
+
+- **Overdub** adds each time round. **Replace** takes out the old notes as it passes them, the first time round.
+- The module's own **Play** has to be on: a note lands where the clip is. An empty clip is four bars that loop; with **Loop** off it grows with what you play.
+- **Stop** ends the take and switches Record off. A take is one undo step.
+- Notes keep the timing they were played with. Use **Quantize** afterwards.
+
+What happens to held notes, and how the notes reach the clip, is in [audio.md](audio.md#recording).
+
+### MIDI file import
+
+Drop a `.mid` file on the canvas, or use **File > Import MIDI…**. Every track with notes becomes a `noteclip` named after it, laid out where the file was dropped (or in the middle of the view), as one undo step.
+
+- **Files**: types 0 and 1. A track with several channels, as in every type 0 file, gives a clip per channel. An MPE recording stays one clip: its channels are voices, not instruments. Each of its notes keeps the bend and slide it was struck with and its peak pressure; on ordinary channels the pitch wheel and controllers are not read.
+- **Length**: every clip of a file gets the same length, the whole bars (in the file's time signature) that hold all of it, so the clips loop together.
+- **Tempo**: when the file's differs from the patch's, a dialog asks which to use; closing it imports nothing. Clips are in beats, so later tempo changes in the file have no effect. The tempo is part of the undo step.
+- **Limits**: 32 clips, 16,384 notes a clip, 65,536 notes and 8 MB a file. What did not fit is counted in the message after the import, and so is a file that was cut off: what could be read is imported.
+- `src/clips/midiReader.ts` reads the bytes and never throws; `src/clips/midiImport.ts` asks, imports and reports; `ModuleCanvas::importNoteClips` (`ModuleCanvasClips.cpp`) makes the modules. `__bespoke.importMidi(bytes, name)` runs the same import.
+- Tests: `midiReader.test.ts` (round trip through the take's MIDI writer, a set of odd files, seeded mutations), `test_clip_import.cpp`, `midi-import.spec.ts`.
 
 ## Performance view
 

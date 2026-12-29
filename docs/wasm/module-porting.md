@@ -208,6 +208,8 @@ No allowance was raised: `npm run test:size` reports 808.1 KiB of the 1058.7 KiB
 
 **Size record (#174, note clips).** Same build. The clip data, its text form, the `noteclip` player and panel, and the clip-only publish added 41.8 KB to the UI `.wasm` and 27.5 KB to the engine `.wasm` (uncompressed). `npm run test:size` reports 906.0 KiB of the 1058.7 KiB budget. No allowance was raised.
 
+**Size record (#187, writing melodies).** Same build. `npm run test:size` reports 955.8 KiB of the 1058.7 KiB budget: 926.5 with MIDI import and recording into clips, the rest is the piano roll (view, input and drawing, about 27 KiB compressed in the UI module) and the step rows of the outline. No allowance was raised.
+
 ### Catalog wave 2 size record (2026-09)
 
 Measured Release (`-O3`, LTO, SIMD) `wasm/dist/BespokeSynthWASM.wasm`, gzip -9 as the compressed-equivalent:

@@ -127,6 +127,18 @@ namespace bespoke
          return controls;
       }
 
+      std::map<std::string, float> ModuleCanvas::savedControlMap(const Module& module) const
+      {
+         std::map<std::string, float> controls = moduleControlMap(module);
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(module.getType());
+         for (const ParamDescriptor& param : adapter ? adapter->paramTable() : ParamTable{})
+         {
+            if ((param.flags & kParamTransient) != 0)
+               controls.erase(param.name);
+         }
+         return controls;
+      }
+
       std::map<std::string, std::string> ModuleCanvas::moduleStringMap(const Module& module) const
       {
          std::map<std::string, std::string> extras;
@@ -203,7 +215,7 @@ namespace bespoke
          mNoteClipListener = std::move(listener);
       }
 
-      bool ModuleCanvas::setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo)
+      bool ModuleCanvas::setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo, bool merge)
       {
          const auto found = mModules.find(moduleId);
          if (found == mModules.end())
@@ -214,9 +226,11 @@ namespace bespoke
          auto after = makeNoteClip(std::move(clip));
          if (after->sameNotes(*before))
             return true;
+         if (recordUndo)
+            commitClipTakeLocked(moduleId);
          found->second->setNoteClip(after);
          if (recordUndo)
-            recordLocked(UndoCommand::setClip(moduleId, std::move(before), std::move(after)));
+            recordLocked(UndoCommand::setClip(moduleId, std::move(before), std::move(after)), merge);
          publishNoteClipLocked(moduleId);
          return true;
       }
@@ -306,6 +320,8 @@ namespace bespoke
       {
          const bool playing = mTransport && mTransport->isPlaying();
          const float bpm = mTransport ? mTransport->getBPM() : 120.0f;
+         if (mMirrorPlaying && !playing)
+            disarmClipsLocked();
          if (!mParamSink || !mPublishedAudioGraph)
          {
             publishAudioGraphSnapshotLocked();
@@ -338,6 +354,7 @@ namespace bespoke
          if (it == mModules.end())
             return;
          const Module& module = *it->second;
+         mClipsRecord = mClipsRecord || (module.noteClip() && module.getControlValue(kClipRecordControl) != 0.0f);
          if (!mParamSink || !mPublishedAudioGraph || (mScaleModule && moduleId == mScaleModule->getId()))
          {
             // Scale root / mode / tuning live outside the params block.

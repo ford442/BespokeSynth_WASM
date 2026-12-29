@@ -9,6 +9,7 @@
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
 #include <algorithm>
+#include <cctype>
 
 namespace bespoke
 {
@@ -42,6 +43,17 @@ namespace bespoke
                                          }),
                           kWidth, kHeaderHeight)
       {
+      }
+
+      std::vector<Module::StepRow> DrumSeqModule::stepRows() const
+      {
+         std::vector<StepRow> rows;
+         for (const char* const track : kTrackNames)
+         {
+            rows.push_back({ track, static_cast<int>(getControlValue("steps")), { track } });
+            rows.back().label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(track[0])));
+         }
+         return rows;
       }
 
       bool DrumSeqModule::isStepActive(int track, int step) const

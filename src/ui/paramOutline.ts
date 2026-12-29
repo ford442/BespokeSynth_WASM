@@ -3,12 +3,14 @@
  * itself, so this lists every module with a range or select per ParamDescriptor. It is out of
  * sight until something in it has focus, then shows as a panel over the canvas. Values are written
  * through the canvas (setModuleControlValue), so undo, saving and MIDI-learned state behave as for
- * a knob.
+ * a knob. Step patterns and note clips open as a grid of cells (patternGrid.ts).
  */
 
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { readOutline, type OutlineControl, type OutlineModule } from '../app/outline';
-import { withCStrings } from '../app/wasmStrings';
+import { readCString, withCStrings } from '../app/wasmStrings';
+import { createPatternGrid, type PatternGrid } from './patternGrid';
+import { ClipPattern, StepPattern, parseClip, type Pattern } from './patternModel';
 import { controlFromPosition, formatValue, positionFromControl, sliderSteps } from './paramScale';
 import { keepKeysLocal } from './popups';
 
@@ -26,7 +28,9 @@ function options(control: OutlineControl): Array<[value: number, label: string]>
 /** Everything that decides which elements exist; values are updated in place. */
 function shape(modules: readonly OutlineModule[]): string {
   return JSON.stringify(
-    modules.map((m) => [m.id, m.name, m.type, m.controls.map((c) => [c.name, c.label, c.min, c.max, c.choices])]),
+    modules.map((m) => [
+      m.id, m.name, m.type, m.controls.map((c) => [c.name, c.label, c.min, c.max, c.choices]), m.clip, m.steps.length > 0,
+    ]),
   );
 }
 
@@ -58,11 +62,75 @@ export function setupParamOutline(container: HTMLElement, getModule: () => Bespo
   let seenGeneration = -1;
   const open = new Set<number>();
   const updaters = new Map<string, (value: number) => void>();
+  /** The pattern grids that are open, by module; kept when the list is rebuilt. */
+  const grids = new Map<number, PatternGrid>();
 
   const write = (moduleId: number, name: string, value: number): void => {
     const module = getModule();
     if (!module) return;
     withCStrings(module, [name], (ptr) => module._bespoke_set_control_value(moduleId, ptr, value));
+  };
+
+  const patternOf = (entry: OutlineModule): Pattern | null => {
+    if (!entry.clip) return new StepPattern(entry.steps, (name, value) => edited(() => write(entry.id, name, value)));
+    const module = getModule();
+    if (!module) return null;
+    const text = withCStrings(module, ['clip'], (ptr) =>
+      readCString(module, module._bespoke_get_module_string(entry.id, ptr)));
+    const clip = parseClip(text);
+    if (!clip) return null;
+    return new ClipPattern(clip, (changed) => edited(() => {
+      withCStrings(module, ['clip', changed], (key, value) => module._bespoke_set_module_string(entry.id, key, value));
+    }));
+  };
+
+  /** An edit in a grid shows in it at once, not with the next poll. */
+  const edited = (edit: () => void): void => {
+    edit();
+    refresh();
+  };
+
+  /** "Edit steps" / "Edit notes": the grid is made when that is opened. */
+  const buildPattern = (entry: OutlineModule): HTMLElement => {
+    const details = document.createElement('details');
+    details.className = 'param-outline__pattern';
+    const summary = document.createElement('summary');
+    summary.textContent = entry.clip ? 'Edit notes' : 'Edit steps';
+    summary.dataset.key = `pattern:${entry.id}`;
+    details.append(summary);
+    if (entry.clip) {
+      const roll = document.createElement('button');
+      roll.type = 'button';
+      roll.className = 'param-outline__button';
+      roll.textContent = 'Open the piano roll';
+      roll.addEventListener('click', () => {
+        // The roll is drawn on the canvas, and so are its keys.
+        if (getModule()?._bespoke_open_note_editor(entry.id) === 1) document.getElementById('canvas')?.focus();
+      });
+      details.append(roll);
+    }
+    const kept = grids.get(entry.id);
+    if (kept) {
+      details.append(kept.element);
+      details.open = true;
+    }
+    details.addEventListener('toggle', () => {
+      if (!details.open) {
+        grids.get(entry.id)?.element.remove();
+        grids.delete(entry.id);
+        return;
+      }
+      if (grids.has(entry.id)) return;
+      const current = getModule();
+      const now = current ? readOutline(current).find((m) => m.id === entry.id) : undefined;
+      const pattern = now ? patternOf(now) : null;
+      if (!pattern) return;
+      const first = pattern instanceof ClipPattern ? pattern.firstRow() : 0;
+      const grid = createPatternGrid(`${entry.name}, ${entry.clip ? 'notes' : 'steps'}`, pattern, first);
+      grids.set(entry.id, grid);
+      details.append(grid.element);
+    });
+    return details;
   };
 
   const buildControl = (moduleId: number, control: OutlineControl): HTMLElement => {
@@ -120,12 +188,14 @@ export function setupParamOutline(container: HTMLElement, getModule: () => Bespo
   };
 
   const build = (modules: readonly OutlineModule[]): void => {
-    const focused = document.activeElement instanceof HTMLElement && nav.contains(document.activeElement)
-      ? document.activeElement.dataset.key
-      : undefined;
+    const active = document.activeElement instanceof HTMLElement && nav.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const focused = active?.dataset.key;
     updaters.clear();
     const present = new Set(modules.map((m) => m.id));
     for (const id of open) if (!present.has(id)) open.delete(id);
+    for (const id of grids.keys()) if (!present.has(id)) grids.delete(id);
 
     const nodes = modules.map((entry) => {
       const details = document.createElement('details');
@@ -139,6 +209,7 @@ export function setupParamOutline(container: HTMLElement, getModule: () => Bespo
         none.textContent = 'No controls';
         details.append(none);
       }
+      if (entry.clip || entry.steps.length > 0) details.append(buildPattern(entry));
       for (const control of entry.controls) details.append(buildControl(entry.id, control));
       details.addEventListener('toggle', () => {
         if (details.open) open.add(entry.id);
@@ -157,6 +228,8 @@ export function setupParamOutline(container: HTMLElement, getModule: () => Bespo
       const again = list.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`);
       // The focused module is gone: stay in the outline rather than dropping focus to the page.
       (again ?? list.querySelector<HTMLElement>('summary'))?.focus();
+    } else if (active && nav.contains(active)) {
+      active.focus(); // a cell of a grid that was moved into the new list
     }
   };
 
@@ -168,6 +241,11 @@ export function setupParamOutline(container: HTMLElement, getModule: () => Bespo
     if (generation === seenGeneration) return;
     seenGeneration = generation;
     const modules = readOutline(module);
+    for (const entry of modules) {
+      const grid = grids.get(entry.id);
+      const pattern = grid ? patternOf(entry) : null;
+      if (pattern) grid?.update(pattern);
+    }
     const next = shape(modules);
     if (next !== builtShape) {
       builtShape = next;

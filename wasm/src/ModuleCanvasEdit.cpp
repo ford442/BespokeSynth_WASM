@@ -212,7 +212,7 @@ namespace bespoke
             state.minimized = module.isMinimized();
             state.enabled = module.isEnabled();
             state.title = module.getTitle();
-            state.controls = moduleControlMap(module);
+            state.controls = savedControlMap(module);
             state.extras = moduleStringMap(module);
             snapshot.modules.push_back(std::move(state));
          }
@@ -238,7 +238,7 @@ namespace bespoke
       }
 
       std::vector<int> ModuleCanvas::pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY,
-                                                         bool sameCanvas)
+                                                         bool sameCanvas, UndoCommand group)
       {
          std::vector<int> created;
          float minX = std::numeric_limits<float>::max(), minY = std::numeric_limits<float>::max();
@@ -257,8 +257,6 @@ namespace bespoke
          const float dx = worldCenterX - (minX + maxX) * 0.5f;
          const float dy = worldCenterY - (minY + maxY) * 0.5f;
 
-         UndoCommand group;
-         group.kind = UndoCommand::Kind::Group;
          std::unordered_map<int, int> idMap;
          {
             UndoSuppressor suppress(mUndoSuppressDepth);
@@ -282,6 +280,8 @@ namespace bespoke
             // The slots of a pasted snapshots module follow the modules pasted with it.
             for (UndoCommand& add : group.children)
             {
+               if (add.kind != UndoCommand::Kind::AddModule)
+                  continue;
                SnapshotsModule* snapshots = snapshotsLocked(add.module.id);
                if (!snapshots)
                   continue;
@@ -322,15 +322,18 @@ namespace bespoke
          std::string error;
          if (json.empty() || !deserializePatchState(json, snapshot, viewMode, error))
             return {};
+         pastePointLocked(screenX, screenY);
+         return pasteSnapshotLocked(snapshot, canvasToWorldX(screenX), canvasToWorldY(screenY), false);
+      }
+
+      void ModuleCanvas::pastePointLocked(float& screenX, float& screenY) const
+      {
          const float viewW = mViewWidth > 0 ? static_cast<float>(mViewWidth) : 1280.0f;
          const float viewH = mViewHeight > 0 ? static_cast<float>(mViewHeight) : 720.0f;
-         // Off-canvas points (keyboard paste with no pointer yet) paste at the view's centre.
-         if (!(screenX >= 0.0f && screenX <= viewW && screenY >= kTitleBarHeight && screenY <= viewH))
-         {
-            screenX = viewW * 0.5f;
-            screenY = kTitleBarHeight + (viewH - kTitleBarHeight) * 0.5f;
-         }
-         return pasteSnapshotLocked(snapshot, canvasToWorldX(screenX), canvasToWorldY(screenY), false);
+         if (screenX >= 0.0f && screenX <= viewW && screenY >= kTitleBarHeight && screenY <= viewH)
+            return;
+         screenX = viewW * 0.5f;
+         screenY = kTitleBarHeight + (viewH - kTitleBarHeight) * 0.5f;
       }
 
       std::vector<int> ModuleCanvas::duplicateSelection()
@@ -456,7 +459,10 @@ namespace bespoke
       void ModuleCanvas::fitWorldRectLocked(float minX, float minY, float maxX, float maxY)
       {
          const float viewW = mViewWidth > 0 ? static_cast<float>(mViewWidth) : 1280.0f;
-         const float viewH = std::max(1.0f, (mViewHeight > 0 ? static_cast<float>(mViewHeight) : 720.0f) - kTitleBarHeight);
+         // Above the note editor, unless that covers the canvas.
+         const bool docked = mRoll->isOpen() && !mRoll->layout().full;
+         const float bottom = docked ? dockTopLocked() : (mViewHeight > 0 ? static_cast<float>(mViewHeight) : 720.0f);
+         const float viewH = std::max(1.0f, bottom - kTitleBarHeight);
          const float w = std::max(1.0f, maxX - minX);
          const float h = std::max(1.0f, maxY - minY);
          const float scale = std::min((viewW - 2.0f * kFitMargin) / w, (viewH - 2.0f * kFitMargin) / h);

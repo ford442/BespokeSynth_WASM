@@ -3,6 +3,7 @@ import { NoteClock, type NoteClockContext } from '../audio/noteClock';
 import { MidiClock, MidiOutputRouter, configureMpeInput } from '../midi';
 import { loadMpeSettings, sanitizeMpeSettings, saveMpeSettings, type MpeSettings } from '../mpe/mpeSettings';
 import type { ExpressiveNoteSink, NoteExpression } from '../mpe/noteExpression';
+import { ClipRecordPump } from './clipRecording';
 import { GraphNotePump } from './graphMidiOut';
 import { PerformanceEcho } from './performanceEcho';
 import { QwertyPiano, type QwertyPianoState } from './qwertyPiano';
@@ -21,6 +22,7 @@ export function isMidiClockRequested(search: string = window.location.search): b
 export class LiveInstrument {
   readonly midiOut = new MidiOutputRouter();
   readonly graphNotes: GraphNotePump;
+  readonly clipRecords: ClipRecordPump;
   readonly piano: QwertyPiano;
   private clock: MidiClock | null = null;
   private audioClock: () => NoteClockContext | null = () => null;
@@ -36,6 +38,7 @@ export class LiveInstrument {
   constructor(getModule: () => BespokeSynthModule | null) {
     this.getModule = getModule;
     this.graphNotes = new GraphNotePump(getModule, this.midiOut);
+    this.clipRecords = new ClipRecordPump(getModule);
     this.echo = new PerformanceEcho(
       this.midiOut,
       () => (getModule()?._bespoke_performance_notes_processed() ?? 0) === 1,
@@ -163,9 +166,13 @@ export class LiveInstrument {
     return true;
   }
 
-  /** Starts forwarding graph notes to the selected MIDI output (cheap while no port is selected). */
+  /**
+   * Starts taking notes from the engine: to the selected MIDI output (cheap while no port is selected),
+   * and into the note clips that record.
+   */
   startGraphNotes(): void {
     this.graphNotes.start();
+    this.clipRecords.start();
   }
 
   isClockRunning(): boolean {

@@ -31,6 +31,7 @@ namespace bespoke
          bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
          bool handleMouseDown(float worldX, float worldY) override;
+         std::vector<StepRow> stepRows() const override;
 
          bool isStepActive(int track, int step) const;
          void setStepActive(int track, int step, bool active);

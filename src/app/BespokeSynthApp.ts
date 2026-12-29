@@ -3,7 +3,7 @@ import {
   publishRendererBreadcrumbs,
   type CaptureScreenshotOptions,
 } from '../rendererMode';
-import { downloadPatchState, getPatchStateJson, pickPatchFile, readPatchFile } from '../patchState';
+import { downloadPatchState, getPatchStateJson, pickFile, pickPatchFile, readPatchFile } from '../patchState';
 import { PatchStorage } from '../patchStorage';
 import { persistUrlAudioPreference, isDebugRequested, type AudioBackendChoice } from '../audio/audioMode';
 import { AudioController } from '../audio/audioController';
@@ -34,8 +34,13 @@ import { setupAudioStatusIndicator } from '../ui/audioStatusIndicator';
 import { importStatusMessage, promptForAudioFile, restorePatchSamples } from '../samples/sampleIo';
 import { tuningKindForFile } from '../samples/tuningIo';
 import { writeShareUrl } from '../samples/patchShare';
+import { importMidiFile } from '../clips/midiImport';
+import { createTempoDialog, type TempoDialogHandle } from '../ui/midiImportDialog';
 import { createExportDialog } from '../export/exportDialog';
 import { setupParamOutline } from '../ui/paramOutline';
+import { setupNoteEditorAnnouncer } from './noteEditor';
+import { NotePreview } from './notePreview';
+import { sharedAudioContext } from '../audio/sharedAudioContext';
 import { setupPerformanceView, type PerformanceViewHandle } from '../ui/performanceView';
 import { followReducedMotion } from './reducedMotion';
 import { applyCableActivity, applyTheme, resolveCableActivity, resolveTheme } from '../appearance';
@@ -67,12 +72,15 @@ export class BespokeSynthApp {
   private scriptPanel: ScriptPanelHandle | null = null;
   private takesPanel: TakesPanelHandle | null = null;
   private performanceView: PerformanceViewHandle | null = null;
+  private tempoDialog: TempoDialogHandle | null = null;
 
   readonly live = new LiveInstrument(() => this.module);
+  private readonly notePreview = new NotePreview(() => this.module, sharedAudioContext);
   private readonly canvasHost = new CanvasHost({
     getModule: () => this.module,
     notify: this.notify,
     beforeFrame: () => this.syncAudioEngine(),
+    onMidiFile: (file, at) => void this.importMidi(file, at),
   });
   private readonly audio = new AudioController({
     getModule: () => this.module,
@@ -191,6 +199,7 @@ export class BespokeSynthApp {
         this.module = module;
         bespokeWindow.__bespoke_on_device_lost = () => this.canvasHost.handleDeviceLost();
         bespokeWindow.__bespoke_on_canvas_notice = (message) => this.notify(message, 5000);
+        bespokeWindow.__bespoke_on_note_preview = (...note) => this.notePreview.hear(...note);
         bespokeWindow.__bespoke_on_samples_missing = () => void this.restoreMissingSamples();
         bespokeWindow.__bespoke_on_playback_requested = () => void this.audio.play();
       },
@@ -230,6 +239,7 @@ export class BespokeSynthApp {
       notify: this.notify,
       onToggleMic: () => void this.audio.toggleMic(),
       onImportSample: () => void this.importSample(),
+      onImportMidi: (returnFocus) => void this.pickMidi(returnFocus),
       onSharePatch: () => void this.shareCurrentPatch(),
       onDownloadPatch: () => {
         if (!this.module) return;
@@ -300,6 +310,7 @@ export class BespokeSynthApp {
       onPlay: () => void this.audio.play(),
       onStop: () => this.stop(),
       piano: this.live.piano,
+      onCanvasKey: canvas.parentElement ? setupNoteEditorAnnouncer(canvas.parentElement, () => this.module) : undefined,
     });
     this.canvasHost.startRenderLoop();
     this.canvasHost.installExtras(canvas);
@@ -357,6 +368,27 @@ export class BespokeSynthApp {
     this.notify(importStatusMessage(result.name, result), result.persisted ? undefined : 6000);
   }
 
+  private async pickMidi(returnFocus: HTMLElement): Promise<void> {
+    const file = await pickFile('.mid,.midi,.smf,audio/midi,audio/x-midi');
+    if (file) await this.importMidi(file, undefined, returnFocus);
+  }
+
+  /** Adds a MIDI file's clips, after asking about its tempo; `at` is a canvas point. */
+  async importMidi(file: File, at?: { x: number; y: number }, returnFocus?: HTMLElement): Promise<number> {
+    return importMidiFile(
+      file,
+      {
+        getModule: () => this.module,
+        notify: this.notify,
+        askTempo: (question) => {
+          this.tempoDialog ??= createTempoDialog();
+          return this.tempoDialog.ask(question, returnFocus ?? this.canvasHost.canvas);
+        },
+      },
+      at,
+    );
+  }
+
   /** Samples the graph wants back after the store evicted them (e.g. undo of a deleted sampler). */
   private async restoreMissingSamples(): Promise<void> {
     const module = this.module;
@@ -390,7 +422,9 @@ export class BespokeSynthApp {
     void this.patches.flush();
     this.disposers.splice(0).forEach((dispose) => dispose());
     delete bespokeWindow.__bespoke_on_device_lost;
+    this.notePreview.stop();
     delete bespokeWindow.__bespoke_on_canvas_notice;
+    delete bespokeWindow.__bespoke_on_note_preview;
     delete bespokeWindow.__bespoke_on_samples_missing;
     delete bespokeWindow.__bespoke_on_playback_requested;
     this.recorder.dispose();

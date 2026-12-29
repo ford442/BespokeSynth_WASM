@@ -1,6 +1,7 @@
 // libFuzzer target for everything a user can hand the app as a file.
 //
-//   fuzz_patch_json  - WASM patch JSON (deserializePatchState) and desktop layout JSON (importDesktopLayout)
+//   fuzz_patch_json  - WASM patch JSON (deserializePatchState), desktop layout JSON (importDesktopLayout) and
+//                      the clips of a MIDI import (ModuleCanvas::importNoteClips)
 //   fuzz_desktop_bsk - desktop .bsk bytes (importDesktopSavestate: 32/64-bit headers, screenshot, layout)
 //
 // An input that parses is carried through the rest of the load path so a bad value is caught where it would
@@ -81,6 +82,17 @@ namespace
       RecordingRenderer renderer;
       canvas.render(renderer, 1280, 720);
 
+      // The piano roll and the accessibility outline read the loaded notes and steps too.
+      for (const auto& module : snapshot.modules)
+      {
+         if (module.type == "noteclip" && canvas.openNoteEditor(module.id))
+         {
+            canvas.render(renderer, 1280, 720);
+            canvas.noteEditorJson();
+         }
+      }
+      canvas.closeNoteEditor();
+
       playOneBlock(canvas);
       sendToWorklet(canvas);
 
@@ -120,6 +132,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
    DesktopImportReport report;
    if (importDesktopLayout(text, imported, report, error))
       carryThrough(imported);
+
+   // So is what the MIDI import hands the canvas (the .mid bytes are read in src/clips/midiReader.ts,
+   // whose own mutation test is tests/unit/midiReader.test.ts).
+   ModuleCanvas canvas;
+   if (!canvas.importNoteClips(text, 100.0f, 100.0f, static_cast<float>(snapshot.transportBPM)).empty())
+      carryThrough(canvas.createStateSnapshot());
    return 0;
 }
 #endif

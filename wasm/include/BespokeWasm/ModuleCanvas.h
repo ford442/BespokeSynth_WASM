@@ -14,6 +14,7 @@
 #include "BespokeWasm/Module.h"
 #include "BespokeWasm/modules/SnapshotsModule.h"
 #include "BespokeWasm/modules/WasmModules.h"
+#include "BespokeWasm/PianoRoll.h"
 #include "BespokeWasm/Renderer2D.h"
 #include "BespokeWasm/SignalTaps.h"
 #include "BespokeWasm/UndoStack.h"
@@ -32,6 +33,7 @@ namespace bespoke
 {
    namespace wasm
    {
+      class NoteClipModule;
 
       class ModuleCanvas
       {
@@ -102,6 +104,11 @@ namespace bespoke
           * in the new one are not cut. False for a module that plays no clip.
           */
          bool setModuleNoteClip(int moduleId, NoteClip clip, bool recordUndo = true);
+         /**
+          * What recording clip players captured (ClipCapture.h): builds each module's new clip. All of
+          * a take is one undo step, made when the take ends or when another edit follows.
+          */
+         void applyClipRecords(const ClipRecord* records, int count);
          /** The clip of a clip module, else null. */
          std::shared_ptr<const NoteClip> moduleNoteClip(int moduleId) const;
          bool applyMidiCc(int channel, int cc, float value);
@@ -295,6 +302,14 @@ namespace bespoke
           * Scale are skipped. Returns the new ids (empty when the text is not a patch).
           */
          std::vector<int> pasteJson(const std::string& json, float screenX, float screenY);
+         /**
+          * Adds the `noteclip` modules of a patch JSON (what src/clips/midiReader.ts makes of a MIDI
+          * file) in columns centred on the screen point and, when `bpm` is above 0, sets the tempo:
+          * one undo step. Anything else in the text is ignored, and so are clips past
+          * kMaxImportedClips. Returns the new ids.
+          */
+         std::vector<int> importNoteClips(const std::string& json, float screenX, float screenY, float bpm);
+         static constexpr size_t kMaxImportedClips = 32;
          /** Copy + paste of the selection, offset by a grid step. */
          std::vector<int> duplicateSelection();
 
@@ -350,6 +365,32 @@ namespace bespoke
          /** A take is recording: armed modules show a lit record dot instead of a dim one. */
          void setRecordingActive(bool active);
          bool isRecordingActive() const;
+
+         // --- Note editor (ModuleCanvasPianoRoll.cpp) ---------------------------------------------
+         /** Opens the piano roll on a `noteclip` and gives it the keyboard; false for any other module. */
+         bool openNoteEditor(int moduleId);
+         void closeNoteEditor();
+         /** The module whose notes are being edited, or -1. */
+         int noteEditorModule() const;
+         /** The editor's view, selection, cursor and layout, for the host and tests. */
+         std::string noteEditorJson();
+         bool noteEditorContains(float x, float y) const;
+         /** Wheel over the editor: scrolls or (with Ctrl / Cmd) zooms it. False when it is elsewhere. */
+         bool noteEditorWheel(float deltaX, float deltaY, float x, float y, int modifiers);
+         /** Two fingers that landed on the editor: a zoom of each axis about (x, y), and a scroll. */
+         void noteEditorPinch(float factorX, float factorY, float x, float y, float dx, float dy);
+         /** The keyboard and the clipboard are the editor's, not the canvas's. */
+         bool noteEditorHasFocus() const;
+         /** The selected notes as clip text ("" without any), and such text pasted at the cursor. */
+         std::string noteEditorCopy();
+         bool noteEditorPaste(const std::string& text);
+         void noteEditorDelete();
+         /**
+          * A note to be heard while editing, as the module plays it (transposed): until the next call
+          * when `held`, else briefly. A pitch of -1 ends the one that is held.
+          */
+         using NotePreviewListener = std::function<void(int moduleId, int pitch, float velocity, bool held)>;
+         void setNotePreviewListener(NotePreviewListener listener);
 
          // --- View --------------------------------------------------------------------------------
          /** Frames every module (or the selection, when there is one) in the last rendered view. */
@@ -652,7 +693,24 @@ namespace bespoke
          void publishAudioGraphSnapshotLocked();
          /** Publishes the last snapshot again with the clip of `moduleId` as it is now, without a compile. */
          void publishNoteClipLocked(int moduleId);
-         bool setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo);
+         /** `merge`: joins the undo step before it, when that changed the same clip moments ago. */
+         bool setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo, bool merge = false);
+         class RollHost;
+         std::unique_ptr<PianoRoll::Host> makeRollHost();
+         /** The module when it holds a clip, else null. */
+         const NoteClipModule* clipModuleLocked(int moduleId) const;
+         PianoRoll::Scene rollSceneLocked(int moduleId, bool withGhosts) const;
+         /** Brings the open editor up to date; false when none is open (any more). */
+         bool syncRollLocked(bool withGhosts = false);
+         /** Gives the editor a press on it; a press elsewhere takes its keyboard focus. */
+         bool rollPressLocked(float x, float y, int button, int modifiers);
+         /** Where the canvas ends and the docked editor begins. */
+         float dockTopLocked() const;
+         /** Turns the takes under way into undo steps; what follows of them makes further ones. */
+         void commitClipTakesLocked();
+         void commitClipTakeLocked(int moduleId);
+         /** The transport stopped: Record goes off, so the next Play does not record over the take. */
+         void disarmClipsLocked();
          AudioGraphSnapshot liveAudioGraphSnapshotLocked() const;
          /**
           * Sends this module's changed audio params to the sink (diffed against the mirror of what
@@ -668,6 +726,8 @@ namespace bespoke
          /** Spawn-menu row under the pointer becomes the selection (its help shows). */
          void handleSpawnMenuHoverLocked(float x, float y);
          void updateHoverLocked(float x, float y);
+         /** A drag of the canvas itself is under way. */
+         bool gestureActiveLocked() const;
          /** Screen point (below the canvas title bar) to world. */
          float canvasToWorldX(float screenX) const { return screenToWorldX(screenX); }
          float canvasToWorldY(float screenY) const { return screenToWorldY(screenY - kTitleBarHeight); }
@@ -678,9 +738,14 @@ namespace bespoke
          void selectOnlyLocked(int moduleId);
          void deleteModulesLocked(const std::vector<int>& moduleIds);
          std::string copyModulesJsonLocked(const std::vector<int>& moduleIds) const;
-         /** `sameCanvas`: ids the snapshot does not hold still mean modules of this canvas (duplicate). */
+         /**
+          * `sameCanvas`: ids the snapshot does not hold still mean modules of this canvas (duplicate).
+          * `group` holds edits already made that belong to the same undo step.
+          */
          std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY,
-                                              bool sameCanvas);
+                                              bool sameCanvas, UndoCommand group = {});
+         /** Moves a point off the canvas (a paste with no pointer yet) to the view's centre. */
+         void pastePointLocked(float& screenX, float& screenY) const;
          void renderSelectionOverlay(Renderer2D& renderer);
          void renderContextMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
          void renderTextEdit(Renderer2D& renderer) const;
@@ -700,8 +765,25 @@ namespace bespoke
          bool scrollSpawnMenuLocked(float deltaY, float mouseX, float mouseY);
          void updateHoverTargetLocked(float x, float y);
          std::map<std::string, float> moduleControlMap(const Module& module) const;
+         /** The controls that are saved, copied and undone: all but the kParamTransient ones. */
+         std::map<std::string, float> savedControlMap(const Module& module) const;
          std::map<std::string, std::string> moduleStringMap(const Module& module) const;
          void seedDefaultMidiCcMapLocked();
+
+         /** The clip of a recording module before and after the notes no undo step holds yet. */
+         struct ClipTake
+         {
+            std::shared_ptr<const NoteClip> before;
+            std::shared_ptr<const NoteClip> after;
+         };
+         std::map<int, ClipTake> mClipTakes;
+         bool mClipFullTold = false; // of the take under way
+         /** A clip of this patch has recorded: until then, what arrives was played into the one before. */
+         bool mClipsRecord = false;
+
+         std::unique_ptr<PianoRoll::Host> mRollHost = makeRollHost();
+         std::unique_ptr<PianoRoll> mRoll = std::make_unique<PianoRoll>(*mRollHost);
+         NotePreviewListener mNotePreviewListener;
 
          std::unordered_map<int, std::unique_ptr<Module>> mModules;
          /** Drawing order of mModules' ids, bottom first. */

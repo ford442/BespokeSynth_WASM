@@ -36,6 +36,14 @@ namespace bespoke
          bool absorbTap(const ModuleTap& tap) override;
          bool wantsLiveFrames(bool transportPlaying) const override { return transportPlaying; }
 
+         /** What plays, as Start and Length set it. */
+         ClipRegion region() const;
+         /** Clip beats, from the last tap; below 0 while the clip does not run. */
+         double playhead() const;
+         bool isRecording() const { return mLive.recording != 0; }
+         /** Whether a world point is on "Edit notes", which opens the piano roll. */
+         bool editButtonAt(float worldX, float worldY) const;
+
       protected:
          void renderHeader(Renderer2D& renderer, float originX, float originY, float scale) override;
          bool pressHeader(float x, float y) override;
@@ -51,7 +59,6 @@ namespace bespoke
             float velocity;
          };
 
-         NoteClipState::Region region() const;
          /** Beats across the panel: the clip, and the region where that is longer. */
          double shownBeats() const;
          /** The beat line nearest to `x` of the header. */

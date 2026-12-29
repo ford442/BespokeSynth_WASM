@@ -10,6 +10,7 @@
  *   events   main -> worklet   SPSC ring of 4-word note / script / control-change records
  *   input    mic  -> worklet   SPSC ring of mono float samples
  *   midiOut  worklet -> main   SPSC ring of 4-word graph notes for the MIDI output
+ *   clips    worklet -> main   SPSC ring of 12-word records: what recording note clips captured
  *   analysis worklet -> main   overwrite ring of mono (mid) output samples (scope/FFT)
  *   status   both              int32 flags/peaks + float64 telemetry
  *   script   worker -> worklet  per running Script module: a ring of note records its
@@ -88,6 +89,9 @@ const MAX_EVENTS_PER_QUANTUM = 256;
 const MAX_INPUT_PER_QUANTUM = 4096;
 const MIDI_BATCH = 64;
 const MIDI_OUT_WORDS = 4;
+/** kClipRecordWords (ClipCapture.h) */
+const CLIP_RECORD_WORDS = 12;
+const CLIP_BATCH = 32;
 const MAX_BLOCK = 2048;
 /** AudioGraphEngine::kMaxStemTaps */
 const MAX_STEMS = 8;
@@ -115,6 +119,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._events = ringViews(o.events);
     this._input = ringViews(o.input);
     this._midiOut = ringViews(o.midiOut);
+    this._clips = ringViews(o.clips);
     this._scripts = [];
     this._statusI = new Int32Array(o.status, 0, STATUS_INTS);
     this._statusD = new Float64Array(o.status, STATUS_DOUBLES_OFFSET, STATUS_DOUBLES);
@@ -177,8 +182,10 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._eventPtr = m._malloc(MAX_EVENTS_PER_QUANTUM * EVENT_WORDS * 4);
     this._inputPtr = m._malloc(MAX_INPUT_PER_QUANTUM * 4);
     this._midiPtr = m._malloc(MIDI_BATCH * MIDI_OUT_WORDS * 4);
+    this._clipPtr = m._malloc(CLIP_BATCH * CLIP_RECORD_WORDS * 4);
     this._statusPtr = m._malloc(STATUS_SLOT_COUNT * 8);
-    if (!this._left || !this._right || !this._eventPtr || !this._inputPtr || !this._midiPtr || !this._statusPtr) {
+    const buffers = [this._left, this._right, this._eventPtr, this._inputPtr, this._midiPtr, this._clipPtr, this._statusPtr];
+    if (buffers.includes(0)) {
       this._fail('audio engine out of memory');
       return;
     }
@@ -206,6 +213,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     this._eventView = new Int32Array(buffer, this._eventPtr, MAX_EVENTS_PER_QUANTUM * EVENT_WORDS);
     this._inputView = new Float32Array(buffer, this._inputPtr, MAX_INPUT_PER_QUANTUM);
     this._midiView = new Int32Array(buffer, this._midiPtr, MIDI_BATCH * MIDI_OUT_WORDS);
+    this._clipView = new Int32Array(buffer, this._clipPtr, CLIP_BATCH * CLIP_RECORD_WORDS);
     this._statusView = new Float64Array(buffer, this._statusPtr, STATUS_SLOT_COUNT);
     if (this._rec) this._refreshStemViews(m);
   }
@@ -550,6 +558,28 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     }
   }
 
+  /** Only as many as fit are taken: the rest wait in the engine, which counts what it has to drop. */
+  _drainClips(m) {
+    const ring = this._clips;
+    if (!ring) return;
+    const { header, words } = ring;
+    const capacity = Atomics.load(header, RING_CAPACITY);
+    let write = Atomics.load(header, RING_WRITE);
+    let used = write - Atomics.load(header, RING_READ);
+    if (used < 0) used += capacity;
+    // One record stays empty so a full ring is not mistaken for an empty one.
+    const room = Math.floor((capacity - used) / CLIP_RECORD_WORDS) - 1;
+    if (room <= 0) return;
+    const got = m._bespoke_audio_drain_clip_records(this._clipPtr, Math.min(room, CLIP_BATCH));
+    if (got <= 0) return;
+    for (let i = 0; i < got * CLIP_RECORD_WORDS; ++i) {
+      words[write] = this._clipView[i];
+      write += 1;
+      if (write >= capacity) write = 0;
+    }
+    Atomics.store(header, RING_WRITE, write);
+  }
+
   _publishAnalysis(left, right, frames) {
     const capacity = this._analysis.length;
     let total = Atomics.load(this._analysisHeader, 0);
@@ -648,6 +678,7 @@ class BespokeAudioEngineProcessor extends AudioWorkletProcessor {
     if (this._rec) this._writeRecording(this._leftView, this._rightView, frames);
     this._publishAnalysis(this._leftView, this._rightView, frames);
     this._drainMidiOut(m);
+    this._drainClips(m);
     this._publishTaps(m);
     this._publishSignals(m, false);
     this._publishStatus(m);

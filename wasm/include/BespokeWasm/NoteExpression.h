@@ -8,7 +8,8 @@
  * plain MIDI): nothing here changes how it sounds.
  *
  * Expression is performance data. It travels with the notes (engine queue, worklet events ring)
- * and never enters a snapshot, a patch or the undo stack.
+ * and never enters a snapshot, a patch or the undo stack. A note recorded into a clip keeps one set
+ * of values (NoteClip::expressions), and starts at them when the clip plays it.
  *
  * The fields are normalized floats rather than MIDI 1.0 numbers so MIDI 2.0 can map onto them
  * without a format change: UMP messages address (channel, note number), which a UMP input would

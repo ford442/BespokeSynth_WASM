@@ -106,6 +106,17 @@ namespace bespoke
          virtual std::shared_ptr<const NoteClip> noteClip() const { return nullptr; }
          virtual void setNoteClip(std::shared_ptr<const NoteClip> clip) { (void)clip; }
 
+         /** A row of on / off cells the module draws from Mask16 controls, sixteen cells to each. */
+         struct StepRow
+         {
+            std::string label; // "Kick"
+            int steps = 0; // cells in use
+            std::vector<std::string> words; // the controls, first steps first
+            const char* cell = "step"; // what one cell is
+         };
+         /** Those rows, for the parameter outline: a keyboard can edit them there. */
+         virtual std::vector<StepRow> stepRows() const { return {}; }
+
          /**
           * Serialized control under a world-space point ("" when none). Used by
           * MIDI learn; the canvas falls back to the adapter's first control.

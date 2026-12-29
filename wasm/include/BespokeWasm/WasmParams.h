@@ -61,6 +61,11 @@ namespace bespoke
           * neither capture nor recall it.
           */
          kParamCommand = 1 << 3,
+         /**
+          * State of this session only (a clip's Record): not saved with a patch, not copied with a
+          * module, no undo step, and off in whatever is loaded.
+          */
+         kParamTransient = 1 << 4,
       };
 
       /**

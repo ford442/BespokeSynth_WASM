@@ -264,6 +264,25 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_copy_selection_json(): number;
     /** Pastes patch JSON (C string) centred on a canvas point as one undo step; returns modules added. */
     _bespoke_paste_json(json: number, x: number, y: number): number;
+    /**
+     * Adds the `noteclip` modules of a patch JSON (C string, from src/clips/midiReader.ts) centred on a
+     * canvas point and sets the tempo when `bpm` is above 0, as one undo step; returns clips added.
+     */
+    _bespoke_import_note_clips(json: number, x: number, y: number, bpm: number): number;
+    /** Opens the piano roll on a note clip module (1 when it did); -1 closes it. */
+    _bespoke_open_note_editor(moduleId: number): number;
+    /** 1 while keys, copy, paste and delete are the piano roll's. */
+    _bespoke_note_editor_has_focus(): number;
+    /** 1 when a canvas point is on the open piano roll. */
+    _bespoke_note_editor_contains(x: number, y: number): number;
+    /** Wheel at a canvas point; 1 when the piano roll is there and used it. */
+    _bespoke_note_editor_wheel(deltaX: number, deltaY: number, x: number, y: number, modifiers: number): number;
+    /** Zooms the piano roll's axes about a point and scrolls it (two fingers). */
+    _bespoke_note_editor_pinch(factorX: number, factorY: number, x: number, y: number, dx: number, dy: number): void;
+    /** The piano roll's state as JSON (src/app/noteEditor.ts). */
+    _bespoke_get_note_editor_json(): number;
+    /** A clicked note on the clip's own Note cables; 0 when they cannot sound now. */
+    _bespoke_preview_note(moduleId: number, pitch: number, velocity: number, isNoteOn: number): number;
     _bespoke_delete_selection(): void;
     _bespoke_zoom_to_fit(): void;
     /** Zooms to fit a patch just opened, never past 100 %. */
@@ -335,6 +354,12 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_set_graph_note_capture(enabled: number): void;
     /** Pops captured notes into an Int32 buffer, four words each (MidiOutWire.h); returns how many. */
     _bespoke_drain_graph_notes(out: number, maxEvents: number): number;
+    /**
+     * Adds what recording clips captured to their clips: `count` records of the worklet engine
+     * (twelve words each, ClipCapture.h) at `records`, then those of the UI module's own engine.
+     * Returns how many were applied.
+     */
+    _bespoke_pump_clip_records(records: number, count: number): number;
     /** 1 when a Note processor listens to the performance instead of a cable. */
     _bespoke_performance_notes_processed(): number;
     _bespoke_get_placeholder_count(): number;

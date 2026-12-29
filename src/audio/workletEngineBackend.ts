@@ -9,6 +9,7 @@
  */
 
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
+import type { ClipRecordSource } from '../app/clipRecording';
 import type { GraphNoteSource } from '../app/graphMidiOut';
 import type { AudioHealth } from './audioHealth';
 import { wasmMalloc } from '../app/wasmStrings';
@@ -21,6 +22,8 @@ import {
   CLOCK_CLOSED,
   EVENT_RING_WORDS,
   INPUT_RING_WORDS,
+  CLIP_RECORD_WORDS,
+  CLIP_RING_WORDS,
   MIDI_OUT_RING_WORDS,
   MIDI_OUT_WORDS,
   RING_DROPPED,
@@ -128,6 +131,8 @@ export interface WorkletEngineBackend extends ScriptEngineLink {
   setInputActive(active: boolean): void;
   /** Notes the engine played, for GraphNotePump. */
   graphNotes: GraphNoteSource;
+  /** What recording note clips captured, for ClipRecordPump. */
+  clipRecords: ClipRecordSource;
   /** Once per frame: mirror beat, peaks and scope samples into the UI module. */
   syncToMain(): void;
   /** Seconds between a block leaving the engine and reaching the speakers. */
@@ -181,6 +186,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
   let events: SabRing | null = null;
   let input: SabRing | null = null;
   let midiOut: SabRing | null = null;
+  let clips: SabRing | null = null;
   let analysis: AnalysisRing | null = null;
   let status: StatusBlock | null = null;
   let taps: TapShare | null = null;
@@ -353,6 +359,11 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     },
   };
 
+  const clipRecords: ClipRecordSource = {
+    // As above: whole records only.
+    drain: (out: Int32Array) => (clips ? ringDrainWords(clips, out) / CLIP_RECORD_WORDS : 0),
+  };
+
   const teardown = () => {
     running = false;
     const resolve = recordStopped;
@@ -385,6 +396,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
       events = createSabRing(EVENT_RING_WORDS);
       input = createSabRing(INPUT_RING_WORDS);
       midiOut = createSabRing(MIDI_OUT_RING_WORDS);
+      clips = createSabRing(CLIP_RING_WORDS);
       analysis = createAnalysisRing();
       status = createStatusBlock();
       taps = createTapShare(module._bespoke_tap_bus_bytes());
@@ -408,6 +420,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
             events: events.sab,
             input: input.sab,
             midiOut: midiOut.sab,
+            clips: clips.sab,
             analysis: analysis.sab,
             status: status.sab,
             taps: taps.sab,
@@ -588,6 +601,7 @@ export function createWorkletEngineBackend(module: BespokeSynthModule): WorkletE
     },
 
     graphNotes,
+    clipRecords,
 
     syncToMain() {
       if (!status || !analysis || !running) return;

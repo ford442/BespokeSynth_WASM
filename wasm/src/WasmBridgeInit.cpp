@@ -51,6 +51,12 @@ EM_JS(void, bespoke_js_on_canvas_notice, (const char* message), {
       window['__bespoke_on_canvas_notice'](UTF8ToString(message));
 });
 
+// A note clicked or moved in the piano roll (src/app/notePreview.ts decides what plays it).
+EM_JS(void, bespoke_js_on_note_preview, (int moduleId, int pitch, float velocity, int held), {
+   if (typeof window !== 'undefined' && window['__bespoke_on_note_preview'])
+      window['__bespoke_on_note_preview'](moduleId, pitch, velocity, held !== 0);
+});
+
 // A snapshot names samples that are not resident (evicted, then undo). The host reads the
 // hashes (bespoke_take_missing_samples) and loads them from OPFS; deferred, since this runs
 // inside a publish.
@@ -142,6 +148,10 @@ namespace bespoke
                                          {
                                             bespoke_js_on_canvas_notice(message.c_str());
                                          });
+         state.canvas->setNotePreviewListener([](int moduleId, int pitch, float velocity, bool held)
+                                              {
+                                                 bespoke_js_on_note_preview(moduleId, pitch, velocity, held ? 1 : 0);
+                                              });
          state.audioGraphEngine = std::make_unique<AudioGraphEngine>();
          state.audioGraphEngine->prepareForBlock(std::max(bufferSize, 2048), 128, 32);
          prepareWasmAudioScratch(std::max(bufferSize, 2048));

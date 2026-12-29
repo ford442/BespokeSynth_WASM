@@ -46,7 +46,7 @@ namespace bespoke
          double length = 1.0; // beats
          float velocity = 0.8f; // above 0, up to 1
          int16_t pitch = 60; // MIDI pitch
-         /** Index into NoteClip::expressions, or -1. Kept with the clip, not played yet. */
+         /** Index into NoteClip::expressions, or -1. */
          int16_t expression = -1;
 
          double end() const { return start + length; }
@@ -92,6 +92,8 @@ namespace bespoke
 
       /** The string property that holds a module's clip. */
       constexpr const char* kNoteClipProperty = "clip";
+      /** The control of a `noteclip` that arms it for recording. */
+      constexpr const char* kClipRecordControl = "record";
 
       /**
        * {"length":16,"notes":[[start,length,pitch,velocity],...]}, with bend, pressure and slide

@@ -62,6 +62,53 @@ function measureFrame(page: Page): Promise<FrameCost> {
   });
 }
 
+test('a 5,000-note clip scrolls in the piano roll within the same budget', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await countGpuCalls(page);
+  await gotoApp(page, 'recover=0');
+  await waitForBespokeReady(page);
+  await page.evaluate(() => {
+    const api = window.__bespoke!;
+    const notes = Array.from({ length: 5000 }, (_, i) => [i * 0.125, 0.12, 48 + ((i * 7) % 24), 0.3 + (i % 8) * 0.1]);
+    const id = api.createModule('noteclip', 300, 100);
+    api.setNoteClip(id, JSON.stringify({ length: 625, notes }));
+    api.openNoteEditor(id);
+  });
+  const box = (await page.locator('#canvas').boundingBox())!;
+  const grid = await page.evaluate(() => {
+    const editor = window.__bespoke!.getNoteEditor();
+    return editor.open ? editor.grid : null;
+  });
+  expect(grid).not.toBeNull();
+  await page.mouse.move(box.x + grid![0] + grid![2] / 2, box.y + grid![1] + grid![3] / 2);
+
+  const frames: Record<string, FrameCost> = {};
+  /** The dearest of the frames while the wheel scrolls, 0.5 s of them. */
+  const scroll = async (zoom: string) => {
+    const most = { draws: 0, bytes: 0 };
+    for (let i = 0; i < 10; i += 1) {
+      await page.mouse.wheel(60, 0);
+      const { draws, bytes } = await measureFrame(page);
+      most.draws = Math.max(most.draws, draws);
+      most.bytes = Math.max(most.bytes, bytes);
+    }
+    frames[zoom] = most;
+  };
+  await scroll('four bars');
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 120);
+  await page.keyboard.up('Control');
+  await scroll('zoomed out');
+
+  await testInfo.attach('piano-roll-cost.json', { body: JSON.stringify(frames), contentType: 'application/json' });
+  for (const [zoom, { draws, bytes }] of Object.entries(frames)) {
+    const where = `5,000 notes, ${zoom}, ${testRenderer()}`;
+    expect(draws, `${where}: the frame was counted`).toBeGreaterThan(0);
+    expect(draws, `${where}: draw calls`).toBeLessThan(MAX_DRAW_CALLS);
+    expect(bytes, `${where}: bytes uploaded`).toBeLessThan(MAX_UPLOAD_BYTES);
+  }
+});
+
 test('the largest demo patch draws within its budget, stopped and playing', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await countGpuCalls(page);

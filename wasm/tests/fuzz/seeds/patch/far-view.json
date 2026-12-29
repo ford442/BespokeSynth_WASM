@@ -1,0 +1,24 @@
+{
+  "filetype": "bespokesynth",
+  "format": "bespokesynth-wasm-state",
+  "version": 5,
+  "wasm": {
+    "canvas": {
+      "offset_x": -1.1e+30,
+      "offset_y": 6.8e+36,
+      "scale": 0.8
+    }
+  },
+  "modules": [
+    {
+      "id": 1,
+      "type": "gain",
+      "position": {
+        "x": 10,
+        "y": 80
+      },
+      "controls": {}
+    }
+  ],
+  "connections": []
+}

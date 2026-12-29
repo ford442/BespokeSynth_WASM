@@ -619,6 +619,16 @@ EMSCRIPTEN_KEEPALIVE int bespoke_audio_drain_midi_out(int* out, int maxEvents)
 }
 
 /**
+ * Pops up to `maxRecords` records of recording clips into `out`, kClipRecordWords int32 each
+ * (ClipCapture.h). The processor asks for no more than its ring to the UI has room for.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_audio_drain_clip_records(int* out, int maxRecords)
+{
+   auto& w = worklet();
+   return w.engine ? w.engine->drainClipRecords(reinterpret_cast<ClipRecord*>(out), maxRecords) : 0;
+}
+
+/**
  * Recording stems: from the next block, the engine copies each listed module's main output into
  * a stem buffer (AudioGraphEngine::setStemTaps). Called from the processor's message handler when
  * a take starts (with the armed modules) and ends (count 0). Returns the taps set.

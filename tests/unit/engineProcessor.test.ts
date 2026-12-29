@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {
+  CLIP_RECORD_WORDS,
+  CLIP_RING_WORDS,
   CLOCK_BEAT,
   CLOCK_BPM,
   CLOCK_CLOSED,
@@ -72,6 +74,9 @@ class FakeEngine {
   input: number[] = [];
   /** Records of MIDI_OUT_WORDS words. */
   pendingMidi: number[][] = [];
+  /** First word of each waiting record of CLIP_RECORD_WORDS words; the others count up from it. */
+  pendingClips: number[] = [];
+  clipDrains: number[] = [];
   blockFrames: number[] = [];
   statusCount = 0;
 
@@ -256,6 +261,14 @@ class FakeEngine {
     return batch.length;
   }
 
+  _bespoke_audio_drain_clip_records(ptr: number, max: number): number {
+    this.clipDrains.push(max);
+    const batch = this.pendingClips.splice(0, max);
+    const words = batch.flatMap((first) => Array.from({ length: CLIP_RECORD_WORDS }, (_, i) => first + i));
+    new Int32Array(this.HEAPU8.buffer, ptr, words.length).set(words);
+    return batch.length;
+  }
+
   _bespoke_audio_read_status(ptr: number, count: number): void {
     const status = new Float64Array(this.HEAPU8.buffer, ptr, count);
     status.fill(0);
@@ -318,6 +331,7 @@ function makeShared() {
     events: createSabRing(EVENT_RING_WORDS),
     input: createSabRing(INPUT_RING_WORDS),
     midiOut: createSabRing(MIDI_OUT_RING_WORDS),
+    clips: createSabRing(CLIP_RING_WORDS),
     analysis: createAnalysisRing(),
     status: createStatusBlock(),
   };
@@ -331,6 +345,7 @@ function makeProcessor(shared: ReturnType<typeof makeShared>, wireAbi = 77): Pro
       events: shared.events.sab,
       input: shared.input.sab,
       midiOut: shared.midiOut.sab,
+      clips: shared.clips.sab,
       analysis: shared.analysis.sab,
       status: shared.status.sab,
     },
@@ -463,6 +478,27 @@ assert.equal(count, QUANTUM * 3);
 proc.port.onmessage?.({ data: { type: 'snapshot', bytes: new Uint8Array([0xee]).buffer, reset: false } });
 assert.deepEqual(proc.port.posted.at(-1), { type: 'error', message: 'bad snapshot' });
 assert.equal(render(proc, [quantum()[0]]), true);
+
+// Recorded notes cross in order, and a ring nobody reads leaves the rest in the engine.
+{
+  const records = CLIP_RING_WORDS / CLIP_RECORD_WORDS;
+  const all = new Int32Array(CLIP_RING_WORDS);
+  fake.pendingClips = [1000, 2000];
+  render(proc, [quantum()[0]]);
+  assert.equal(ringDrainWords(shared.clips, all), 2 * CLIP_RECORD_WORDS);
+  assert.deepEqual([all[0], all[CLIP_RECORD_WORDS - 1], all[CLIP_RECORD_WORDS]], [1000, 1011, 2000]);
+  fake.pendingClips = Array.from({ length: records + 40 }, (_, i) => i * 100);
+  fake.clipDrains = [];
+  for (let i = 0; i < 40; i += 1) render(proc, [quantum()[0]]);
+  assert.equal(fake.pendingClips.length, 41, 'the ring is full');
+  assert.ok(Math.max(...fake.clipDrains) <= 32, 'a few in each quantum');
+  const words = ringDrainWords(shared.clips, all);
+  assert.equal(words, (records - 1) * CLIP_RECORD_WORDS);
+  render(proc, [quantum()[0]]);
+  render(proc, [quantum()[0]]);
+  assert.equal(ringDrainWords(shared.clips, all), 41 * CLIP_RECORD_WORDS);
+  assert.equal(all[0], (records - 1) * 100, 'and goes on where it stopped');
+}
 
 // A clip edit goes to the engine on its own: no snapshot is applied for it. A refused one is reported.
 {

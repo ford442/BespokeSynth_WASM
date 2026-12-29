@@ -168,6 +168,16 @@ namespace bespoke
          void setMidiOutCapture(bool enabled);
          /** UI thread: copy up to `maxNotes` queued notes in delivery order. */
          int drainMidiOut(MidiOutNote* dst, int maxNotes);
+         /**
+          * What recording clip players hand the UI thread (ClipCapture.h), oldest first; returns how
+          * many. One thread at a time: the reader of the ring.
+          */
+         int drainClipRecords(ClipRecord* dst, int maxRecords);
+         /**
+          * Ends what clip players record, as a stopped transport does. For the main-thread players: they
+          * stop rendering at Stop, so no block comes that could. Only on the thread that renders.
+          */
+         void endClipCaptures();
          uint64_t midiOutDropCount() const { return mMidiOutDropCount.load(std::memory_order_relaxed); }
 
          /**
