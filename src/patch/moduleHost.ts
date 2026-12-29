@@ -17,6 +17,7 @@ export function createModulePatchHost(getModule: () => BespokeSynthModule | null
     loadJson: (json) => loadPatchStateJson(getModule(), json),
     loadBundled: (path) => loadBundledLayout(getModule(), path),
     importDesktop: (bytes) => importDesktopSavestate(getModule(), bytes),
+    fitView: () => getModule()?._bespoke_fit_on_open(),
     restoreSamples: async (hashes) => {
       const module = getModule();
       if (!module) return { restored: [], missing: hashes };

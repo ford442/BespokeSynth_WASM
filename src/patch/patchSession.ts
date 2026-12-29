@@ -185,6 +185,8 @@ export interface PatchHost {
   loadJson(json: string): boolean;
   loadBundled(path: string): boolean;
   importDesktop(bytes: Uint8Array): boolean;
+  /** Zooms and pans so that the whole patch is on screen; called when one is opened. */
+  fitView?(): void;
   /** Loads the samples the patch names from the Origin Private File System; reports what is missing. */
   restoreSamples(hashes: string[]): Promise<{ restored: string[]; missing: string[] }>;
   /** " - 2 unsupported modules kept as placeholders", or "". */
@@ -369,6 +371,8 @@ export class PatchSessionController {
     const seq = ++this.loadSeq;
     const outcome = await this.applyPatch(json, seq);
     if (outcome.ok) {
+      // Before the session takes its clean copy: the view is part of the patch.
+      if (info.origin !== 'new') this.host.fitView?.();
       this.session.reset({ origin: info.origin, name: info.name, id: info.id ?? null, json: this.host.getJson() });
     }
     return outcome;
@@ -429,6 +433,7 @@ export class PatchSessionController {
       const seq = ++this.loadSeq;
       const ok = this.host.importDesktop(content.bytes);
       if (ok && seq === this.loadSeq) {
+        this.host.fitView?.();
         this.session.reset({ origin: 'desktop', name: baseName(file.name), json: this.host.getJson() });
         this.notify(`Imported desktop patch ${file.name}${this.host.placeholderNotice()}`);
       } else if (!ok) {
@@ -470,6 +475,7 @@ export class PatchSessionController {
 
   loadBundled(path: string, name: string): boolean {
     const ok = this.host.loadBundled(path);
+    if (ok) this.host.fitView?.();
     if (ok) this.adoptLoaded({ origin: 'bundled', name });
     return ok;
   }

@@ -264,6 +264,8 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_paste_json(json: number, x: number, y: number): number;
     _bespoke_delete_selection(): void;
     _bespoke_zoom_to_fit(): void;
+    /** Zooms to fit a patch just opened, never past 100 %. */
+    _bespoke_fit_on_open(): void;
     /** JSON {id,type,x,y,width,height,screenX,screenY,scale}; "{}" when missing. */
     _bespoke_get_module_info_json(moduleId: number): number;
     _bespoke_get_control_rect_json(moduleId: number, controlName: number): number;

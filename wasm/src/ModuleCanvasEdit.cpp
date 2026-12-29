@@ -486,6 +486,29 @@ namespace bespoke
             fitWorldRectLocked(minX, minY, maxX, maxY);
       }
 
+      void ModuleCanvas::fitOpenedPatch(int viewWidth, int viewHeight)
+      {
+         Lock lock(mMutex);
+         // A patch can be opened before the first frame: the surface, not the last frame, has the size.
+         if (viewWidth > 0 && viewHeight > 0)
+         {
+            mViewWidth = viewWidth;
+            mViewHeight = viewHeight;
+         }
+         mSelection.clear();
+         zoomToFit();
+         if (mScale > 1.0f)
+         {
+            const float viewW = static_cast<float>(mViewWidth);
+            const float viewH = static_cast<float>(mViewHeight) - kTitleBarHeight;
+            const float centerX = viewW * 0.5f / mScale - mOffsetX;
+            const float centerY = viewH * 0.5f / mScale - mOffsetY;
+            mScale = 1.0f;
+            mOffsetX = viewW * 0.5f - centerX;
+            mOffsetY = viewH * 0.5f - centerY;
+         }
+      }
+
       void ModuleCanvas::resetZoom()
       {
          Lock lock(mMutex);
