@@ -295,6 +295,14 @@ namespace bespoke
           * Scale are skipped. Returns the new ids (empty when the text is not a patch).
           */
          std::vector<int> pasteJson(const std::string& json, float screenX, float screenY);
+         /**
+          * Adds the `noteclip` modules of a patch JSON (what src/clips/midiReader.ts makes of a MIDI
+          * file) in columns centred on the screen point and, when `bpm` is above 0, sets the tempo:
+          * one undo step. Anything else in the text is ignored, and so are clips past
+          * kMaxImportedClips. Returns the new ids.
+          */
+         std::vector<int> importNoteClips(const std::string& json, float screenX, float screenY, float bpm);
+         static constexpr size_t kMaxImportedClips = 32;
          /** Copy + paste of the selection, offset by a grid step. */
          std::vector<int> duplicateSelection();
 
@@ -678,9 +686,14 @@ namespace bespoke
          void selectOnlyLocked(int moduleId);
          void deleteModulesLocked(const std::vector<int>& moduleIds);
          std::string copyModulesJsonLocked(const std::vector<int>& moduleIds) const;
-         /** `sameCanvas`: ids the snapshot does not hold still mean modules of this canvas (duplicate). */
+         /**
+          * `sameCanvas`: ids the snapshot does not hold still mean modules of this canvas (duplicate).
+          * `group` holds edits already made that belong to the same undo step.
+          */
          std::vector<int> pasteSnapshotLocked(const StateSnapshot& snapshot, float worldCenterX, float worldCenterY,
-                                              bool sameCanvas);
+                                              bool sameCanvas, UndoCommand group = {});
+         /** Moves a point off the canvas (a paste with no pointer yet) to the view's centre. */
+         void pastePointLocked(float& screenX, float& screenY) const;
          void renderSelectionOverlay(Renderer2D& renderer);
          void renderContextMenu(Renderer2D& renderer, int viewWidth, int viewHeight);
          void renderTextEdit(Renderer2D& renderer) const;

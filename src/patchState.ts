@@ -85,12 +85,17 @@ export async function readPatchFile(file: Pick<File, 'size' | 'slice' | 'arrayBu
   return { kind: 'json', json };
 }
 
-/** Opens the file picker; resolves null when it is dismissed. */
+/** Opens the file picker for patches; resolves null when it is dismissed. */
 export function pickPatchFile(): Promise<File | null> {
+  return pickFile('.bsk,.bskt,.json,application/json');
+}
+
+/** Opens the file picker for `accept` (an input's accept list); resolves null when it is dismissed. */
+export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.bsk,.bskt,.json,application/json';
+    input.accept = accept;
     input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
     // Dismissing the picker fires 'cancel', not 'change'.
     input.addEventListener('cancel', () => resolve(null), { once: true });

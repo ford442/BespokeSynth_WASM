@@ -264,6 +264,11 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_copy_selection_json(): number;
     /** Pastes patch JSON (C string) centred on a canvas point as one undo step; returns modules added. */
     _bespoke_paste_json(json: number, x: number, y: number): number;
+    /**
+     * Adds the `noteclip` modules of a patch JSON (C string, from src/clips/midiReader.ts) centred on a
+     * canvas point and sets the tempo when `bpm` is above 0, as one undo step; returns clips added.
+     */
+    _bespoke_import_note_clips(json: number, x: number, y: number, bpm: number): number;
     _bespoke_delete_selection(): void;
     _bespoke_zoom_to_fit(): void;
     /** Zooms to fit a patch just opened, never past 100 %. */

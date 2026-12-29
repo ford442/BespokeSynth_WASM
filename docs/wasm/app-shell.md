@@ -7,7 +7,7 @@ The page around the canvas (`src/ui/`, `src/export/`).
 One row at every width: Play/Stop, Rec, the patch name with its unsaved dot, the audio status,
 undo/redo, **File** and **Settings** (`src/ui/header.ts`).
 
-- **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Share, Demos, Takes,
+- **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Import MIDI, Share, Demos, Takes,
   Performance view, Download patch file, Export audio.
 - **Settings**: MIDI, microphone, auto-save, *Appearance*, and under *Advanced* the renderer, audio
   backend, GPU power, colour range (where the display has more than sRGB), debug mode and screenshot.

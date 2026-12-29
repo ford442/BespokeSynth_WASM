@@ -110,6 +110,7 @@ int main()
    test_param_ramps();
    test_note_clip();
    test_note_clip_graph();
+   test_clip_import();
    test_snapshots();
    test_latency();
    test_sound_quality();

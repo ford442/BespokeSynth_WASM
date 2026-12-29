@@ -156,6 +156,18 @@ EMSCRIPTEN_KEEPALIVE int bespoke_paste_json(const char* json, float x, float y)
    return static_cast<int>(c->pasteJson(json, x, y).size());
 }
 
+/**
+ * Adds the clips of a MIDI import (patch JSON of `noteclip` modules, src/clips/midiReader.ts) centred
+ * on a canvas point and sets the tempo when `bpm` is above 0, as one undo step. Returns the clips added.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_import_note_clips(const char* json, float x, float y, float bpm)
+{
+   auto* c = canvas();
+   if (!c || !json)
+      return 0;
+   return static_cast<int>(c->importNoteClips(json, x, y, bpm).size());
+}
+
 EMSCRIPTEN_KEEPALIVE void bespoke_delete_selection(void)
 {
    if (auto* c = canvas())

@@ -292,6 +292,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasRender.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasClips.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasScenes.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasPerformance.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasLive.cpp
@@ -704,6 +705,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_param_ramps.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_clip.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_clip_graph.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_clip_import.cpp
     ${BESPOKE_WASM_DIR}/tests/test_snapshots.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp

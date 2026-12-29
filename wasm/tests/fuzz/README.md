@@ -4,7 +4,7 @@ Everything a user can hand the app as a file goes through the code these targets
 
 | Target | Input | Entry points |
 |---|---|---|
-| `fuzz_patch_json` | WASM patch JSON, or a desktop layout `.json` | `deserializePatchState`, `importDesktopLayout` |
+| `fuzz_patch_json` | WASM patch JSON, a desktop layout `.json`, or the clips of a MIDI import | `deserializePatchState`, `importDesktopLayout`, `ModuleCanvas::importNoteClips` |
 | `fuzz_desktop_bsk` | desktop `.bsk` bytes (old/new format, 32/64-bit) | `importDesktopSavestate` |
 
 An input that parses is carried through the rest of the load: applied to a `ModuleCanvas` (control clamping,
@@ -12,6 +12,10 @@ placeholders), drawn through a recording renderer (module UIs index name tables 
 one audio block (DSP set-up), encoded for the AudioWorklet's engine, and saved again - the engine has to accept the
 bytes, and the saved text has to load. A trap, an ASan/UBSan report or something the app wrote but cannot read back
 is a finding.
+
+A `.mid` file is read in TypeScript (`src/clips/midiReader.ts`) before its clips reach the C++. Its hostile inputs
+are in `tests/unit/midiReader.test.ts`: every prefix of a file, every byte set to the values that hurt, 20,000
+seeded mutations, and the largest files allowed that are the most work.
 
 The targets are plain host builds of the app's own sources (no Emscripten): `wasm/src`, the adapters and modules,
 and the few desktop DSP files the unit tests also use. Browser-only files are excluded in `CMakeLists.txt`.

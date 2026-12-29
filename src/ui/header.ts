@@ -24,6 +24,8 @@ export interface HeaderOptions extends AdvancedSettingsOptions {
   notify: (message: string, durationMs?: number) => void;
   onToggleMic: () => void;
   onImportSample: () => void;
+  /** Picks a MIDI file and adds its clips; `returnFocus` is where a dialog puts the focus afterwards. */
+  onImportMidi: (returnFocus: HTMLElement) => void;
   onSharePatch: () => void;
   onDownloadPatch: () => void;
   onLoadPatchFile: () => Promise<boolean>;
@@ -125,6 +127,12 @@ export function setupHeader(options: HeaderOptions): HeaderHandle {
       title: 'Import WAV/FLAC/MP3, or a .scl/.kbm tuning for the Scale module',
       separatorBefore: true,
       onSelect: options.onImportSample,
+    },
+    {
+      id: 'importMidiBtn',
+      label: 'Import MIDI…',
+      title: 'Add the tracks of a .mid file as note clips',
+      onSelect: () => options.onImportMidi(fileButton),
     },
     { id: 'sharePatchBtn', label: 'Copy share link', title: 'Copy a URL that reloads this patch', onSelect: options.onSharePatch },
     { id: 'demoGalleryBtn', label: 'Demos…', title: 'Example patches', onSelect: () => demos.open(fileButton) },

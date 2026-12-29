@@ -31,6 +31,8 @@ export interface CanvasHostOptions {
   notify: (message: string, durationMs?: number) => void;
   /** Runs before every frame (mirrors the worklet engine's beat and meters into the UI module). */
   beforeFrame: () => void;
+  /** A MIDI file was dropped at a canvas point (CSS pixels). */
+  onMidiFile: (file: File, at: { x: number; y: number }) => void;
 }
 
 /**
@@ -276,7 +278,12 @@ export class CanvasHost {
 
   /** Per-element hooks that a replacement canvas needs again (input lives on the element). */
   installExtras(canvas: HTMLCanvasElement): void {
-    installSampleDropTarget(canvas, this.options.getModule, (message) => this.options.notify(message));
+    installSampleDropTarget(
+      canvas,
+      this.options.getModule,
+      (message) => this.options.notify(message),
+      this.options.onMidiFile,
+    );
     // WebGL2 context loss (GPU reset, too many contexts): the app recovers on a fresh canvas.
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();

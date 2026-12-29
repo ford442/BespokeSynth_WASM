@@ -3,6 +3,7 @@ import { getSampleBlob, putSampleBlob, sha256Hex } from './opfsStore';
 import { describeStorageError } from '../patchStorage';
 import { importTuningFile, tuningKindForFile } from './tuningIo';
 import { wasmMalloc } from '../app/wasmStrings';
+import { isMidiFile } from '../clips/midiImport';
 
 function writeHeapBytes(module: BespokeSynthModule, bytes: Uint8Array): number {
   const ptr = wasmMalloc(module, bytes.byteLength);
@@ -132,10 +133,12 @@ export async function restorePatchSamples(
   return result;
 }
 
+/** Files dropped on the canvas: samples, .scl/.kbm tunings and, handed to `onMidiFile`, MIDI files. */
 export function installSampleDropTarget(
   canvas: HTMLCanvasElement,
   getModule: () => BespokeSynthModule | null,
   onStatus?: (message: string) => void,
+  onMidiFile?: (file: File, at: { x: number; y: number }) => void,
 ): void {
   const onDragOver = (event: DragEvent) => {
     if (!event.dataTransfer?.types.includes('Files')) return;
@@ -149,6 +152,11 @@ export function installSampleDropTarget(
     const module = getModule();
     const file = event.dataTransfer?.files[0];
     if (!module || !file) return;
+    if (onMidiFile && isMidiFile(file.name)) {
+      const rect = canvas.getBoundingClientRect();
+      onMidiFile(file, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      return;
+    }
     // .scl / .kbm share the drop target: they retune the Scale module.
     if (tuningKindForFile(file.name)) {
       void importTuningFile(module, file).then((result) =>

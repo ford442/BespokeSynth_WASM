@@ -233,6 +233,12 @@ export function createPublicApi(app: BespokeSynthApp) {
       if (!mod) return false;
       return withCStrings(mod, ['clip', clip], (key, text) => mod._bespoke_set_module_string(moduleId, key, text)) === 1;
     },
+    /**
+     * Imports a MIDI file (its bytes) as File > Import MIDI does, asking about the tempo when it
+     * differs. Resolves to the number of clips added.
+     */
+    importMidi: (bytes: ArrayLike<number>, name = 'import.mid') =>
+      app.importMidi(new File([Uint8Array.from(bytes)], name)),
     /** A control's box in CSS pixels relative to the canvas; null when the module shows none. */
     getControlRect: (moduleId: number, name: string) => {
       const mod = app.getModule();
