@@ -10,7 +10,7 @@ undo/redo, **File** and **Settings** (`src/ui/header.ts`).
 - **File**: New, Open, Save, Save as, Rename, Delete, Import sample, Share, Demos, Takes,
   Performance view, Download patch file, Export audio.
 - **Settings**: MIDI, microphone, auto-save, *Appearance*, and under *Advanced* the renderer, audio
-  backend, GPU power, debug mode and screenshot.
+  backend, GPU power, colour range (where the display has more than sRGB), debug mode and screenshot.
 
 **Appearance** (`src/appearance.ts`, `src/ui/appearancePanel.ts`) applies at once and is stored:
 

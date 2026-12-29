@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { gotoApp, testRenderer, waitForBespokeReady } from './helpers';
+import { gotoApp, openAdvancedSettings, testRenderer, waitForBespokeReady } from './helpers';
 
 test('GPU health is available after initialization', async ({ page }) => {
   await gotoApp(page);
@@ -135,4 +135,43 @@ test('?gpuProfile=1 on WebGL2 reports unsupported', async ({ page }) => {
   await waitForBespokeReady(page);
   expect((await page.evaluate(() => window.__bespoke?.getGpuPassTimings()))?.state).toBe('unsupported');
   await expect(page.locator('#gpuProfileHud')).toContainText('no timestamp-query');
+});
+
+/** The display as the page sees it: which of the two "more than sRGB" media queries match. */
+async function pretendDisplay(page: import('@playwright/test').Page, supported: string[]): Promise<void> {
+  await page.addInitScript((queries) => {
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      if (!/color-gamut|dynamic-range/.test(query)) return original(query);
+      return original(queries.includes(query) ? 'all' : 'not all');
+    };
+  }, supported);
+}
+
+test('Settings offers the colour ranges the display has, and remembers the choice', async ({ page }) => {
+  test.skip(testRenderer() !== 'webgpu', 'WebGL2 stays sRGB');
+  test.setTimeout(120_000);
+  await pretendDisplay(page, ['(color-gamut: p3)']);
+  await gotoApp(page, 'recover=0');
+  await waitForBespokeReady(page);
+  expect(await page.evaluate(() => window.__bespoke?.getColorMode())).toBe('srgb');
+
+  await openAdvancedSettings(page);
+  const select = page.locator('#colorModeSelect');
+  expect(await select.locator('option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value))).toEqual(['srgb', 'p3']);
+  await Promise.all([page.waitForEvent('load'), select.selectOption('p3')]);
+  await waitForBespokeReady(page);
+  expect(await page.evaluate(() => window.__bespoke?.getColorMode())).toBe('p3');
+  await openAdvancedSettings(page);
+  await expect(select).toHaveValue('p3');
+});
+
+test('Settings has no colour range row where there is nothing to choose', async ({ page }) => {
+  // An sRGB display on WebGPU; any display on WebGL2.
+  await pretendDisplay(page, testRenderer() === 'webgpu' ? [] : ['(color-gamut: p3)', '(dynamic-range: high)']);
+  await gotoApp(page, 'recover=0');
+  await waitForBespokeReady(page);
+  await openAdvancedSettings(page);
+  await expect(page.locator('#gpuPowerSelect')).toBeVisible();
+  await expect(page.locator('#colorModeSelect')).toHaveCount(0);
 });

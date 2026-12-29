@@ -8,7 +8,8 @@ import {
   type AudioBackendChoice,
   type AudioBackendId,
 } from '../audio/audioMode';
-import { resolveGpuPowerPreference, setStoredGpuPreference } from '../gpuPower';
+import { resolveColorMode, setStoredColorMode, supportedColorModes, type ColorMode } from '../colorMode';
+import { resolveGpuPowerPreference, setStoredGpuPreference, type GpuPowerPreference } from '../gpuPower';
 import type { RenderScale } from '../renderScale';
 
 /** Asks before a deliberate reload throws away unsaved work; true means go ahead. */
@@ -22,7 +23,7 @@ export interface AdvancedSettingsOptions {
   /** Applies at once, no reload. */
   onRenderScale: (scale: RenderScale) => void;
   onScreenshot: () => void;
-  /** Called before switching the renderer, audio backend or GPU (all of them reload the page). */
+  /** Called before switching the renderer, audio backend, GPU or colour range (all of them reload the page). */
   confirmLeave?: ConfirmLeave;
 }
 
@@ -131,27 +132,85 @@ function createAudioSelect(options: AdvancedSettingsOptions): HTMLSelectElement 
   return audioSelect;
 }
 
-/** Reloads with the stored GPU choice; a `?gpu=` in the address would otherwise keep winning. */
-function createGpuPowerSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
-  const current = resolveGpuPowerPreference();
+interface ReloadChoice<T extends string> {
+  id: string;
+  title: string;
+  choices: ReadonlyArray<{ value: T; text: string }>;
+  current: T;
+  /** The query parameter that would otherwise keep winning over the stored choice. */
+  param: string;
+  store: (value: T) => void;
+  /** For the "unsaved work" question. */
+  action: string;
+}
+
+/** A select whose choice is stored and read when the page starts, so changing it reloads. */
+function createReloadSelect<T extends string>(choice: ReloadChoice<T>, confirmLeave?: ConfirmLeave): HTMLSelectElement {
   const select = document.createElement('select');
-  select.id = 'gpuPowerSelect';
+  select.id = choice.id;
   select.className = 'renderer-select';
-  select.title = 'Which GPU draws the patch (reloads page)';
-  select.append(new Option('Low power', 'low'), new Option('High performance', 'high'));
-  select.value = current;
+  select.title = choice.title;
+  select.append(...choice.choices.map(({ value, text }) => new Option(text, value)));
+  select.value = choice.current;
   select.addEventListener('change', () => {
-    if (options.confirmLeave && !options.confirmLeave('Switching the GPU')) {
-      select.value = current;
+    const chosen = choice.choices.find(({ value }) => value === select.value);
+    if (!chosen || (confirmLeave && !confirmLeave(choice.action))) {
+      select.value = choice.current;
       return;
     }
-    setStoredGpuPreference(select.value === 'high' ? 'high' : 'low');
+    choice.store(chosen.value);
     const url = new URL(window.location.href);
-    url.searchParams.delete('gpu');
+    url.searchParams.delete(choice.param);
     window.history.replaceState(window.history.state, '', url);
     window.location.reload();
   });
   return select;
+}
+
+function createGpuPowerSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
+  return createReloadSelect<GpuPowerPreference>(
+    {
+      id: 'gpuPowerSelect',
+      title: 'Which GPU draws the patch (reloads page)',
+      choices: [
+        { value: 'low', text: 'Low power' },
+        { value: 'high', text: 'High performance' },
+      ],
+      current: resolveGpuPowerPreference(),
+      param: 'gpu',
+      store: setStoredGpuPreference,
+      action: 'Switching the GPU',
+    },
+    options.confirmLeave,
+  );
+}
+
+const COLOR_MODE_TEXT: Record<ColorMode, string> = {
+  srgb: 'Standard (sRGB)',
+  p3: 'Wide colour (P3)',
+  hdr: 'HDR',
+};
+
+/** Null where there is nothing to choose: WebGL2 is always sRGB, and so are most displays. */
+function createColorSelect(options: AdvancedSettingsOptions): HTMLSelectElement | null {
+  if (options.rendererBackend !== 'webgpu') return null;
+  const current = resolveColorMode();
+  const modes = supportedColorModes();
+  // Chosen on another display: still listed, or there would be no way back from it here.
+  if (!modes.includes(current)) modes.push(current);
+  if (modes.length < 2) return null;
+  return createReloadSelect<ColorMode>(
+    {
+      id: 'colorModeSelect',
+      title: 'Colour range of glow, meters and clip lights (reloads page)',
+      choices: modes.map((value) => ({ value, text: COLOR_MODE_TEXT[value] })),
+      current,
+      param: 'color',
+      store: setStoredColorMode,
+      action: 'Switching the colour range',
+    },
+    options.confirmLeave,
+  );
 }
 
 function createDebugSelect(options: AdvancedSettingsOptions): HTMLSelectElement {
@@ -173,7 +232,7 @@ function createDebugSelect(options: AdvancedSettingsOptions): HTMLSelectElement 
   return debugSelect;
 }
 
-/** The Settings panel's "Advanced" rows: rendering, audio backend, GPU, debug mode, screenshot. */
+/** The Settings panel's "Advanced" rows: rendering, audio backend, GPU, colour range, debug mode, screenshot. */
 export function createAdvancedSettings(options: AdvancedSettingsOptions): HTMLElement[] {
   const screenshotBtn = document.createElement('button');
   screenshotBtn.id = 'screenshotBtn';
@@ -183,11 +242,13 @@ export function createAdvancedSettings(options: AdvancedSettingsOptions): HTMLEl
   screenshotBtn.title = 'Capture canvas PNG (Ctrl+Shift+S)';
   screenshotBtn.addEventListener('click', () => options.onScreenshot());
 
+  const colorSelect = createColorSelect(options);
   return [
     settingsRow('Renderer', createRendererSelect(options)),
     settingsRow('Render scale', createScaleSelect(options)),
     settingsRow('Audio backend', createAudioSelect(options)),
     settingsRow('GPU power', createGpuPowerSelect(options)),
+    ...(colorSelect ? [settingsRow('Colour range', colorSelect)] : []),
     settingsRow('WebGL2 debug mode', createDebugSelect(options)),
     screenshotBtn,
   ];
