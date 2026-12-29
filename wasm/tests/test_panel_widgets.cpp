@@ -470,6 +470,52 @@ namespace
            !eq->handleMouseDown(cx + cw * 0.05f, cy + 4.0f));
    }
 
+   float luminance(const Color& c)
+   {
+      const auto linear = [](float v)
+      {
+         return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+      };
+      return 0.2126f * linear(c.r) + 0.7152f * linear(c.g) + 0.0722f * linear(c.b);
+   }
+
+   float contrastRatio(const Color& a, const Color& b)
+   {
+      const float high = std::max(luminance(a), luminance(b));
+      const float low = std::min(luminance(a), luminance(b));
+      return (high + 0.05f) / (low + 0.05f);
+   }
+
+   // #185: a row's text is on the module body, never on the fill, and reads at 4.5:1 in every theme.
+   void testPanelTextContrast()
+   {
+      RuntimeTheme theme;
+      for (int preset = 0; preset < static_cast<int>(ThemePreset::Count); ++preset)
+      {
+         theme.setPreset(static_cast<ThemePreset>(preset));
+         const Color& body = UITheme::kModuleBody;
+         const Color& canvas = UITheme::kCanvasBg;
+         const Color shown(body.r * body.a + canvas.r * (1.0f - body.a), body.g * body.a + canvas.g * (1.0f - body.a),
+                           body.b * body.a + canvas.b * (1.0f - body.a), 1.0f);
+         const float label = contrastRatio(UITheme::kTextPrimary, shown);
+         const float value = contrastRatio(UITheme::kTextValue, shown);
+         const float hint = contrastRatio(UITheme::kTextSecondary, shown);
+         printf("  theme %d contrast: label %.1f, value %.1f, hint %.1f\n", preset, label, value, hint);
+         TEST(("Panel text reads at 4.5:1 in theme " + std::to_string(preset)).c_str(),
+              label >= 4.5f && value >= 4.5f && hint >= 4.5f);
+      }
+      theme.setPreset(ThemePreset::Dark);
+
+      bool buttons = true;
+      for (int step = 0; step <= 100; ++step)
+      {
+         const float grey = static_cast<float>(step) / 100.0f;
+         const Color fill(grey, grey, grey, 1.0f);
+         buttons = buttons && contrastRatio(textOnFill(fill), fill) >= 4.5f;
+      }
+      TEST("Text on a button reads at 4.5:1 whatever its fill", buttons);
+   }
+
    /** The module of `type` on `canvas` (the persistent ones are there already). */
    int moduleOfType(ModuleCanvas& canvas, const std::string& type)
    {
@@ -597,5 +643,6 @@ void test_panel_widgets()
    testFilterCurveEditor();
    testAdsrEditor();
    testEqCurvePoints();
+   testPanelTextContrast();
    testEveryPanelMatchesItsRows();
 }
