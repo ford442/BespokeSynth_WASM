@@ -60,7 +60,7 @@ npm run build
      ├─ Load src/index.ts as entry
      ├─ Compile TypeScript via ts-loader (type errors fail the build)
      ├─ Copy wasm/dist → dist/wasm, src/audio/processors → dist/audio
-     ├─ Write index.html (scripts/html-shell-plugin.cjs)
+     ├─ Write index.html (scripts/html-shell-plugin.cjs), with preload links for the UI module (scripts/wasm-preloads.cjs)
      └─ Output dist/bundle.[hash].js
 ```
 

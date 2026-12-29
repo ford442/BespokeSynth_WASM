@@ -1,5 +1,6 @@
 const path = require('path');
 const HtmlShellPlugin = require('./scripts/html-shell-plugin.cjs');
+const { wasmPreloads } = require('./scripts/wasm-preloads.cjs');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const { execFileSync } = require('child_process');
 const { createHash } = require('crypto');
@@ -93,6 +94,8 @@ module.exports = (env, argv) => {
       new HtmlShellPlugin({
         template: path.resolve(__dirname, 'src/index.html'),
         values: {
+          // The same version as __BESPOKE_ASSET_VERSION__, which the loader puts on these addresses.
+          wasmPreloads: () => wasmPreloads(path.resolve(__dirname, 'wasm/dist'), assetVersion(argv.mode)),
           coiScript: coiServiceWorker ? '<script src="coi-serviceworker.js"></script>' : '',
           buildRevision: buildRevision(),
           buildDate: new Date().toISOString().slice(0, 10),

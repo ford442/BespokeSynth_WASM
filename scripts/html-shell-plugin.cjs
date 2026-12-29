@@ -11,8 +11,9 @@ const NAME = 'HtmlShellPlugin';
  */
 class HtmlShellPlugin {
   /**
-   * @param {{ template: string, values: Record<string, string> }} options `template` is an absolute
-   *   path; every value fills the placeholder of its name, as HTML.
+   * @param {{ template: string, values: Record<string, string | (() => string)> }} options `template`
+   *   is an absolute path; every value fills the placeholder of its name, as HTML. A function is
+   *   called on every build.
    */
   constructor({ template, values }) {
     this.template = template;
@@ -30,7 +31,10 @@ class HtmlShellPlugin {
         const filled = template
           .replace(/<!--[\s\S]*?-->/g, '')
           .replace(/\{\{(\w+)\}\}/g, (placeholder, name) => {
-            if (Object.hasOwn(this.values, name)) return this.values[name];
+            if (Object.hasOwn(this.values, name)) {
+              const value = this.values[name];
+              return typeof value === 'function' ? value() : value;
+            }
             unknown.add(placeholder);
             return placeholder;
           });
