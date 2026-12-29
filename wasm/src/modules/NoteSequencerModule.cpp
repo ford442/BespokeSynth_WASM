@@ -292,6 +292,21 @@ namespace bespoke
          SliderPanelModule::handleMouseUp();
       }
 
+      bool NoteSequencerModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         char kind = 0;
+         const int step = stepControl(name, kind);
+         if (step < 0 || step >= stepCount())
+            return false;
+         x = kSidePad + static_cast<float>(step) * kCellWidth;
+         w = kCellWidth;
+         const float velocityTop = kGridHeight + kLaneGap;
+         const float lengthTop = velocityTop + kVelocityLaneHeight + kLaneGap;
+         y = gridTop() + (kind == 't' ? 0.0f : (kind == 'v' ? velocityTop : lengthTop));
+         h = kind == 't' ? kGridHeight : (kind == 'v' ? kVelocityLaneHeight : kLengthLaneHeight);
+         return true;
+      }
+
       std::string NoteSequencerModule::controlNameAt(float worldX, float worldY) const
       {
          const Hit hit = hitAt(worldX, worldY);

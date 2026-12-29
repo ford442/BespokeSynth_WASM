@@ -423,6 +423,121 @@ namespace
       }
       TEST("A playing envelope shows its position on the shape", dot && live.count("circle") == recorder.count("circle") + 1);
    }
+
+   /** The module of `type` on `canvas` (the persistent ones are there already). */
+   int moduleOfType(ModuleCanvas& canvas, const std::string& type)
+   {
+      if (type == "transport")
+         return canvas.getTransport()->getId();
+      if (type == "scale")
+         return canvas.getScale()->getId();
+      return canvas.createModule(type, 400.0f, 100.0f);
+   }
+
+   // #185: for every module type, controlRect is the row as drawn, a slider's name and value are
+   // above its track, and a modulation mark stays inside the control's rect.
+   void testEveryPanelMatchesItsRows()
+   {
+      constexpr float kTop = 40.0f; // the canvas title bar at view (0, 0, 1)
+      std::string badRow, badText, badName, badMark;
+      int panels = 0, marks = 0;
+      for (const auto& info : WasmModuleAdapterRegistry::instance().registeredTypes())
+      {
+         ModuleCanvas canvas;
+         canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+         const int lfo = canvas.createModule("lfo", 0.0f, 100.0f);
+         const int id = moduleOfType(canvas, info.type);
+         SliderPanelModule* panel = panelOf(canvas, id);
+         if (!panel)
+         {
+            if (info.type != "comment" && info.type != "script")
+               badRow = info.type + " is not a slider panel";
+            continue;
+         }
+         ++panels;
+
+         RecordingRenderer drawn;
+         panel->render(drawn, 0.0f, 0.0f, 1.0f);
+         for (const auto& cell : panel->cells())
+         {
+            const float x = panel->getX() + cell.x;
+            const float y = panel->getY() + cell.y;
+            const std::string name = panel->controlNameAt(x + cell.w * 0.5f, y + cell.h * 0.5f);
+            float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+            float tx = 0.0f, ty = 0.0f, tw = 0.0f, th = 0.0f;
+            const bool same = !name.empty() && panel->controlRect(name, rx, ry, rw, rh) && rx == x && ry == y &&
+                              rw == cell.w && rh == cell.h && panel->controlTrack(name, tx, ty, tw, th) &&
+                              tx >= x - 0.01f && ty >= y - 0.01f && tx + tw <= x + cell.w + 0.01f &&
+                              ty + th <= y + cell.h + 0.01f;
+            if (!same || y + cell.h > panel->getY() + panel->getHeight() ||
+                x + cell.w > panel->getX() + panel->getWidth())
+               badRow = info.type + " " + name;
+            if (cell.widget != ParamWidget::Slider && cell.widget != ParamWidget::Selector)
+               continue;
+            // The row's text is all above the track, so neither the fill nor the thumb covers it.
+            int texts = 0;
+            for (const auto& call : drawn.calls)
+            {
+               if (call.op != "text" || call.x < x - 0.5f || call.x > x + cell.w || call.y < y || call.y > y + cell.h)
+                  continue;
+               ++texts;
+               if (call.y > y + SliderPanelModule::kTrackTop)
+                  badText = info.type + " " + name;
+            }
+            if (texts != 2)
+               badText = info.type + " " + name + " draws " + std::to_string(texts) + " texts";
+         }
+
+         // Every name the pointer can find has a rect; a control without a row is under the point.
+         for (float py = panel->getY() + Module::kTitleBarHeight; py < panel->getY() + panel->getHeight(); py += 3.0f)
+         {
+            for (float px = panel->getX() + 1.0f; px < panel->getX() + panel->getWidth(); px += 3.0f)
+            {
+               const std::string name = panel->controlNameAt(px, py);
+               if (name.empty())
+                  continue;
+               float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+               bool isRow = false;
+               for (const auto& cell : panel->cells())
+                  isRow = isRow || panel->controlNameAt(panel->getX() + cell.x + cell.w * 0.5f,
+                                                        panel->getY() + cell.y + cell.h * 0.5f) == name;
+               if (!panel->controlRect(name, rx, ry, rw, rh) ||
+                   (!isRow && (px < rx - 1.0f || px > rx + rw + 1.0f || py < ry - 1.0f || py > ry + rh + 1.0f)))
+                  badName = info.type + " " + name;
+            }
+         }
+
+         // A modulation cable onto each control in turn: the range bar and the set-value tick.
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(info.type);
+         for (const ParamDescriptor& param : adapter->paramTable())
+         {
+            float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+            if (!panel->controlRect(param.name, rx, ry, rw, rh) || !canvas.connectModulation(lfo, 0, id, param.name, 0.5f))
+               continue;
+            RecordingRenderer recorder;
+            canvas.render(recorder, 1600, 1200);
+            for (size_t i = 0; i + 1 < recorder.calls.size(); ++i)
+            {
+               const auto& call = recorder.calls[i];
+               const Color& c = recorder.calls[i + 1].color;
+               const bool range = std::fabs(c.r - 0.5f) < 0.01f && std::fabs(c.g - 0.9f) < 0.01f && std::fabs(c.b - 0.4f) < 0.01f;
+               if (call.op != "rect" || recorder.calls[i + 1].op != "fill" || !range)
+                  continue;
+               ++marks;
+               if (call.x < rx - 0.5f || call.x + call.w > rx + rw + 1.5f || call.y < ry + kTop - 0.5f ||
+                   call.y + call.h > ry + rh + kTop + 0.5f)
+                  badMark = info.type + " " + param.name;
+            }
+            canvas.undo();
+         }
+      }
+      const int types = static_cast<int>(WasmModuleAdapterRegistry::instance().registeredTypes().size());
+      TEST("Every control module is a slider panel", panels == types - 2); // comment and script are text
+      TEST(("controlRect is the drawn row " + badRow).c_str(), badRow.empty());
+      TEST(("A row's name and value sit above its track " + badText).c_str(), badText.empty());
+      TEST(("Every control under the pointer has a rect " + badName).c_str(), badName.empty());
+      TEST(("A modulation mark stays inside its control " + badMark).c_str(), badMark.empty() && marks > 100);
+   }
 }
 
 void test_panel_widgets()
@@ -435,4 +550,5 @@ void test_panel_widgets()
    testTitleIsCentred();
    testFilterCurveEditor();
    testAdsrEditor();
+   testEveryPanelMatchesItsRows();
 }

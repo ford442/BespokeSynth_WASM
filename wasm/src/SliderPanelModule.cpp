@@ -22,6 +22,19 @@ namespace bespoke
 
       namespace
       {
+         /** A row's text line: the label on the left (cut to fit), the value on the right. */
+         void drawRowText(Renderer2D& renderer, float x, float y, float w, const char* label, const char* value, float scale)
+         {
+            const float font = UITheme::kValueFontSize * scale;
+            const float baseline = textBaselineCentered(y + SliderPanelModule::kTextHeight * 0.5f * scale, font);
+            renderer.fontSize(font);
+            const float valueW = renderer.textWidth(value);
+            char fitted[64];
+            truncateWithEllipsis(renderer, label, w - valueW - UITheme::kSpaceSm * scale, fitted, sizeof(fitted));
+            drawText(renderer, x, baseline, fitted, UITheme::kTextPrimary, font);
+            drawText(renderer, x + w - valueW, baseline, value, UITheme::kTextValue, font);
+         }
+
          /** The descriptor's widget; Auto makes a two-way Bool a Toggle (the panel resolves the rest). */
          ParamWidget widgetFor(const ParamDescriptor& param)
          {
@@ -44,6 +57,7 @@ namespace bespoke
             spec.format = row.format;
             spec.choices = row.choices;
             spec.logarithmic = row.logarithmic;
+            spec.newColumn = row.newColumn;
             if (const ParamDescriptor* param = findParam(params, row.name))
             {
                spec.minValue = param->minValue;
@@ -119,6 +133,40 @@ namespace bespoke
          return specs;
       }
 
+      void truncateIntegers(std::vector<SliderSpec>& specs, ParamTable params)
+      {
+         for (SliderSpec& spec : specs)
+         {
+            const ParamDescriptor* param = findParam(params, spec.name);
+            spec.truncates = param && param->kind == ParamKind::Int;
+         }
+      }
+
+      ParamTable paramsOfType(const char* type)
+      {
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(type);
+         return adapter ? adapter->paramTable() : ParamTable{};
+      }
+
+      std::vector<SliderSpec> slidersForType(const char* type, std::initializer_list<SliderUi> ui)
+      {
+         const ParamTable params = paramsOfType(type);
+         std::vector<SliderSpec> specs = slidersFromParams(params, ui);
+         truncateIntegers(specs, params);
+         return specs;
+      }
+
+      Color textOnFill(const Color& fill)
+      {
+         const auto linear = [](float c)
+         {
+            return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+         };
+         const float luminance = 0.2126f * linear(fill.r) + 0.7152f * linear(fill.g) + 0.0722f * linear(fill.b);
+         // Contrast with black is (L + 0.05) / 0.05, with white 1.05 / (L + 0.05): equal near 0.179.
+         return luminance > 0.179f ? Color(0.0f, 0.0f, 0.0f, 1.0f) : Color(1.0f, 1.0f, 1.0f, 1.0f);
+      }
+
       SliderPanelModule::SliderPanelModule(int id,
                                            const std::string& type,
                                            const std::string& name,
@@ -143,10 +191,26 @@ namespace bespoke
          return kTitleBarHeight + 6.0f + static_cast<float>(portRows) * kPortStep + mHeaderHeight;
       }
 
+      uint64_t SliderPanelModule::shownMask() const
+      {
+         uint64_t mask = 0;
+         for (size_t row = 0; row < mSpecs.size() && row < 64; ++row)
+         {
+            if (rowShown(static_cast<int>(row)))
+               mask |= uint64_t{ 1 } << row;
+         }
+         return mask;
+      }
+
+      void SliderPanelModule::relayoutIfShownChanged()
+      {
+         if (shownMask() != mShownMask)
+            layoutCells();
+      }
+
       void SliderPanelModule::layoutCells()
       {
          mCells.clear();
-         const float contentW = std::max(1.0f, mWidth - 2.0f * kSidePad);
          const auto widgetOf = [&](size_t row)
          {
             const SliderSpec& spec = mSpecs[row];
@@ -157,6 +221,24 @@ namespace bespoke
                return ParamWidget::Slider;
             return spec.widget;
          };
+         const auto isRow = [&](size_t row)
+         {
+            const ParamWidget widget = widgetOf(row);
+            return widget != ParamWidget::Knob && widget != ParamWidget::XY;
+         };
+         const auto shown = [&](size_t row)
+         {
+            return rowShown(static_cast<int>(row));
+         };
+         // Columns are decided on every row, shown or not, so a row never changes column.
+         int rows = 0;
+         for (size_t row = 0; row < mSpecs.size(); ++row)
+            rows += isRow(row) ? 1 : 0;
+         const bool twoColumns = rows > kMaxSingleColumnRows;
+         if (twoColumns)
+            mWidth = std::max(mWidth, kTwoColumnWidth);
+         const float contentW = std::max(1.0f, mWidth - 2.0f * kSidePad);
+
          float y = slidersTop();
          size_t row = 0;
          while (row < mSpecs.size())
@@ -165,16 +247,21 @@ namespace bespoke
             if (widget == ParamWidget::Knob)
             {
                // A run of knobs fills a grid, as many columns as fit.
-               size_t end = row;
-               while (end < mSpecs.size() && widgetOf(end) == ParamWidget::Knob)
-                  ++end;
-               const int count = static_cast<int>(end - row);
+               std::vector<int> knobs;
+               for (; row < mSpecs.size() && widgetOf(row) == ParamWidget::Knob; ++row)
+               {
+                  if (shown(row))
+                     knobs.push_back(static_cast<int>(row));
+               }
+               const int count = static_cast<int>(knobs.size());
+               if (count == 0)
+                  continue;
                const int columns = std::max(1, std::min(count, static_cast<int>(contentW / kKnobCellMinWidth)));
                const float cellW = contentW / static_cast<float>(columns);
                for (int i = 0; i < count; ++i)
                {
                   Cell cell;
-                  cell.spec = static_cast<int>(row) + i;
+                  cell.spec = knobs[static_cast<size_t>(i)];
                   cell.widget = ParamWidget::Knob;
                   cell.x = kSidePad + static_cast<float>(i % columns) * cellW;
                   cell.y = y + static_cast<float>(i / columns) * kKnobCellHeight;
@@ -183,33 +270,60 @@ namespace bespoke
                   mCells.push_back(cell);
                }
                y += static_cast<float>((count + columns - 1) / columns) * kKnobCellHeight + UITheme::kSpaceXs;
-               row = end;
                continue;
             }
-            Cell cell;
-            cell.spec = static_cast<int>(row);
-            cell.widget = widget;
-            cell.x = kSidePad;
-            cell.y = y;
             if (widget == ParamWidget::XY)
             {
-               const float size = std::min(contentW, kXYPadMaxSize);
-               cell.specY = static_cast<int>(row) + 1;
-               cell.x = kSidePad + (contentW - size) * 0.5f;
-               cell.w = size;
-               cell.h = size;
-               y += size + kXYCaptionHeight + UITheme::kSpaceSm;
+               if (shown(row))
+               {
+                  const float size = std::min(contentW, kXYPadMaxSize);
+                  Cell cell;
+                  cell.spec = static_cast<int>(row);
+                  cell.specY = static_cast<int>(row) + 1;
+                  cell.widget = widget;
+                  cell.x = kSidePad + (contentW - size) * 0.5f;
+                  cell.y = y;
+                  cell.w = size;
+                  cell.h = size;
+                  mCells.push_back(cell);
+                  y += size + kXYCaptionHeight + UITheme::kSpaceSm;
+               }
                row += 2;
+               continue;
             }
-            else
+            // A run of rows: one column, or filled down the left column and then the right.
+            size_t end = row;
+            while (end < mSpecs.size() && isRow(end))
+               ++end;
+            const size_t run = end - row;
+            const bool split = twoColumns && run > 1;
+            size_t leftCount = split ? (run + 1) / 2 : run;
+            for (size_t i = 1; split && i < run; ++i)
             {
-               cell.w = contentW;
-               cell.h = kRowHeight;
-               y += kRowStep;
-               row += 1;
+               if (mSpecs[row + i].newColumn)
+                  leftCount = i;
             }
-            mCells.push_back(cell);
+            const float columnW = split ? (contentW - kColumnGap) * 0.5f : contentW;
+            float columnY[2] = { y, y };
+            for (size_t i = 0; i < run; ++i)
+            {
+               if (!shown(row + i))
+                  continue;
+               const int column = i < leftCount ? 0 : 1;
+               Cell cell;
+               cell.spec = static_cast<int>(row + i);
+               cell.widget = widgetOf(row + i);
+               cell.x = kSidePad + static_cast<float>(column) * (columnW + kColumnGap);
+               cell.y = columnY[column];
+               cell.w = columnW;
+               cell.h = kRowHeight;
+               columnY[column] += kRowStep;
+               mCells.push_back(cell);
+            }
+            y = std::max(columnY[0], columnY[1]);
+            row = end;
          }
+         mShownMask = shownMask();
          setSize(mWidth, y + 4.0f);
       }
 
@@ -247,22 +361,68 @@ namespace bespoke
          return row >= 0 ? std::string(mSpecs[static_cast<size_t>(row)].name) : std::string();
       }
 
-      bool SliderPanelModule::controlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      int SliderPanelModule::rowOf(const std::string& name) const
       {
          for (size_t row = 0; row < mSpecs.size(); ++row)
          {
-            if (name != mSpecs[row].name)
-               continue;
-            const Cell* cell = cellOf(static_cast<int>(row));
-            if (!cell)
-               return false;
+            if (name == mSpecs[row].name)
+               return static_cast<int>(row);
+         }
+         return -1;
+      }
+
+      bool SliderPanelModule::controlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         const int row = rowOf(name);
+         if (const Cell* cell = row >= 0 ? cellOf(row) : nullptr)
+         {
             x = mX + cell->x;
             y = mY + cell->y;
             w = cell->w;
             h = cell->h;
             return true;
          }
-         return false;
+         if (!headerControlRect(name, x, y, w, h))
+            return false;
+         x += mX;
+         y += mY;
+         return true;
+      }
+
+      void SliderPanelModule::switchRect(const Cell& cell, float& x, float& y, float& w, float& h)
+      {
+         w = kSwitchWidth;
+         h = kSwitchHeight;
+         x = cell.x + cell.w - w;
+         y = cell.y + (cell.h - h) * 0.5f;
+      }
+
+      bool SliderPanelModule::controlTrack(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         const int row = rowOf(name);
+         const Cell* cell = row >= 0 ? cellOf(row) : nullptr;
+         if (!cell || (cell->widget != ParamWidget::Slider && cell->widget != ParamWidget::Selector))
+            return controlRect(name, x, y, w, h);
+         x = mX + cell->x;
+         y = mY + cell->y + kTrackTop;
+         w = cell->w;
+         h = kTrackHeight;
+         return true;
+      }
+
+      float SliderPanelModule::controlPosition(const std::string& name, float value) const
+      {
+         const int row = rowOf(name);
+         const Cell* cell = row >= 0 ? cellOf(row) : nullptr;
+         if (!cell)
+            return -1.0f;
+         if (cell->widget != ParamWidget::Selector)
+            return positionOf(row, value);
+         // The middle of the segment the value picks.
+         const SliderSpec& spec = mSpecs[static_cast<size_t>(row)];
+         const float steps = std::floor(spec.maxValue - spec.minValue) + 1.0f;
+         const float index = std::max(0.0f, std::min(steps - 1.0f, std::round(value - spec.minValue)));
+         return (index + 0.5f) / std::max(1.0f, steps);
       }
 
       bool SliderPanelModule::controlKnob(const std::string& name, float& cx, float& cy, float& radius) const
@@ -295,8 +455,13 @@ namespace bespoke
       float SliderPanelModule::snap(int row, float value) const
       {
          const SliderSpec& spec = mSpecs[static_cast<size_t>(row)];
+         if (!std::isfinite(value))
+            value = spec.defaultValue;
          value = std::max(spec.minValue, std::min(spec.maxValue, value));
-         if (spec.format == SliderFormat::Integer || spec.format == SliderFormat::Choice)
+         if (spec.truncates)
+            value = std::trunc(value);
+         else if (spec.format == SliderFormat::Integer || spec.format == SliderFormat::Choice ||
+                  spec.widget == ParamWidget::Toggle)
             value = std::round(value);
          return value;
       }
@@ -394,6 +559,21 @@ namespace bespoke
                   snprintf(buf, len, "%c%d", amount < 0 ? 'L' : 'R', std::abs(amount));
                break;
             }
+            case SliderFormat::GainDb:
+               formatGainDb(value, buf, len);
+               break;
+            case SliderFormat::Seconds:
+               snprintf(buf, len, "%.0f ms", value * 1000.0f);
+               break;
+            case SliderFormat::HertzFine:
+               snprintf(buf, len, "%.2f Hz", value);
+               break;
+            case SliderFormat::Cents:
+               snprintf(buf, len, "%.0f ct", value);
+               break;
+            case SliderFormat::Bpm:
+               snprintf(buf, len, "%.1f", value);
+               break;
             case SliderFormat::Choice:
             {
                const int index = static_cast<int>(std::lround(value));
@@ -420,7 +600,7 @@ namespace bespoke
 
          // While it plays, a module with a cycle (an envelope's stages) shows where it is: a mark
          // moving along a hairline under the title bar.
-         if (mLivePhase >= 0.0f)
+         if (mLivePhase >= 0.0f && showsPhaseStrip())
          {
             const float stripY = screenY + (kTitleBarHeight + 2.5f) * scale;
             const float stripX = screenX + kSidePad * scale;
@@ -462,12 +642,19 @@ namespace bespoke
                case ParamWidget::Toggle:
                {
                   const bool on = mValues[static_cast<size_t>(cell.spec)] >= 0.5f;
-                  const float switchW = 26.0f * scale;
+                  float sx = 0.0f, sy = 0.0f, sw = 0.0f, sh = 0.0f;
+                  switchRect(cell, sx, sy, sw, sh);
+                  const float switchX = screenX + sx * scale;
                   renderer.fillColor(on ? UITheme::kSliderFill : UITheme::kSliderTrack);
-                  painter.drawToggle(x + w - switchW, y + 1.0f * scale, switchW, h - 2.0f * scale, on);
-                  snprintf(line, sizeof(line), "%s %s", spec.label, valueText);
-                  drawText(renderer, x + 4.0f * scale, textBaselineCentered(y + h * 0.5f, font), line,
-                           UITheme::kTextPrimary, font);
+                  painter.drawToggle(switchX, screenY + sy * scale, sw * scale, sh * scale, on);
+                  renderer.fontSize(font);
+                  const char* state = on ? "On" : "Off";
+                  const float stateW = renderer.textWidth(state);
+                  const float stateX = switchX - stateW - UITheme::kSpaceXs * scale;
+                  const float baseline = textBaselineCentered(y + h * 0.5f, font);
+                  drawText(renderer, stateX, baseline, state, UITheme::kTextValue, font);
+                  truncateWithEllipsis(renderer, spec.label, stateX - x - UITheme::kSpaceXs * scale, line, sizeof(line));
+                  drawText(renderer, x, baseline, line, UITheme::kTextPrimary, font);
                   break;
                }
                case ParamWidget::Selector:
@@ -476,22 +663,22 @@ namespace bespoke
                   const float steps = std::floor(spec.maxValue - spec.minValue) + 1.0f;
                   const float index = std::round(mValues[static_cast<size_t>(cell.spec)] - spec.minValue);
                   const float segment = w / std::max(1.0f, steps);
+                  const float trackY = y + kTrackTop * scale;
+                  const float trackH = kTrackHeight * scale;
                   renderer.fillColor(UITheme::kSliderTrack);
-                  renderer.roundedRect(x, y, w, h, 3.0f * scale);
+                  renderer.roundedRect(x, trackY, w, trackH, 2.0f * scale);
                   renderer.fill();
                   renderer.fillColor(UITheme::kSliderFill);
-                  renderer.roundedRect(x + index * segment, y, segment, h, 3.0f * scale);
+                  renderer.roundedRect(x + index * segment, trackY, segment, trackH, 2.0f * scale);
                   renderer.fill();
                   if (segment >= 6.0f * scale)
                   {
                      renderer.strokeColor(UITheme::kModuleBody);
                      renderer.strokeWidth(1.0f);
                      for (float step = 1.0f; step < steps; step += 1.0f)
-                        renderer.line(x + step * segment, y + 2.0f * scale, x + step * segment, y + h - 2.0f * scale);
+                        renderer.line(x + step * segment, trackY, x + step * segment, trackY + trackH);
                   }
-                  snprintf(line, sizeof(line), "%s %s", spec.label, valueText);
-                  drawText(renderer, x + 4.0f * scale, textBaselineCentered(y + h * 0.5f, font), line,
-                           UITheme::kTextPrimary, font);
+                  drawRowText(renderer, x, y, w, spec.label, valueText, scale);
                   break;
                }
                case ParamWidget::XY:
@@ -515,13 +702,13 @@ namespace bespoke
                   break;
                }
                default:
-                  painter.drawSlider(x, y, w, h, t, UITheme::kSliderTrack, UITheme::kSliderFill);
-                  snprintf(line, sizeof(line), "%s %s", spec.label, valueText);
-                  drawText(renderer, x + 4.0f * scale, textBaselineCentered(y + h * 0.5f, font), line,
-                           UITheme::kTextPrimary, font);
+                  painter.drawSlider(x, y + kTrackTop * scale, w, kTrackHeight * scale, t, UITheme::kSliderTrack,
+                                     UITheme::kSliderFill);
+                  drawRowText(renderer, x, y, w, spec.label, valueText, scale);
                   break;
             }
          }
+         renderHeaderArea(renderer, offsetX, offsetY, scale);
       }
 
       void SliderPanelModule::setControlValue(const std::string& name, float value)
@@ -531,6 +718,7 @@ namespace bespoke
             if (name == mSpecs[row].name)
             {
                mValues[row] = snap(static_cast<int>(row), value);
+               relayoutIfShownChanged();
                return;
             }
          }
@@ -558,6 +746,7 @@ namespace bespoke
             mValues[static_cast<size_t>(cell->spec)] = mValues[static_cast<size_t>(cell->spec)] >= 0.5f ? 0.0f : 1.0f;
          else if (cell->widget != ParamWidget::Knob) // a knob waits for the drag: a click must not move it
             setFromPointer(cell->spec, worldX, worldY);
+         relayoutIfShownChanged(); // `cell` is stale after this
          return true;
       }
 
@@ -568,6 +757,7 @@ namespace bespoke
          if (mDragRow < 0)
             return false;
          setFromPointer(mDragRow, worldX, worldY);
+         relayoutIfShownChanged();
          return true;
       }
 

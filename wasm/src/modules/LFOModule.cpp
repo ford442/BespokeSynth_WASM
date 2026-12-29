@@ -1,5 +1,5 @@
 /**
- * BespokeSynth WASM
+ * BespokeSynth WASM - LFO canvas module
  *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
@@ -8,105 +8,83 @@
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
-#include "BespokeWasm/WasmParams.h"
-#include <cmath>
-#include <cstdio>
+#include <algorithm>
 
 namespace bespoke
 {
    namespace wasm
    {
-      LFOModule::LFOModule(int id)
-      : Module(id, "lfo", "LFO", ModuleCategory::Modulator)
+      namespace
       {
-         setSize(130, 100);
+         constexpr float kWaveHeight = 30.0f;
+         constexpr float kHeaderHeight = kWaveHeight + 4.0f;
       }
 
-      void LFOModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      LFOModule::LFOModule(int id)
+      : SliderPanelModule(id, "lfo", "LFO", ModuleCategory::Modulator,
+                          slidersForType("lfo",
+                                         {
+                                         { "rate", "Rate", SliderFormat::HertzFine, {}, true },
+                                         { "depth", "Depth", SliderFormat::Percent },
+                                         { "shape", "Shape", SliderFormat::Choice, { "Sine", "Triangle", "Saw", "Square" } },
+                                         }),
+                          140.0f, kHeaderHeight)
       {
-         Module::render(renderer, offsetX, offsetY, scale);
+      }
 
-         float screenX = (mX + offsetX) * scale;
-         float screenY = (mY + offsetY) * scale;
+      void LFOModule::waveRect(float& x, float& y, float& w, float& h) const
+      {
+         x = mX + kSidePad;
+         y = mY + headerTop();
+         w = headerWidth();
+         h = kWaveHeight;
+      }
 
-         const float contentTop = screenY + (kTitleBarHeight + 14) * scale;
-         const float valueFont = UITheme::kValueFontSize * scale;
-         const float labelFont = UITheme::kLabelFontSize * scale;
-         const float lineFont = std::max(valueFont, labelFont);
-         const float lineH = textLineSpacing(lineFont, scale);
-         const float textX = screenX + 10 * scale;
+      void LFOModule::renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      {
+         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+         waveRect(x, y, w, h);
+         const float wfX = (x + offsetX) * scale;
+         const float wfY = (y + offsetY) * scale;
+         const float wfW = w * scale;
+         const float wfH = h * scale;
+         renderer.fillColor(UITheme::kBgTrack);
+         renderer.roundedRect(wfX, wfY, wfW, wfH, 2.0f * scale);
+         renderer.fill();
 
-         const char* shapeNames[] = { "Sine", "Triangle", "Saw", "Square" };
-
-         char rateText[32];
-         snprintf(rateText, sizeof(rateText), "Rate %.2f Hz", mRate);
-         drawText(renderer, textX, textBaselineForLine(contentTop, 0, lineFont, scale),
-                  rateText, UITheme::kTextValue, valueFont);
-
-         char depthText[32];
-         snprintf(depthText, sizeof(depthText), "Depth %.0f%%", mDepth * 100.0f);
-         drawText(renderer, textX, textBaselineForLine(contentTop, 1, lineFont, scale),
-                  depthText, UITheme::kTextSecondary, valueFont);
-
-         drawText(renderer, textX, textBaselineForLine(contentTop, 2, lineFont, scale),
-                  shapeNames[mShape % 4], UITheme::kTextPrimary, labelFont);
-
-         // Draw LFO waveform
-         float wfX = screenX + 10 * scale;
-         float wfY = contentTop + lineH * 3.0f;
-         float wfW = 80 * scale;
-         float wfH = 30 * scale;
-
-         renderer.strokeColor(Color(0.7f, 0.7f, 0.2f, 0.9f));
+         const int shape = static_cast<int>(getControlValue("shape"));
+         const float depth = getControlValue("depth");
+         const float mid = wfY + wfH * 0.5f;
+         const float amplitude = wfH * 0.4f * depth;
+         renderer.strokeColor(UITheme::kAccentAmber);
          renderer.strokeWidth(1.5f * scale);
-         for (int i = 0; i < 20; i++)
+         constexpr int kPieces = 32;
+         for (int i = 0; i < kPieces; ++i)
          {
-            float t1 = (float)i / 20.0f;
-            float t2 = (float)(i + 1) / 20.0f;
-            float y1 = waveformSample(mShape, t1) * 0.5f * mDepth;
-            float y2 = waveformSample(mShape, t2) * 0.5f * mDepth;
-            renderer.line(wfX + t1 * wfW, wfY + wfH * 0.5f - y1 * wfH,
-                          wfX + t2 * wfW, wfY + wfH * 0.5f - y2 * wfH);
+            const float t1 = static_cast<float>(i) / kPieces;
+            const float t2 = static_cast<float>(i + 1) / kPieces;
+            renderer.line(wfX + t1 * wfW, mid - waveformSample(shape, t1) * amplitude,
+                          wfX + t2 * wfW, mid - waveformSample(shape, t2) * amplitude);
          }
          // While it plays: a dot riding the wave at the LFO's phase.
          if (mLivePhase >= 0.0f)
          {
             const float phase = std::min(mLivePhase, 1.0f);
-            const float y = waveformSample(mShape, phase) * 0.5f * mDepth;
             renderer.fillColor(UITheme::kTextPrimary);
-            renderer.circle(wfX + phase * wfW, wfY + wfH * 0.5f - y * wfH, std::max(1.5f, 3.0f * scale));
+            renderer.circle(wfX + phase * wfW, mid - waveformSample(shape, phase) * amplitude, std::max(1.5f, 3.0f * scale));
             renderer.fill();
          }
       }
 
       std::string LFOModule::controlNameAt(float worldX, float worldY) const
       {
-         // The waveform drawn under the shape line is the shape too.
-         return textLineControlAt(worldX, worldY, kTitleBarHeight + 14.0f,
-                                  std::max(UITheme::kValueFontSize, UITheme::kLabelFontSize),
-                                  { "rate", "depth", "shape" });
+         // The wave is the shape's picture.
+         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+         waveRect(x, y, w, h);
+         if (worldX >= x && worldX <= x + w && worldY >= y && worldY <= y + h)
+            return "shape";
+         return SliderPanelModule::controlNameAt(worldX, worldY);
       }
 
-      void LFOModule::setControlValue(const std::string& name, float value)
-      {
-         if (name == "rate")
-            mRate = value;
-         else if (name == "depth")
-            mDepth = value;
-         else if (name == "shape")
-            mShape = choiceIndex(value, 4);
-      }
-
-      float LFOModule::getControlValue(const std::string& name) const
-      {
-         if (name == "rate")
-            return mRate;
-         if (name == "depth")
-            return mDepth;
-         if (name == "shape")
-            return static_cast<float>(mShape);
-         return 0.0f;
-      }
-
-   }
-}
+   } // namespace wasm
+} // namespace bespoke

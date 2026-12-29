@@ -664,9 +664,10 @@ namespace
       RecordingRenderer drawn;
       canvas.render(drawn, 1000, 700);
       const auto* bar = modBar(drawn);
-      // Cutoff 1000 Hz +- 25% of 20..20000: the bar runs from the bottom of the slider to ~30%.
+      // Cutoff 1000 Hz +- 25% of 20..20000: from the bottom of the slider to 5995 Hz on its
+      // logarithmic scale.
       TEST("A modulated control shows its range", bar && std::fabs(bar->x - cx) < 1.0f &&
-                                                  std::fabs(bar->w / cw - 0.2995f) < 0.01f);
+                                                  std::fabs(bar->w / cw - 0.8256f) < 0.01f);
 
       // Alt-drag a quarter of the control to the right: depth 0.25 -> 0.5, one undo step.
       canvas.onMouseDown(targetX, targetY, 0, 2);

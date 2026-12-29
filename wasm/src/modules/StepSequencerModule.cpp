@@ -1,22 +1,38 @@
 /**
  * BespokeSynth WASM - Step sequencer canvas UI
+ *
+ * Copyright (C) 2024
+ * Licensed under GNU GPL v3
  */
 
 #include "BespokeWasm/modules/WasmModules.h"
-#include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
 #include <algorithm>
-#include <cmath>
-#include <cstdio>
 
 namespace bespoke
 {
    namespace wasm
    {
-      StepSequencerModule::StepSequencerModule(int id)
-      : Module(id, "stepsequencer", "Step Sequencer", ModuleCategory::Pulse)
+      namespace
       {
-         setSize(220, 92);
+         constexpr int kColumns = 8;
+         constexpr float kGap = 2.0f;
+         constexpr float kWidth = 170.0f;
+         constexpr float kCell = (kWidth - 2.0f * SliderPanelModule::kSidePad - (kColumns - 1) * kGap) / kColumns;
+         constexpr float kGridHeight = 2.0f * kCell + kGap;
+         constexpr float kHeaderHeight = kGridHeight + 4.0f;
+      }
+
+      StepSequencerModule::StepSequencerModule(int id)
+      : SliderPanelModule(id, "stepsequencer", "Step Sequencer", ModuleCategory::Pulse,
+                          slidersForType("stepsequencer",
+                                         {
+                                         { "steps", "Steps", SliderFormat::Integer },
+                                         { "pitch", "Pitch", SliderFormat::Integer },
+                                         { "gate", "Gate", SliderFormat::Percent },
+                                         }),
+                          kWidth, kHeaderHeight)
+      {
       }
 
       bool StepSequencerModule::isStepActive(int step) const
@@ -36,113 +52,99 @@ namespace bespoke
             mPatternMask &= ~(1 << step);
       }
 
-      void StepSequencerModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      void StepSequencerModule::stepRect(int step, float& x, float& y, float& size) const
       {
-         Module::render(renderer, offsetX, offsetY, scale);
+         x = kSidePad + static_cast<float>(step % kColumns) * (kCell + kGap);
+         y = headerTop() + static_cast<float>(step / kColumns) * (kCell + kGap);
+         size = kCell;
+      }
 
-         const float screenX = (mX + offsetX) * scale;
-         const float screenY = (mY + offsetY) * scale;
-         const float contentTop = screenY + (kTitleBarHeight + 8) * scale;
-         const float textX = screenX + 8 * scale;
-         const float valueFont = UITheme::kValueFontSize * scale;
-
-         char header[48];
-         snprintf(header, sizeof(header), "Pitch %d  Gate %.0f%%", mPitch, mGate * 100.0f);
-         drawText(renderer, textX, textBaselineFromTop(contentTop, valueFont),
-                  header, UITheme::kTextSecondary, valueFont);
-
-         const float gridTop = contentTop + textLineSpacing(valueFont, scale) + 2 * scale;
-         const float cell = 11.0f * scale;
-         const float gap = 2.0f * scale;
-         for (int i = 0; i < mSteps; ++i)
+      void StepSequencerModule::renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      {
+         const int steps = static_cast<int>(getControlValue("steps"));
+         const auto draw = [&](int step, float grow)
          {
-            const float cx = textX + (i % 8) * (cell + gap);
-            const float cy = gridTop + static_cast<float>(i / 8) * (cell + gap);
-            const bool on = isStepActive(i);
-            const bool beat = (i % 4) == 0;
-            if (on)
-               renderer.fillColor(Color(0.95f, 0.45f, 0.35f, 1.0f));
-            else
-               renderer.fillColor(beat ? Color(0.28f, 0.28f, 0.32f, 1.0f)
-                                       : Color(0.18f, 0.18f, 0.20f, 1.0f));
-            renderer.roundedRect(cx, cy, cell, cell, 2.0f * scale);
+            float x = 0.0f, y = 0.0f, size = 0.0f;
+            stepRect(step, x, y, size);
+            renderer.roundedRect((mX + offsetX + x - grow) * scale, (mY + offsetY + y - grow) * scale,
+                                 (size + 2.0f * grow) * scale, (size + 2.0f * grow) * scale, (2.0f + grow) * scale);
+         };
+         for (int i = 0; i < steps; ++i)
+         {
+            renderer.fillColor(isStepActive(i) ? UITheme::kSliderFill
+                                               : ((i % 4) == 0 ? UITheme::kKnobBg : UITheme::kBgTrack));
+            draw(i, 0.0f);
             renderer.fill();
          }
          // While it plays: the step that sounds now.
-         if (mLivePhase >= 0.0f && mSteps > 0)
+         if (mLivePhase >= 0.0f && steps > 0)
          {
-            const int step = std::min(mSteps - 1, static_cast<int>(mLivePhase * static_cast<float>(mSteps)));
-            const float cx = textX + (step % 8) * (cell + gap);
-            const float cy = gridTop + static_cast<float>(step / 8) * (cell + gap);
             renderer.strokeColor(UITheme::kTextPrimary);
             renderer.strokeWidth(std::max(1.0f, 1.5f * scale));
-            renderer.roundedRect(cx - 1.0f * scale, cy - 1.0f * scale, cell + 2.0f * scale, cell + 2.0f * scale, 3.0f * scale);
+            draw(std::min(steps - 1, static_cast<int>(mLivePhase * static_cast<float>(steps))), 1.0f);
             renderer.stroke();
          }
       }
 
       bool StepSequencerModule::handleMouseDown(float worldX, float worldY)
       {
-         const float localX = worldX - mX;
-         const float localY = worldY - mY;
-         const float contentTop = kTitleBarHeight + 8.0f;
-         const float valueFont = UITheme::kValueFontSize;
-         const float gridTop = contentTop + textLineSpacing(valueFont, 1.0f) + 2.0f;
-         const float cell = 11.0f;
-         const float gap = 2.0f;
-         const float textX = 8.0f;
-
-         for (int i = 0; i < mSteps; ++i)
+         const int steps = static_cast<int>(getControlValue("steps"));
+         for (int i = 0; i < steps; ++i)
          {
-            const float cx = textX + (i % 8) * (cell + gap);
-            const float cy = gridTop + static_cast<float>(i / 8) * (cell + gap);
-            if (localX >= cx && localX <= cx + cell && localY >= cy && localY <= cy + cell)
+            float x = 0.0f, y = 0.0f, size = 0.0f;
+            stepRect(i, x, y, size);
+            if (worldX >= mX + x && worldX <= mX + x + size && worldY >= mY + y && worldY <= mY + y + size)
             {
                setStepActive(i, !isStepActive(i));
                return true;
             }
          }
-         return false;
+         return SliderPanelModule::handleMouseDown(worldX, worldY);
+      }
+
+      bool StepSequencerModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         if (name != "pattern")
+            return false;
+         x = kSidePad;
+         y = headerTop();
+         w = headerWidth();
+         h = kGridHeight;
+         return true;
       }
 
       std::string StepSequencerModule::controlNameAt(float worldX, float worldY) const
       {
-         // Mirrors handleMouseDown: "Pitch N  Gate N%" header, then the step grid.
-         const float localX = worldX - mX;
-         const float localY = worldY - mY;
-         const float contentTop = kTitleBarHeight + 8.0f;
-         const float gridTop = contentTop + textLineSpacing(UITheme::kValueFontSize, 1.0f) + 2.0f;
-         if (localX < 0.0f || localX > mWidth || localY < contentTop || localY > mHeight)
-            return {};
-         if (localY >= gridTop)
+         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+         headerControlRect("pattern", x, y, w, h);
+         if (worldX >= mX + x && worldX <= mX + x + w && worldY >= mY + y && worldY <= mY + y + h)
             return "pattern";
-         return localX < 54.0f ? "pitch" : "gate";
+         return SliderPanelModule::controlNameAt(worldX, worldY);
       }
 
       void StepSequencerModule::setControlValue(const std::string& name, float value)
       {
          if (name == "pattern")
             mPatternMask = static_cast<int>(value) & 0xFFFF;
-         else if (name == "pitch")
-            mPitch = std::max(0, std::min(127, static_cast<int>(std::lround(value))));
-         else if (name == "gate")
-            mGate = std::max(0.05f, std::min(1.0f, value));
-         else if (name == "steps")
-            mSteps = std::max(1, std::min(kStepCount, static_cast<int>(std::lround(value))));
+         else
+            SliderPanelModule::setControlValue(name, value);
       }
 
       float StepSequencerModule::getControlValue(const std::string& name) const
       {
          if (name == "pattern")
             return static_cast<float>(mPatternMask);
-         if (name == "pitch")
-            return static_cast<float>(mPitch);
-         if (name == "gate")
-            return mGate;
-         if (name == "steps")
-            return static_cast<float>(mSteps);
-         return 0.0f;
+         return SliderPanelModule::getControlValue(name);
       }
 
-   }
-}
+      bool StepSequencerModule::controlRange(const std::string& name, float& minValue, float& maxValue) const
+      {
+         if (name != "pattern")
+            return SliderPanelModule::controlRange(name, minValue, maxValue);
+         minValue = 0.0f;
+         maxValue = 65535.0f;
+         return true;
+      }
+
+   } // namespace wasm
+} // namespace bespoke

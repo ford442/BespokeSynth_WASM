@@ -9,6 +9,7 @@
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/ModuleFactory.h"
 #include "BespokeWasm/PlaceholderModule.h"
+#include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 #include "BespokeWasm/WasmParams.h"
 #include "BespokeWasm/WasmPatchState.h"
@@ -572,14 +573,20 @@ namespace bespoke
             if (!dest.isMinimized() && id < table.size() && dest.controlRect(table[id].name, cx, cy, cw, ch))
             {
                cy += ch * 0.5f;
-               // A knob can sit anywhere in its grid: its cable ends on the module's edge, level with
-               // it, where it can be seen (the ring around the knob says which one it moves).
+               float tx = 0.0f, ty = 0.0f, tw = 0.0f, th = 0.0f;
+               if (dest.controlTrack(table[id].name, tx, ty, tw, th))
+                  cy = ty + th * 0.5f; // on a slider's track, under its name
+               // A control away from the left edge (a knob in its grid, the right column of a long
+               // panel): the cable ends on the module's edge, level with it, where it crosses no
+               // other control. The ring or the range bar says which one it moves.
                float knobX = 0.0f, knobY = 0.0f, knobR = 0.0f;
                if (dest.controlKnob(table[id].name, knobX, knobY, knobR))
                {
                   cx = dest.getX();
                   cy = knobY;
                }
+               else if (cx > dest.getX() + 2.0f * SliderPanelModule::kSidePad)
+                  cx = dest.getX();
             }
             x2 = worldToScreenX(cx);
             y2 = worldToScreenY(cy);

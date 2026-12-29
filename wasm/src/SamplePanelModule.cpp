@@ -17,8 +17,8 @@ namespace bespoke
    {
       namespace
       {
-         // Room for the waveform and the sample-name line under it.
-         constexpr float kHeaderHeight = SamplePanelModule::kWaveHeight + 18.0f;
+         /** Under the waveform: the sample-name line. */
+         constexpr float kNameHeight = 18.0f;
       }
 
       SamplePanelModule::SamplePanelModule(int id,
@@ -28,10 +28,12 @@ namespace bespoke
                                            std::vector<SliderSpec> specs,
                                            float width,
                                            const char* markerControl,
-                                           std::string defaultSampleHash)
-      : SliderPanelModule(id, type, name, category, std::move(specs), width, kHeaderHeight)
+                                           std::string defaultSampleHash,
+                                           float waveHeight)
+      : SliderPanelModule(id, type, name, category, std::move(specs), width, waveHeight + kNameHeight)
       , mSampleHash(std::move(defaultSampleHash))
       , mMarkerControl(markerControl)
+      , mWaveHeight(waveHeight)
       {
          if (!mSampleHash.empty())
             refreshSample();
@@ -44,14 +46,22 @@ namespace bespoke
          mSampleName = sample ? sample->name() : std::string();
       }
 
-      void SamplePanelModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      void SamplePanelModule::waveRect(float& x, float& y, float& w, float& h) const
       {
-         SliderPanelModule::render(renderer, offsetX, offsetY, scale);
+         x = mX + kSidePad;
+         y = mY + headerTop();
+         w = headerWidth();
+         h = mWaveHeight;
+      }
 
-         const float waveX = (mX + offsetX + kSidePad) * scale;
-         const float waveY = (mY + offsetY + slidersTop() - kHeaderHeight) * scale;
-         const float waveW = (mWidth - 2.0f * kSidePad) * scale;
-         const float waveH = kWaveHeight * scale;
+      void SamplePanelModule::renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      {
+         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+         waveRect(x, y, w, h);
+         const float waveX = (x + offsetX) * scale;
+         const float waveY = (y + offsetY) * scale;
+         const float waveW = w * scale;
+         const float waveH = h * scale;
          renderer.fillColor(Color(0.08f, 0.08f, 0.1f, 1.0f));
          renderer.rect(waveX, waveY, waveW, waveH);
          renderer.fill();
@@ -73,27 +83,32 @@ namespace bespoke
             renderer.beginPath();
             for (size_t i = 0; i < peaks.size(); ++i)
             {
-               const float x = waveX + (static_cast<float>(i) / static_cast<float>(peaks.size() - 1)) * waveW;
-               const float y = waveY + (1.0f - (peaks[i].max * 0.5f + 0.5f)) * waveH;
+               const float px = waveX + (static_cast<float>(i) / static_cast<float>(peaks.size() - 1)) * waveW;
+               const float py = waveY + (1.0f - (peaks[i].max * 0.5f + 0.5f)) * waveH;
                if (i == 0)
-                  renderer.moveTo(x, y);
+                  renderer.moveTo(px, py);
                else
-                  renderer.lineTo(x, y);
+                  renderer.lineTo(px, py);
             }
             renderer.stroke();
          }
 
-         if (mMarkerControl)
-         {
-            const float marker = std::max(0.0f, std::min(1.0f, getControlValue(mMarkerControl)));
-            renderer.fillColor(Color(1.0f, 0.85f, 0.3f, 0.8f));
-            renderer.rect(waveX + marker * waveW - 1.0f * scale, waveY, 2.0f * scale, waveH);
-            renderer.fill();
-         }
+         renderMarkers(renderer, waveX, waveY, waveW, waveH, scale);
 
          char line[48];
          snprintf(line, sizeof(line), "%.28s", mSampleName.empty() ? "Drop audio" : mSampleName.c_str());
          drawText(renderer, waveX, waveY + waveH + 12.0f * scale, line, UITheme::kTextPrimary, 10.0f * scale);
+      }
+
+      void SamplePanelModule::renderMarkers(Renderer2D& renderer, float waveX, float waveY, float waveW, float waveH,
+                                            float scale)
+      {
+         if (!mMarkerControl)
+            return;
+         const float marker = std::max(0.0f, std::min(1.0f, getControlValue(mMarkerControl)));
+         renderer.fillColor(Color(1.0f, 0.85f, 0.3f, 0.8f));
+         renderer.rect(waveX + marker * waveW - 1.0f * scale, waveY, 2.0f * scale, waveH);
+         renderer.fill();
       }
 
       void SamplePanelModule::setStringProperty(const std::string& name, const std::string& value)

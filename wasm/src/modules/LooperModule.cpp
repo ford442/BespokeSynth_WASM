@@ -1,111 +1,128 @@
 /**
  * BespokeSynth WASM - Looper canvas module
+ *
+ * Copyright (C) 2024
+ * Licensed under GNU GPL v3
  */
 
 #include "BespokeWasm/modules/WasmModules.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
-#include "BespokeWasm/WidgetPainter.h"
-#include <algorithm>
-#include <cstdio>
 
 namespace bespoke
 {
    namespace wasm
    {
+      namespace
+      {
+         constexpr float kButtonHeight = 22.0f;
+         constexpr float kButtonGap = 4.0f;
+         constexpr float kHeaderHeight = kButtonHeight + 4.0f;
+         constexpr const char* kButtonLabels[3] = { "Rec", "Dub", "Play" };
+      }
+
       LooperModule::LooperModule(int id)
-      : Module(id, "looper", "Looper", ModuleCategory::AudioEffect)
+      : SliderPanelModule(id, "looper", "Looper", ModuleCategory::AudioEffect,
+                          slidersForType("looper",
+                                         {
+                                         { "bars", "Bars", SliderFormat::Integer },
+                                         { "mix", "Mix", SliderFormat::Percent },
+                                         }),
+                          170.0f, kHeaderHeight)
       {
-         setSize(170, 96);
       }
 
-      void LooperModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      void LooperModule::buttonRect(int button, float& x, float& y, float& w, float& h) const
       {
-         Module::render(renderer, offsetX, offsetY, scale);
-
-         const float screenX = (mX + offsetX) * scale;
-         const float screenY = (mY + offsetY) * scale;
-         const float btnY = screenY + (kTitleBarHeight + 12) * scale;
-         const float btnH = 22 * scale;
-         const float btnW = 48 * scale;
-
-         const bool rec = mCommand == 1;
-         const bool dub = mCommand == 2;
-         const bool play = mCommand == 3;
-         WidgetPainter(renderer).drawButton(screenX + 8 * scale, btnY, btnW, btnH, "Rec", rec, false);
-         WidgetPainter(renderer).drawButton(screenX + 62 * scale, btnY, btnW, btnH, "Dub", dub, false);
-         WidgetPainter(renderer).drawButton(screenX + 116 * scale, btnY, btnW, btnH, "Play", play, false);
-
-         char line[48];
-         snprintf(line, sizeof(line), "%d bar  mix %.0f%%", mBars, mMix * 100.0f);
-         drawText(renderer, screenX + 8 * scale, btnY + btnH + 16 * scale, line,
-                  UITheme::kTextValue, 10.0f * scale);
+         w = (headerWidth() - 2.0f * kButtonGap) / 3.0f;
+         h = kButtonHeight;
+         x = kSidePad + static_cast<float>(button) * (w + kButtonGap);
+         y = headerTop();
       }
 
-      void LooperModule::setControlValue(const std::string& name, float value)
+      void LooperModule::renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale)
       {
-         if (name == "mix")
-            mMix = value;
-         else if (name == "bars")
-            mBars = std::max(1, std::min(8, static_cast<int>(value)));
-         else if (name == "command")
-            mCommand = static_cast<int>(value);
-      }
-
-      float LooperModule::getControlValue(const std::string& name) const
-      {
-         if (name == "mix")
-            return mMix;
-         if (name == "bars")
-            return static_cast<float>(mBars);
-         if (name == "command")
-            return static_cast<float>(mCommand);
-         return 0.0f;
-      }
-
-      std::string LooperModule::controlNameAt(float worldX, float worldY) const
-      {
-         // Mirrors handleMouseDown: the Rec/Dub/Play buttons, then the "N bar  mix" line.
-         const float btnY = mY + kTitleBarHeight + 12.0f;
-         const float btnH = 22.0f;
-         if (worldX < mX || worldX > mX + mWidth || worldY < btnY || worldY > btnY + btnH + 20.0f)
-            return {};
-         if (worldY <= btnY + btnH)
-            return worldX <= mX + 164.0f ? "command" : std::string();
-         return worldX < mX + 50.0f ? "bars" : "mix";
+         const float font = UITheme::kLabelFontSize * scale;
+         const Color fills[3] = { UITheme::kAccentMagenta, UITheme::kAccentAmber, UITheme::kAccentGreen };
+         for (int button = 0; button < 3; ++button)
+         {
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            buttonRect(button, x, y, w, h);
+            const bool active = mCommand == button + 1;
+            const Color& fill = active ? fills[button] : UITheme::kBgTrack;
+            renderer.fillColor(fill);
+            renderer.roundedRect((mX + offsetX + x) * scale, (mY + offsetY + y) * scale, w * scale, h * scale, 3.0f * scale);
+            renderer.fill();
+            renderer.fontSize(font);
+            const float labelW = renderer.textWidth(kButtonLabels[button]);
+            drawText(renderer, (mX + offsetX + x + w * 0.5f) * scale - labelW * 0.5f,
+                     textBaselineCentered((mY + offsetY + y + h * 0.5f) * scale, font), kButtonLabels[button],
+                     active ? textOnFill(fill) : UITheme::kTextPrimary, font);
+         }
       }
 
       bool LooperModule::handleMouseDown(float worldX, float worldY)
       {
-         const float btnY = mY + kTitleBarHeight + 12.0f;
-         const float btnH = 22.0f;
-         const float btnW = 48.0f;
-         if (worldY < btnY || worldY > btnY + btnH)
+         for (int button = 0; button < 3; ++button)
          {
-            if (worldY > btnY + btnH && worldY < btnY + btnH + 20.0f)
-            {
-               mBars = mBars >= 8 ? 1 : mBars * 2;
-               return true;
-            }
-            return false;
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            buttonRect(button, x, y, w, h);
+            if (worldX < mX + x || worldX > mX + x + w || worldY < mY + y || worldY > mY + y + h)
+               continue;
+            // Rec again keeps the take and plays it (4 stops); Dub and Play toggle with each other.
+            if (button == 0)
+               mCommand = mCommand == 1 ? 4 : 1;
+            else if (button == 1)
+               mCommand = mCommand == 2 ? 3 : 2;
+            else
+               mCommand = mCommand == 3 ? 4 : 3;
+            return true;
          }
+         return SliderPanelModule::handleMouseDown(worldX, worldY);
+      }
 
-         if (worldX >= mX + 8.0f && worldX <= mX + 8.0f + btnW)
-         {
-            mCommand = mCommand == 1 ? 4 : 1;
-            return true;
-         }
-         if (worldX >= mX + 62.0f && worldX <= mX + 62.0f + btnW)
-         {
-            mCommand = mCommand == 2 ? 3 : 2;
-            return true;
-         }
-         if (worldX >= mX + 116.0f && worldX <= mX + 116.0f + btnW)
-         {
-            mCommand = mCommand == 3 ? 4 : 3;
-            return true;
-         }
-         return false;
+      bool LooperModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         if (name != "command")
+            return false;
+         x = kSidePad;
+         y = headerTop();
+         w = headerWidth();
+         h = kButtonHeight;
+         return true;
+      }
+
+      std::string LooperModule::controlNameAt(float worldX, float worldY) const
+      {
+         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+         headerControlRect("command", x, y, w, h);
+         if (worldX >= mX + x && worldX <= mX + x + w && worldY >= mY + y && worldY <= mY + y + h)
+            return "command";
+         return SliderPanelModule::controlNameAt(worldX, worldY);
+      }
+
+      void LooperModule::setControlValue(const std::string& name, float value)
+      {
+         if (name == "command")
+            mCommand = static_cast<int>(value);
+         else
+            SliderPanelModule::setControlValue(name, value);
+      }
+
+      float LooperModule::getControlValue(const std::string& name) const
+      {
+         if (name == "command")
+            return static_cast<float>(mCommand);
+         return SliderPanelModule::getControlValue(name);
+      }
+
+      bool LooperModule::controlRange(const std::string& name, float& minValue, float& maxValue) const
+      {
+         if (name != "command")
+            return SliderPanelModule::controlRange(name, minValue, maxValue);
+         minValue = 0.0f;
+         maxValue = 4.0f;
+         return true;
       }
 
    } // namespace wasm

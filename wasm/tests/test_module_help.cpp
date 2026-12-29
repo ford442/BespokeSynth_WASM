@@ -130,14 +130,10 @@ void test_module_help_canvas()
    const auto fmControls = hoverableControls(*fmModule);
    TEST("Every FM synth control is reachable by the pointer", fmControls.size() == WasmModuleAdapterRegistry::instance().find("fmsynth")->paramTable().size());
 
-   bool found = false;
-   for (float y = 100.0f + Module::kTitleBarHeight; y < 100.0f + fmModule->getHeight() && !found; y += 2.0f)
-   {
-      if (fmModule->controlNameAt(310.0f, y) != "voices")
-         continue;
-      canvas.onMouseMove(310.0f, y + screenTop, 310.0f, y + screenTop);
-      found = true;
-   }
+   float vx = 0.0f, vy = 0.0f, vw = 0.0f, vh = 0.0f;
+   const bool found = fmModule->controlRect("voices", vx, vy, vw, vh);
+   if (found)
+      canvas.onMouseMove(vx + 4.0f, vy + 4.0f + screenTop, vx + 4.0f, vy + 4.0f + screenTop);
    TEST("Hovering a control shows its tooltip",
         found && canvas.hoverHelpText() == ModuleHelp::instance().controlTooltip("fmsynth", "voices"));
 

@@ -209,15 +209,10 @@ namespace bespoke
             bringToFront(hitModule);
 
             // Transport play/stop button.
-            if (button == 0 && module == mTransport && !module->isMinimized())
+            if (button == 0 && module == mTransport && !module->isMinimized() && mTransport->playButtonAt(worldX, worldY))
             {
-               const float localX = worldX - mTransport->getX();
-               const float localY = worldY - mTransport->getY();
-               if (localX >= 10.0f && localX <= 30.0f && localY >= 15.0f && localY <= 29.0f)
-               {
-                  toggleTransportPlaying();
-                  return;
-               }
+               toggleTransportPlaying();
+               return;
             }
 
             const bool onTitleBar = module->hitTitleBar(worldX, worldY);

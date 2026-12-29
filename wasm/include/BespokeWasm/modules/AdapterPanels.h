@@ -21,41 +21,37 @@ namespace bespoke
    namespace wasm
    {
 
-      class DrumSeqModule : public Module
+      /** The four tracks' step grids over steps, gate and the tracks' pitches. */
+      class DrumSeqModule : public SliderPanelModule
       {
       public:
-         DrumSeqModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         explicit DrumSeqModule(int id);
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
+         bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
          bool handleMouseDown(float worldX, float worldY) override;
 
          bool isStepActive(int track, int step) const;
          void setStepActive(int track, int step, bool active);
 
+      protected:
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
-         float gridTop() const;
+         /** The grid's cell (track, step), in the module's own coordinates. */
+         void cellRect(int track, int step, float& x, float& y, float& size) const;
+         /** The track and step under a world point; false off the grid (step -1 on a track's label). */
+         bool hitGrid(float worldX, float worldY, int& track, int& step) const;
 
          int mPatternMask[kDrumSeqTracks] = { 0x1111, 0x1010, 0x4444, 0x0000 };
-         int mPitch[kDrumSeqTracks] = { 36, 38, 42, 45 };
-         int mSteps = kDrumSeqMaxSteps;
-         float mGate = 0.5f;
       };
 
-      class ReverbModule : public Module
+      class ReverbModule : public SliderPanelModule
       {
       public:
-         ReverbModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         float mRoomSize = 0.7f;
-         float mDamping = 0.3f;
-         float mMix = 0.35f;
+         explicit ReverbModule(int id);
       };
 
       /** Slider panel plus a capture status line and a live level bar. */
