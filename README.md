@@ -1,5 +1,5 @@
 [![Build Status](https://dev.azure.com/awwbees/BespokeSynth/_apis/build/status/BespokeSynth.BespokeSynth?branchName=main)](https://dev.azure.com/awwbees/BespokeSynth/_build/latest?definitionId=1&branchName=main)
-[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](code_of_conduct.md)
+[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](docs/CODE_OF_CONDUCT.md)
 
 
 # Bespoke Synth
@@ -17,11 +17,6 @@ Join the [Bespoke Discord](https://discord.gg/YdTMkvvpZZ) for support and to dis
 
 * [Official documentation](https://www.bespokesynth.com/docs/)
 * [Searchable, community-written documentation](https://github.com/BespokeSynth/BespokeSynthDocs/wiki)
-
-
-## Screenshot
-
-![screenshot](screenshot-1.png)
 
 
 ## Basic Overview/Tutorial Video
@@ -84,7 +79,7 @@ Sign up here to receive an email whenever I put out a new release: http://bespok
 
 ### Contributing
 
-[See our contributing guidelines](CONTRIBUTING.md)
+[See our contributing guidelines](docs/CONTRIBUTING.md)
 
 
 ### Building

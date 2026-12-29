@@ -1,0 +1,59 @@
+name: Publish
+
+# Started by hand. Publishes the dist/ that WASM CI built and tested for this commit of main.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    name: Publish the tested build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SITE_URL: https://test.1ink.us/modular/
+    steps:
+      - name: Only main is published
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow on main."
+          exit 1
+
+      - uses: actions/checkout@v5
+
+      - name: Find the CI run that passed for this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="branch=main&head_sha=${GITHUB_SHA}&status=success&per_page=1"
+          run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/wasm-ci.yml/runs?${query}" --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "::error::WASM CI has not passed for ${GITHUB_SHA}. Publish once it is green."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download its dist/
+        uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Upload to the web host
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: python3 scripts/dev/deploy.py
+
+      # COOP/COEP come from the host's configuration: this fails if they are gone.
+      - name: Check the published site
+        run: python3 scripts/check_deployment.py "$SITE_URL" "$GITHUB_SHA" dist

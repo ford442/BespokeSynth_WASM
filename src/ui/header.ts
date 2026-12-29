@@ -171,10 +171,13 @@ export function setupHeader(options: HeaderOptions): HeaderHandle {
   summary.textContent = 'Advanced';
   advanced.append(summary, ...createAdvancedSettings(options));
 
+  // The commit and date webpack wrote into the page (the header hides them on narrow windows).
   const version = document.createElement('div');
+  version.id = 'buildInfo';
   version.className = 'midi-popover-hint';
-  const revision = header.querySelector('.version')?.textContent.trim() ?? '';
-  version.textContent = revision;
+  const label = header.querySelector<HTMLElement>('.version');
+  const built = label?.dataset.buildDate;
+  version.textContent = [label?.textContent.trim(), built && `built ${built}`].filter(Boolean).join(', ');
 
   settings.append(
     midi,

@@ -60,7 +60,7 @@ npm run build
      ├─ Load src/index.ts as entry
      ├─ Compile TypeScript via ts-loader (type errors fail the build)
      ├─ Copy wasm/dist → dist/wasm, src/audio/processors → dist/audio
-     ├─ Apply HtmlWebpackPlugin
+     ├─ Write index.html (scripts/html-shell-plugin.cjs)
      └─ Output dist/bundle.[hash].js
 ```
 

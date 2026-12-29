@@ -19,7 +19,7 @@ The SDL callback in the default Emscripten build shares the main WASM instance w
 | `callbackCount` | Blocks processed via `processWasmAudio` |
 | `underrunCount` | Process time &gt; ~105% of buffer duration, plus worklet ring underruns |
 | `lastCallbackIntervalMs` / `lastProcessTimeMs` / `maxProcessTimeMs` | Timing |
-| `cpuLoad` | Smoothed process/budget ratio (`bespoke_get_cpu_load`) |
+| `cpuLoad` | Process time / audio time over the last full second (`bespoke_get_cpu_load`). A window, because the worklet's only clock is the 1 ms `Date.now()` |
 | `queueDepthFrames` / `maxQueueDepthFrames` / `capacityFrames` | SAB ring stats (ring) |
 | `backend` | `0` SDL (`sdl`), `1` SAB ring (`worklet-ring`), `2` POC, `3` worklet engine (`worklet-wasm`) |
 

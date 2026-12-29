@@ -8,13 +8,13 @@
 Bespoke Synth is a software modular synthesizer designed for live-patching and personalized workflow construction. Unlike traditional DAWs, it treats the canvas as a free-form "patchboard" where modules (oscillators, effects, sequencers) are connected visually and logically.
 
 **Tech Stack**
-*   **Language:** C++17
+*   **Language:** C++17 (desktop), C++20 and TypeScript (web).
 *   **Frameworks:**
     *   **Desktop:** JUCE (handles windowing, audio device I/O, VST hosting).
-    *   **WASM:** Emscripten, WebGPU (rendering), SDL2 (audio backend).
+    *   **WASM:** Emscripten; audio in an AudioWorklet, with SDL2 as the last resort.
 *   **Graphics:**
     *   **Desktop:** NanoVG (vector graphics library) wrapped for JUCE.
-    *   **WASM:** Custom WebGPU renderer implementing a subset of the drawing API.
+    *   **WASM:** Its own 2D renderer (`Renderer2D`) on WebGPU, with a WebGL2 fallback; shaders in WGSL.
 *   **Scripting:** Python (embedded for live-coding modules).
 *   **Build System:** CMake.
 
@@ -35,7 +35,7 @@ Bespoke Synth is a software modular synthesizer designed for live-patching and p
 | **Save/Load** | JSON-based state persistence. | `Source/SaveStateLoader.cpp`, `ofxJSONElement` |
 | **Python Scripting** | Embedded Python environment for custom scripts. | `Source/ScriptModule.cpp` |
 | **VST Hosting** | Hosting VST2/VST3 plugins. | `Source/VSTPlugin.cpp` |
-| **WASM Bridge** | Separate entry point for the web version. | `wasm/src/WasmBridge.cpp` |
+| **WASM Bridge** | The web version's C API, one file per area. | `wasm/src/WasmBridge*.cpp`, `wasm/src/WasmMain.cpp` |
 
 ## 3. Complexity Hotspots
 
@@ -51,16 +51,16 @@ Bespoke Synth is a software modular synthesizer designed for live-patching and p
 *   **Complexity:** It involves a graph traversal algorithm that must run efficiently to update UI feedback (cables turning red).
 
 ### C. The Desktop vs. WASM Split
-*   **Context:** The project maintains two distinct rendering and system backends.
+*   **Context:** The project holds two programs that share a few files.
 *   **Complexity:**
-    *   **Desktop** uses `MainComponent.cpp` and NanoVG.
-    *   **WASM** uses `WasmBridge.cpp`, `WebGPURenderer.cpp`, and does **not** compile the full `ModularSynth` class yet. It runs a simplified "demo" architecture in the current state.
-*   **Agent Note:** Do not assume changes in `Source/` automatically apply to the WASM build. The WASM build is currently a distinct architectural branch.
+    *   **Desktop** uses `MainComponent.cpp`, `ModularSynth` and NanoVG.
+    *   **WASM** (`wasm/`, `src/`) has its own modules, canvas, renderers and audio graph. It does not compile `ModularSynth`. See [wasm/architecture.md](wasm/architecture.md).
+*   **Agent Note:** A change in `Source/` reaches the web build only for the files `wasm/CMakeLists.txt` compiles (`CORE_SOURCES` and a few DSP files such as `BiquadFilter` and `Oscillator`) and the headers those and `wasm/` include. All of them must stay WASM-safe.
 
 ## 4. Inherent Limitations & "Here be Dragons"
 
 ### Known Issues
-*   **WASM Parity:** The WASM build is significantly behind the desktop build. It is architecturally decoupled and currently serves as a proof-of-concept/demo.
+*   **WASM Parity:** The web build has a subset of the desktop modules and hosts no VST plugins or Python. [wasm/module-porting.md](wasm/module-porting.md) covers porting; [wasm/roadmap.md](wasm/roadmap.md) says what is next.
 *   **VST Support:** VST hosting is platform-dependent and often fragile due to the closed-source nature of many plugins.
 
 ### Technical Debt

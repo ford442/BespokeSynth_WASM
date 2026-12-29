@@ -475,10 +475,10 @@ namespace bespoke
                const int pieces = std::max(1, static_cast<int>(std::ceil((t1 - t0) * 24.0f)));
                renderer.strokeColor(accent);
                renderer.strokeWidth(std::max(1.5f, 2.5f * mScale));
-               for (int i = 0; i < pieces; ++i)
+               for (int piece = 0; piece < pieces; ++piece)
                {
-                  const float a0 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(i) / static_cast<float>(pieces));
-                  const float a1 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(i + 1) / static_cast<float>(pieces));
+                  const float a0 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(piece) / static_cast<float>(pieces));
+                  const float a1 = kStart + kSweep * (t0 + (t1 - t0) * static_cast<float>(piece + 1) / static_cast<float>(pieces));
                   renderer.line(cx + std::cos(a0) * ringR, cy + std::sin(a0) * ringR, cx + std::cos(a1) * ringR,
                                 cy + std::sin(a1) * ringR);
                }

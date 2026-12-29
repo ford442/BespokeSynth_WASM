@@ -1,5 +1,5 @@
 const path = require('path');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
+const HtmlShellPlugin = require('./scripts/html-shell-plugin.cjs');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const { execFileSync } = require('child_process');
 const { createHash } = require('crypto');
@@ -90,11 +90,13 @@ module.exports = (env, argv) => {
           },
         ),
       }),
-      new HtmlWebpackPlugin({
-        template: './src/index.html',
-        inject: 'body',
-        coiServiceWorker,
-        buildRevision: buildRevision(),
+      new HtmlShellPlugin({
+        template: path.resolve(__dirname, 'src/index.html'),
+        values: {
+          coiScript: coiServiceWorker ? '<script src="coi-serviceworker.js"></script>' : '',
+          buildRevision: buildRevision(),
+          buildDate: new Date().toISOString().slice(0, 10),
+        },
       }),
       new CopyWebpackPlugin({
         patterns: [

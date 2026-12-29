@@ -24,6 +24,13 @@ namespace bespoke::wasm
       std::atomic<double> gLastProcessTimeMs{ 0.0 };
       std::atomic<double> gMaxProcessTimeMs{ 0.0 };
       std::atomic<float> gCpuLoad{ 0.0f };
+      // One block can be far shorter than the clock resolves (AudioWorklet only has Date.now(),
+      // 1 ms against a 2.7 ms quantum): it times as 0 or 1 ms. Over many blocks the ticks fall
+      // inside one in proportion to the time spent there, so the load is a ratio of sums over
+      // about a second of audio. Only the audio thread adds to them.
+      constexpr double kCpuLoadWindowSeconds = 1.0;
+      std::atomic<double> gWindowProcessSeconds{ 0.0 };
+      std::atomic<double> gWindowAudioSeconds{ 0.0 };
       std::atomic<int> gQueueDepthFrames{ 0 };
       std::atomic<int> gMaxQueueDepthFrames{ 0 };
       std::atomic<int> gCapacityFrames{ 0 };
@@ -51,6 +58,8 @@ namespace bespoke::wasm
       gLastProcessTimeMs.store(0.0);
       gMaxProcessTimeMs.store(0.0);
       gCpuLoad.store(0.0f);
+      gWindowProcessSeconds.store(0.0);
+      gWindowAudioSeconds.store(0.0);
       gQueueDepthFrames.store(0);
       gMaxQueueDepthFrames.store(0);
       gCapacityFrames.store(0);
@@ -76,8 +85,16 @@ namespace bespoke::wasm
 
       if (bufferDurationSeconds > 0.0)
       {
-         const float instantaneous = static_cast<float>(processSeconds / bufferDurationSeconds);
-         gCpuLoad.store(gCpuLoad.load() * 0.9f + instantaneous * 0.1f);
+         double processSum = gWindowProcessSeconds.load() + processSeconds;
+         double audioSum = gWindowAudioSeconds.load() + bufferDurationSeconds;
+         if (audioSum >= kCpuLoadWindowSeconds)
+         {
+            gCpuLoad.store(static_cast<float>(processSum / audioSum));
+            processSum = 0.0;
+            audioSum = 0.0;
+         }
+         gWindowProcessSeconds.store(processSum);
+         gWindowAudioSeconds.store(audioSum);
          gBlockTimeHistogram[blockTimeBucket(processSeconds / bufferDurationSeconds)].fetch_add(1);
          if (processSeconds > bufferDurationSeconds * 1.05)
             gUnderrunCount.fetch_add(1);

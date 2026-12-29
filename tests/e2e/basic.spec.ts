@@ -2,6 +2,27 @@ import { test, expect } from '@playwright/test';
 import { gotoApp, testRenderer, waitForBespokeReady } from './helpers';
 
 test.describe('BespokeSynth WASM', () => {
+  // First on purpose: a lost GPU device sends the app to WebGL2, and then every test of the
+  // WebGPU project fails for that one reason.
+  test("the app stays on this project's renderer after presenting a frame", async ({ page }) => {
+    await gotoApp(page, 'recover=0');
+    await waitForBespokeReady(page);
+    // A device that cannot present is lost on the first frame; the fallback follows asynchronously.
+    await page.evaluate(async () => {
+      window.__bespoke?.renderFrame();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    });
+    const { backend, reason } = await page.evaluate(() => ({
+      backend: window.__bespoke?.getRendererBackend(),
+      reason: (window as unknown as { rendererFallbackReason?: string | null }).rendererFallbackReason,
+    }));
+    expect(
+      backend,
+      `this project tests ${testRenderer()} but the app is on ${backend}${reason ? ` (${reason})` : ''}. ` +
+        'On chromium-webgpu that is usually the launch flags: see docs/wasm/gpu-testing.md.',
+    ).toBe(testRenderer());
+  });
+
   test('page loads and initializes', async ({ page }) => {
     await gotoApp(page);
     await waitForBespokeReady(page);

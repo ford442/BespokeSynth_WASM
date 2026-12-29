@@ -27,7 +27,7 @@ await window.__bespoke.captureScreenshot({ x, y, width, height }); // crop
 window.__bespoke.getRendererBackend();                // 'webgpu' | 'webgl'
 ```
 
-Render regression scenes: `?renderTest=1` (synth voice) or `wasm/render_test.html`. `?renderTest=2` is the drum bus (drumseq → mixer → compressor). See [docs/webgl-fallback.md](../webgl-fallback.md).
+Render regression scenes: `?renderTest=1` (synth voice) or `wasm/render_test.html`. `?renderTest=2` is the drum bus (drumseq → mixer → compressor). See [webgl-fallback.md](webgl-fallback.md).
 
 ## Shaders and text
 

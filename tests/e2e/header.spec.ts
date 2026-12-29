@@ -50,6 +50,12 @@ for (const [width, height] of [
   });
 }
 
+test('Settings names the commit and the build date', async ({ page }) => {
+  await openApp(page);
+  await openSettings(page);
+  await expect(page.locator('#buildInfo')).toHaveText(/^build ([0-9a-f]{12}|unknown), built \d{4}-\d{2}-\d{2}$/);
+});
+
 test('the File menu works from the keyboard and returns focus', async ({ page }) => {
   await openApp(page);
   const button = page.locator('#fileMenuBtn');
