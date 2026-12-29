@@ -36,9 +36,6 @@ namespace bespoke
          void handleMouseUp() override;
 
       protected:
-         /** The header area: x from the module's left edge, y from its top. */
-         float headerTop() const { return slidersTop() - mHeaderHeight; }
-         float headerWidth() const { return mWidth - 2.0f * kSidePad; }
          int intValue(const std::string& name) const;
          /** Cell `step` of the masks `prefix`a, `prefix`b, ... */
          bool bit(const std::string& prefix, int step) const;
@@ -75,6 +72,8 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       protected:
+         /** A mask word's cells: its sixteen steps of one row. */
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
          virtual int columns(int row) const = 0;
          virtual bool cellShown(int row, int step) const { return bit(mPrefix + std::to_string(row), step); }
          /** A press in the column left of the grid. */
@@ -117,6 +116,7 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       protected:
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
          int columns(int row) const override;
          void pressLabel(int row) override;
          void renderLabel(Renderer2D& renderer, int row, float x, float y, float w, float h) override;
@@ -131,6 +131,8 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       protected:
+         /** The square around a ring. */
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
          void renderHeader(Renderer2D& renderer, float originX, float originY, float scale) override;
          bool pressHeader(float x, float y) override;
          void dragHeader(float x, float y) override;
@@ -163,6 +165,7 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
 
       protected:
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
          void renderHeader(Renderer2D& renderer, float originX, float originY, float scale) override;
          bool pressHeader(float x, float y) override;
 

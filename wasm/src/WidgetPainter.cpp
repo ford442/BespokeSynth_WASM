@@ -465,6 +465,8 @@ namespace bespoke
                                             const Color& color)
       {
          Renderer2D& r = mRenderer;
+         // The panel shader takes the fill colour: without one it is whatever was drawn last.
+         r.fillColor(UITheme::kSliderTrack);
          drawPanel(x, y, w, h, true);
          if (!gainDb || count < 2 || rangeDb <= 0.0f)
             return;

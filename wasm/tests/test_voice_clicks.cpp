@@ -960,17 +960,16 @@ namespace
       osc->setControlValue("waveform", 2.0f);
       const bool width = osc->controlRect("pulseWidth", x, y, w, h);
       osc->controlRect("unison", x, y, w, h);
-      osc->handleMouseDown(x + 4.0f, y + 4.0f);
+      osc->handleMouseDown(x + w / 6.0f, y + 4.0f); // 2 of 1..7
       osc->handleMouseUp();
-      TEST("A click steps unison and brings up detune and spread",
+      TEST("A click sets unison and brings up detune and spread",
            width && osc->getControlValue("unison") == 2.0f && osc->controlRect("detune", x, y, w, h) &&
            osc->controlRect("spread", x, y, w, h));
       osc->controlRect("detune", x, y, w, h);
       osc->handleMouseDown(x + 4.0f, y + 4.0f);
-      for (int i = 0; i < 6; ++i)
-         osc->handleMouseDrag(x + 4.0f, y, 0.0f, -4.0f);
+      osc->handleMouseDrag(x + w * 0.3f, y + 4.0f, 0.0f, 0.0f); // 30 of 0..100
       osc->handleMouseUp();
-      TEST("A drag up raises detune", std::fabs(osc->getControlValue("detune") - 30.0f) < 0.01f);
+      TEST("A drag across raises detune", std::fabs(osc->getControlValue("detune") - 30.0f) < 0.01f);
 
       auto adsr = panelWith("adsr", "legato", 0.0f);
       const bool found = adsr->controlRect("legato", x, y, w, h);

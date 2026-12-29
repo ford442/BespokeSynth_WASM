@@ -168,6 +168,12 @@ EMSCRIPTEN_KEEPALIVE void bespoke_zoom_to_fit(void)
       c->zoomToFit();
 }
 
+EMSCRIPTEN_KEEPALIVE void bespoke_fit_on_open(void)
+{
+   if (auto* c = canvas())
+      c->fitOpenedPatch(runtimeState().surface.width, runtimeState().surface.height);
+}
+
 EMSCRIPTEN_KEEPALIVE const char* bespoke_get_module_info_json(int moduleId)
 {
    runtimeState().liveJsonBuffer = "{}";

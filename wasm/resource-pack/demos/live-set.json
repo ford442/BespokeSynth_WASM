@@ -18,51 +18,51 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 126.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "clockdivider",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "divide": 32.0,
     "offset": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "clockdivider",
-   "position": {
-    "x": 30.0,
-    "y": 330.0
-   },
    "controls": {
     "divide": 2.0,
     "offset": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 294.0
    }
   },
   {
    "id": 4,
    "type": "snapshots",
-   "position": {
-    "x": 250.0,
-    "y": 180.0
-   },
    "controls": {
     "ms": 0.0,
     "quantize": 0.0,
     "switchat": 0.0,
     "units": 0.0
+   },
+   "position": {
+    "x": 240.0,
+    "y": 179.0
    },
    "title": "Scenes",
    "extras": {
@@ -72,15 +72,15 @@
   {
    "id": 5,
    "type": "snapshots",
-   "position": {
-    "x": 250.0,
-    "y": 600.0
-   },
    "controls": {
     "beats": 16.0,
     "curve": 1.0,
     "quantize": 0.0,
     "units": 1.0
+   },
+   "position": {
+    "x": 540.0,
+    "y": 179.0
    },
    "title": "Sweeps",
    "extras": {
@@ -90,23 +90,19 @@
   {
    "id": 6,
    "type": "macro",
-   "position": {
-    "x": 30.0,
-    "y": 480.0
-   },
    "controls": {
     "macro1": 0.0,
     "macro2": 0.2
+   },
+   "position": {
+    "x": 30.0,
+    "y": 409.0
    },
    "title": "Energy"
   },
   {
    "id": 7,
    "type": "drumseq",
-   "position": {
-    "x": 530.0,
-    "y": 180.0
-   },
    "controls": {
     "gate": 0.4,
     "hat": 17476.0,
@@ -114,15 +110,15 @@
     "snare": 0.0,
     "steps": 16.0,
     "tom": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 747.0
    }
   },
   {
    "id": 8,
    "type": "sampler",
-   "position": {
-    "x": 820.0,
-    "y": 120.0
-   },
    "controls": {
     "mode": 0.0,
     "root": 36.0,
@@ -130,15 +126,15 @@
    },
    "extras": {
     "sampleHash": "b63a0733720eead60f5c26fbc78f3eb57642160bdd449389cef9da59be9e4df5"
+   },
+   "position": {
+    "x": 294.0,
+    "y": 747.0
    }
   },
   {
    "id": 9,
    "type": "sampler",
-   "position": {
-    "x": 820.0,
-    "y": 240.0
-   },
    "controls": {
     "mode": 0.0,
     "root": 38.0,
@@ -146,15 +142,15 @@
    },
    "extras": {
     "sampleHash": "9cb47b1e1d2dd30a540f1c1ce7d856331119401a785f3e1226726bc83a3ce10b"
+   },
+   "position": {
+    "x": 294.0,
+    "y": 1033.0
    }
   },
   {
    "id": 10,
    "type": "sampler",
-   "position": {
-    "x": 820.0,
-    "y": 360.0
-   },
    "controls": {
     "mode": 0.0,
     "root": 42.0,
@@ -162,15 +158,15 @@
    },
    "extras": {
     "sampleHash": "88273e94001c742b42f7987237a6003510b1f428c88bfdf40088787b16b3801d"
+   },
+   "position": {
+    "x": 594.0,
+    "y": 747.0
    }
   },
   {
    "id": 11,
    "type": "sampler",
-   "position": {
-    "x": 820.0,
-    "y": 480.0
-   },
    "controls": {
     "mode": 0.0,
     "root": 45.0,
@@ -178,27 +174,27 @@
    },
    "extras": {
     "sampleHash": "ca7e3978e10790f7deaa317eec3a33f00e4e279a76473571e8248b99e2d042b8"
+   },
+   "position": {
+    "x": 594.0,
+    "y": 1033.0
    }
   },
   {
    "id": 12,
    "type": "gain",
-   "position": {
-    "x": 1090.0,
-    "y": 220.0
-   },
    "controls": {
     "gain": 0.8
+   },
+   "position": {
+    "x": 894.0,
+    "y": 747.0
    },
    "title": "Drums"
   },
   {
    "id": 13,
    "type": "notesequencer",
-   "position": {
-    "x": 530.0,
-    "y": 620.0
-   },
    "controls": {
     "interval": 2.0,
     "len0": 0.45,
@@ -227,52 +223,52 @@
     "vel5": 0.8,
     "vel6": 0.8,
     "vel7": 0.8
+   },
+   "position": {
+    "x": 840.0,
+    "y": 179.0
    }
   },
   {
    "id": 14,
    "type": "oscillator",
-   "position": {
-    "x": 820.0,
-    "y": 620.0
-   },
    "controls": {
     "volume": 0.6,
     "waveform": 1.0
+   },
+   "position": {
+    "x": 1092.0,
+    "y": 179.0
    }
   },
   {
    "id": 15,
    "type": "filter",
-   "position": {
-    "x": 1090.0,
-    "y": 620.0
-   },
    "controls": {
     "cutoff": 250.0,
     "resonance": 0.45,
     "type": 0.0
+   },
+   "position": {
+    "x": 1092.0,
+    "y": 421.0
    },
    "title": "Bass filter"
   },
   {
    "id": 16,
    "type": "gain",
-   "position": {
-    "x": 1330.0,
-    "y": 620.0
-   },
    "controls": {
     "gain": 0.0
+   },
+   "position": {
+    "x": 1092.0,
+    "y": 618.0
    }
   },
   {
    "id": 17,
    "type": "notesequencer",
-   "position": {
-    "x": 530.0,
-    "y": 960.0
-   },
    "controls": {
     "interval": 0.0,
     "len0": 1.0,
@@ -289,26 +285,26 @@
     "vel1": 0.8,
     "vel2": 0.8,
     "vel3": 0.8
+   },
+   "position": {
+    "x": 30.0,
+    "y": 1339.0
    }
   },
   {
    "id": 18,
    "type": "chorder",
-   "position": {
-    "x": 820.0,
-    "y": 960.0
-   },
    "controls": {
     "chord": 1.0
+   },
+   "position": {
+    "x": 282.0,
+    "y": 1339.0
    }
   },
   {
    "id": 19,
    "type": "fmsynth",
-   "position": {
-    "x": 1090.0,
-    "y": 920.0
-   },
    "controls": {
     "attack": 30.0,
     "decay": 400.0,
@@ -318,98 +314,114 @@
     "sustain": 0.6,
     "voices": 8.0,
     "vol": 1.4
+   },
+   "position": {
+    "x": 492.0,
+    "y": 1339.0
    }
   },
   {
    "id": 20,
    "type": "filter",
-   "position": {
-    "x": 1330.0,
-    "y": 920.0
-   },
    "controls": {
     "cutoff": 500.0,
     "resonance": 0.2,
     "type": 0.0
+   },
+   "position": {
+    "x": 792.0,
+    "y": 1339.0
    },
    "title": "Chord filter"
   },
   {
    "id": 21,
    "type": "gain",
-   "position": {
-    "x": 1570.0,
-    "y": 920.0
-   },
    "controls": {
     "gain": 0.7
+   },
+   "position": {
+    "x": 982.0,
+    "y": 1339.0
    }
   },
   {
    "id": 22,
    "type": "noise",
+   "controls": {},
    "position": {
-    "x": 1090.0,
-    "y": 1360.0
-   },
-   "controls": {}
+    "x": 1064.0,
+    "y": 747.0
+   }
   },
   {
    "id": 23,
    "type": "filter",
-   "position": {
-    "x": 1330.0,
-    "y": 1360.0
-   },
    "controls": {
     "cutoff": 400.0,
     "resonance": 0.5,
     "type": 1.0
+   },
+   "position": {
+    "x": 1064.0,
+    "y": 862.0
    }
   },
   {
    "id": 24,
    "type": "gain",
-   "position": {
-    "x": 1570.0,
-    "y": 1360.0
-   },
    "controls": {
     "gain": 0.0
+   },
+   "position": {
+    "x": 1254.0,
+    "y": 747.0
    }
   },
   {
    "id": 25,
    "type": "gain",
-   "position": {
-    "x": 1570.0,
-    "y": 1180.0
-   },
    "controls": {
     "gain": 0.0
+   },
+   "position": {
+    "x": 1254.0,
+    "y": 856.0
    }
   },
   {
    "id": 26,
    "type": "reverb",
-   "position": {
-    "x": 1570.0,
-    "y": 620.0
-   },
    "controls": {
     "damping": 0.4,
     "mix": 0.2,
     "room": 0.6
+   },
+   "position": {
+    "x": 1152.0,
+    "y": 1339.0
    }
   },
   {
    "id": 27,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1570.0,
-    "y": 220.0
+    "x": 894.0,
+    "y": 856.0
+   }
+  },
+  {
+   "id": 28,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

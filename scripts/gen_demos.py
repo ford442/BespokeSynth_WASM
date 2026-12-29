@@ -7,6 +7,12 @@ wasm/tests/golden/demos.json). Sample references use the content hashes of the b
 and tonal pad, which scripts/gen_drum_kit.py and scripts/gen_tonal_samples.py synthesize
 deterministically, so this output is deterministic too.
 
+Modules are placed from the panel sizes in wasm/tests/golden/panels.json, so that none overlap
+(test_demo_layouts). Each demo names its `layout` as bands, top to bottom, of columns, left to
+right, of modules, top to bottom. After a panel changes size:
+  BESPOKE_UPDATE_GOLDEN=1 npm run test:unit   # records panels.json
+  scripts/gen_demos.py
+
 Usage: scripts/gen_demos.py [output_dir]
 """
 
@@ -18,6 +24,11 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 PACK = os.path.join(ROOT, 'wasm', 'resource-pack')
 SCHEMA_VERSION = 5  # kPatchSchemaVersion (wasm/include/BespokeWasm/WasmPatchState.h)
+PANELS = os.path.join(ROOT, 'wasm', 'tests', 'golden', 'panels.json')
+
+LEFT, TOP = 30, 20
+COLUMN_GAP, ROW_GAP, BAND_GAP = 40, 30, 50
+UNKNOWN_SIZE = (260, 320)  # a module panels.json does not name yet
 
 
 def sample_hash(relative):
@@ -41,17 +52,20 @@ def note_clip(length, notes):
     return {'clip': text}
 
 
-def kit_samplers(x, y):
+def kit_samplers():
     kit = [('kick', 36, 0.95), ('snare', 38, 0.8), ('hat', 42, 0.5), ('tom', 45, 0.7)]
-    return [('s_' + name, 'sampler', x, y + i * 120,
-             {'volume': volume, 'root': pitch, 'mode': 0},
+    return [('s_' + name, 'sampler', {'volume': volume, 'root': pitch, 'mode': 0},
              {'sampleHash': sample_hash('kits/basic/%s.wav' % name)})
-            for i, (name, pitch, volume) in enumerate(kit)]
+            for name, pitch, volume in kit]
 
 
-def drums(pattern, x=30, y=200):
-    modules = [('drums', 'drumseq', x, y, dict(pattern, steps=16, gate=0.4), {})]
-    modules += kit_samplers(x + 290, y - 120)
+# The drum sequencer and its kit, as columns of a layout.
+DRUM_COLUMNS = [['drums'], ['s_kick', 's_snare'], ['s_hat', 's_tom']]
+
+
+def drums(pattern):
+    modules = [('drums', 'drumseq', dict(pattern, steps=16, gate=0.4), {})]
+    modules += kit_samplers()
     cables = [('transport', 0, 'drums', 0)]
     cables += [('drums', i, 's_' + name, 0) for i, name in enumerate(['kick', 'snare', 'hat', 'tom'])]
     return modules, cables
@@ -63,16 +77,17 @@ def demo_fm_arp():
         'description': 'Held chords arpeggiated into the 8-voice FM synth, shaped by the EQ and bounced '
                        'left and right by a tempo-synced ping-pong delay.',
         'bpm': 118,
+        'layout': [[['seq'], ['chord', 'arp'], ['fm'], ['eq'], ['pp', 'out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 0, 5, 3], lens=[1.0] * 4), interval=0, octave=3), {}),
-            ('chord', 'chorder', 300, 120, {'chord': 1}, {}),  # Minor
-            ('arp', 'arpeggiator', 520, 120, {'rate': 2, 'mode': 2, 'octaves': 2, 'gate': 0.5}, {}),
-            ('fm', 'fmsynth', 740, 120, {'vol': 1.6, 'harmratio': 6, 'mod': 3.5, 'decay': 220, 'sustain': 0.3,
+            ('chord', 'chorder', {'chord': 1}, {}),  # Minor
+            ('arp', 'arpeggiator', {'rate': 2, 'mode': 2, 'octaves': 2, 'gate': 0.5}, {}),
+            ('fm', 'fmsynth', {'vol': 1.6, 'harmratio': 6, 'mod': 3.5, 'decay': 220, 'sustain': 0.3,
                                           'release': 260, 'modDecay': 250, 'voices': 8}, {}),
-            ('eq', 'eq', 1010, 120, {'lowGain': -3, 'midFreq': 900, 'midGain': 2.5, 'highGain': -4}, {}),
-            ('pp', 'pingpongdelay', 1300, 120, {'interval': 3, 'feedback': 0.5, 'mix': 0.35}, {}),
-            ('out', 'output', 1560, 120, {}, {}),
+            ('eq', 'eq', {'lowGain': -3, 'midFreq': 900, 'midGain': 2.5, 'highGain': -4}, {}),
+            ('pp', 'pingpongdelay', {'interval': 3, 'feedback': 0.5, 'mix': 0.35}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('seq', 0, 'chord', 0), ('chord', 0, 'arp', 0), ('arp', 0, 'fm', 0), ('fm', 0, 'eq', 0),
                    ('eq', 0, 'pp', 0), ('pp', 0, 'out', 0)],
@@ -85,15 +100,16 @@ def demo_fm_pad():
         'description': 'Slow chords on the FM synth with a soft attack, widened by the chorus and '
                        'washed in reverb.',
         'bpm': 84,
+        'layout': [[['seq'], ['chord'], ['fm'], ['chorus', 'verb', 'out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 3, 5, 4], lens=[1.0] * 4), interval=0, octave=3), {}),
-            ('chord', 'chorder', 300, 120, {'chord': 6}, {}),  # Maj7
-            ('fm', 'fmsynth', 520, 120, {'harmratio': 7, 'mod': 1.2, 'attack': 400, 'decay': 900,
+            ('chord', 'chorder', {'chord': 6}, {}),  # Maj7
+            ('fm', 'fmsynth', {'harmratio': 7, 'mod': 1.2, 'attack': 400, 'decay': 900,
                                           'sustain': 0.7, 'release': 1200, 'modSustain': 0.5}, {}),
-            ('chorus', 'chorus', 800, 120, {'rate': 0.4, 'depth': 0.6, 'mix': 0.5}, {}),
-            ('verb', 'reverb', 1060, 120, {'room': 0.85, 'mix': 0.45}, {}),
-            ('out', 'output', 1300, 120, {}, {}),
+            ('chorus', 'chorus', {'rate': 0.4, 'depth': 0.6, 'mix': 0.5}, {}),
+            ('verb', 'reverb', {'room': 0.85, 'mix': 0.45}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('seq', 0, 'chord', 0), ('chord', 0, 'fm', 0), ('fm', 0, 'chorus', 0), ('chorus', 0, 'verb', 0),
                    ('verb', 0, 'out', 0)],
@@ -106,15 +122,16 @@ def demo_strings():
         'description': 'A sixteenth-note line on the Karplus-Strong string, thinned out by Note chance '
                        '(repeatable seed) and spread with the Haas widener.',
         'bpm': 104,
+        'layout': [[['seq'], ['chance'], ['ks'], ['wide', 'verb', 'out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 4, 7, 4, 9, 7, 4, 2, 0, 4, 7, 11, 9, 7, 4, 2]), interval=2, octave=4,
                   rows=12), {}),
-            ('chance', 'notechance', 300, 120, {'chance': 0.75, 'deterministic': 1, 'length': 16, 'seed': 7}, {}),
-            ('ks', 'karplusstrong', 520, 120, {'feedback': 0.985, 'filter': 1.4, 'source': 2}, {}),
-            ('wide', 'stereowidth', 800, 120, {'width': 1.4, 'widen': 12}, {}),
-            ('verb', 'reverb', 1040, 120, {'room': 0.6, 'mix': 0.3}, {}),
-            ('out', 'output', 1280, 120, {}, {}),
+            ('chance', 'notechance', {'chance': 0.75, 'deterministic': 1, 'length': 16, 'seed': 7}, {}),
+            ('ks', 'karplusstrong', {'feedback': 0.985, 'filter': 1.4, 'source': 2}, {}),
+            ('wide', 'stereowidth', {'width': 1.4, 'widen': 12}, {}),
+            ('verb', 'reverb', {'room': 0.6, 'mix': 0.3}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('seq', 0, 'chance', 0), ('chance', 0, 'ks', 0), ('ks', 0, 'wide', 0), ('wide', 0, 'verb', 0),
                    ('verb', 0, 'out', 0)],
@@ -127,15 +144,16 @@ def demo_granular():
         'description': 'Sea of Grain sprays grains of the bundled pad sample at each note\'s pitch, '
                        'with octave grains and a long release into the reverb.',
         'bpm': 72,
+        'layout': [[['seq'], ['grain'], ['verb', 'out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 2, 4, 1], vels=[0.8] * 4, lens=[1.0] * 4), interval=0, octave=3), {}),
-            ('grain', 'seaofgrain', 300, 120,
+            ('grain', 'seaofgrain',
              {'mode': 1, 'pos': 0.4, 'overlap': 8, 'lenMs': 120, 'posRandom': 40, 'octaves': 1,
               'attack': 300, 'release': 1500, 'volume': 0.7},
              {'sampleHash': sample_hash('samples/tonal/pad.wav')}),
-            ('verb', 'reverb', 620, 120, {'room': 0.9, 'damping': 0.5, 'mix': 0.5}, {}),
-            ('out', 'output', 860, 120, {}, {}),
+            ('verb', 'reverb', {'room': 0.9, 'damping': 0.5, 'mix': 0.5}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('seq', 0, 'grain', 0), ('grain', 0, 'verb', 0), ('verb', 0, 'out', 0)],
     }
@@ -144,11 +162,11 @@ def demo_granular():
 def demo_drum_bus():
     modules, cables = drums({'kick': 0x1111 | 0x0100, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x8008})
     modules += [
-        ('mix', 'mixer', 620, 200, {'level1': 0.9, 'level2': 0.8, 'level3': 0.6, 'level4': 0.7,
+        ('mix', 'mixer', {'level1': 0.9, 'level2': 0.8, 'level3': 0.6, 'level4': 0.7,
                                      'pan3': 0.35, 'pan4': 0.65}, {}),
-        ('comp', 'compressor', 880, 200, {'threshold': -20, 'ratio': 4, 'makeup': 4}, {}),
-        ('crush', 'bitcrush', 1120, 200, {'crush': 10, 'downsamp': 2, 'mix': 0.35}, {}),
-        ('out', 'output', 1340, 200, {}, {}),
+        ('comp', 'compressor', {'threshold': -20, 'ratio': 4, 'makeup': 4}, {}),
+        ('crush', 'bitcrush', {'crush': 10, 'downsamp': 2, 'mix': 0.35}, {}),
+        ('out', 'output', {}, {}),
     ]
     cables += [('s_kick', 0, 'mix', 0), ('s_snare', 0, 'mix', 1), ('s_hat', 0, 'mix', 2), ('s_tom', 0, 'mix', 3),
                ('mix', 0, 'comp', 0), ('comp', 0, 'crush', 0), ('crush', 0, 'out', 0)]
@@ -157,22 +175,23 @@ def demo_drum_bus():
         'description': 'Drum sequencer into the bundled kit, panned on the mixer, glued by the '
                        'compressor and roughened with a little bitcrush.',
         'bpm': 112,
+        'layout': [DRUM_COLUMNS + [['mix'], ['comp', 'crush', 'out']]],
         'modules': modules,
         'cables': cables,
     }
 
 
 def demo_vocoder():
-    modules, cables = drums({'kick': 0x1111, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x0000}, y=420)
+    modules, cables = drums({'kick': 0x1111, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x0000}, )
     modules += [
-        ('mix', 'mixer', 620, 420, {'level1': 0.9, 'level2': 0.9, 'level3': 0.8, 'level4': 0.0}, {}),
-        ('seq', 'notesequencer', 30, 60,
+        ('mix', 'mixer', {'level1': 0.9, 'level2': 0.9, 'level3': 0.8, 'level4': 0.0}, {}),
+        ('seq', 'notesequencer',
          dict(seq_steps([0, 0, 3, 4], lens=[1.0] * 4), interval=0, octave=3), {}),
-        ('chord', 'chorder', 300, 60, {'chord': 7}, {}),  # Min7
-        ('fm', 'fmsynth', 520, 60, {'harmratio': 6, 'mod': 6, 'sustain': 0.9, 'modSustain': 0.8,
+        ('chord', 'chorder', {'chord': 7}, {}),  # Min7
+        ('fm', 'fmsynth', {'harmratio': 6, 'mod': 6, 'sustain': 0.9, 'modSustain': 0.8,
                                      'release': 200}, {}),
-        ('voc', 'vocoder', 880, 200, {'bands': 24, 'smooth': 0.4, 'mix': 1.0, 'volume': 1.4}, {}),
-        ('out', 'output', 1120, 200, {}, {}),
+        ('voc', 'vocoder', {'bands': 24, 'smooth': 0.4, 'mix': 1.0, 'volume': 1.4}, {}),
+        ('out', 'output', {}, {}),
     ]
     cables += [('s_kick', 0, 'mix', 0), ('s_snare', 0, 'mix', 1), ('s_hat', 0, 'mix', 2),
                ('seq', 0, 'chord', 0), ('chord', 0, 'fm', 0),
@@ -182,6 +201,7 @@ def demo_vocoder():
         'description': 'The vocoder\'s carrier is an FM chord; its modulator is the drum kit, so the '
                        'chords speak in the rhythm of the beat.',
         'bpm': 100,
+        'layout': [[['seq'], ['chord'], ['fm'], ['voc', 'out']], DRUM_COLUMNS + [['mix']]],
         'modules': modules,
         'cables': cables,
     }
@@ -193,15 +213,16 @@ def demo_send_bus():
         'description': 'A pluck runs dry to the output while Send taps half of it into a reverb and '
                        'ping-pong delay bus.',
         'bpm': 96,
+        'layout': [[['seq'], ['ks'], ['send'], ['verb', 'pp'], ['out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 4, 2, 7, 0, 4, 9, 7], vels=[0.9, 0, 0.7, 0, 0.9, 0.6, 0, 0.7]), interval=2,
                   octave=4), {}),
-            ('ks', 'karplusstrong', 300, 120, {'vol': 1.8, 'feedback': 0.97, 'source': 1, 'filter': 2}, {}),
-            ('send', 'send', 580, 120, {'amount': 0.5}, {}),
-            ('verb', 'reverb', 820, 260, {'room': 0.92, 'mix': 1.0}, {}),
-            ('pp', 'pingpongdelay', 1060, 260, {'interval': 2, 'feedback': 0.55, 'mix': 1.0}, {}),
-            ('out', 'output', 1320, 120, {}, {}),
+            ('ks', 'karplusstrong', {'vol': 1.8, 'feedback': 0.97, 'source': 1, 'filter': 2}, {}),
+            ('send', 'send', {'amount': 0.5}, {}),
+            ('verb', 'reverb', {'room': 0.92, 'mix': 1.0}, {}),
+            ('pp', 'pingpongdelay', {'interval': 2, 'feedback': 0.55, 'mix': 1.0}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('seq', 0, 'ks', 0), ('ks', 0, 'send', 0), ('send', 0, 'out', 0), ('send', 1, 'verb', 0),
                    ('verb', 0, 'pp', 0), ('pp', 0, 'out', 0)],
@@ -217,16 +238,17 @@ def demo_unison_pad():
         'description': 'Seven detuned saws a note, spread across the stereo field and faded by one ADSR with a '
                        'three-second release: lift the chord and it rings out in full.',
         'bpm': 60,
+        'layout': [[['seq'], ['chord'], ['osc'], ['adsr'], ['filt', 'chorus'], ['verb', 'out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps(tones, vels=[0.8, 0, 0, 0] * 4, lens=[1.0] * 16), interval=0, octave=3), {}),
-            ('chord', 'chorder', 300, 120, {'chord': 7}, {}),  # Min7
-            ('osc', 'oscillator', 520, 120, {'waveform': 1, 'volume': 0.22, 'unison': 7, 'detune': 14, 'spread': 0.9}, {}),
-            ('adsr', 'adsr', 740, 120, {'attack': 350, 'decay': 600, 'sustain': 0.75, 'release': 3000}, {}),
-            ('filt', 'filter', 940, 120, {'cutoff': 1800, 'resonance': 0.2, 'type': 0}, {}),
-            ('chorus', 'chorus', 1180, 120, {'rate': 0.3, 'depth': 0.4, 'mix': 0.35}, {}),
-            ('verb', 'reverb', 1440, 120, {'room': 0.8, 'damping': 0.5, 'mix': 0.3}, {}),
-            ('out', 'output', 1680, 120, {}, {}),
+            ('chord', 'chorder', {'chord': 7}, {}),  # Min7
+            ('osc', 'oscillator', {'waveform': 1, 'volume': 0.22, 'unison': 7, 'detune': 14, 'spread': 0.9}, {}),
+            ('adsr', 'adsr', {'attack': 350, 'decay': 600, 'sustain': 0.75, 'release': 3000}, {}),
+            ('filt', 'filter', {'cutoff': 1800, 'resonance': 0.2, 'type': 0}, {}),
+            ('chorus', 'chorus', {'rate': 0.3, 'depth': 0.4, 'mix': 0.35}, {}),
+            ('verb', 'reverb', {'room': 0.8, 'damping': 0.5, 'mix': 0.3}, {}),
+            ('out', 'output', {}, {}),
         ],
         # The chord plays the oscillator and opens the envelope, so the plan rings the voices for its release.
         'cables': [('seq', 0, 'chord', 0), ('chord', 0, 'osc', 0), ('chord', 0, 'adsr', 1), ('osc', 0, 'adsr', 0),
@@ -240,18 +262,19 @@ def demo_mod_sweep():
         'description': 'A step-sequenced saw bass transposed by Capo and Pitch bender; a looping Ramper '
                        'sweeps the filter and a note-triggered Envelope pumps the gain.',
         'bpm': 124,
+        'layout': [[['steps', 'env'], ['capo', 'bend', 'ramp'], ['osc'], ['filt'], ['dist'], ['gain', 'out']]],
         'modules': [
-            ('steps', 'stepsequencer', 30, 120, {'pattern': 0xB6DB, 'pitch': 48, 'gate': 0.6, 'steps': 16}, {}),
-            ('capo', 'capo', 300, 120, {'capo': -12}, {}),
-            ('bend', 'pitchbender', 520, 120, {'bend': 0.25, 'range': 2}, {}),
-            ('osc', 'oscillator', 740, 120, {'waveform': 1, 'volume': 0.6}, {}),
-            ('ramp', 'ramper', 740, 320, {'start': -0.6, 'target': 0.8, 'length': 5, 'mode': 1}, {}),
-            ('filt', 'filter', 980, 120, {'cutoff': 700, 'resonance': 0.65, 'type': 0}, {}),
-            ('dist', 'distortion', 1220, 120, {'type': 1, 'preamp': 2.5, 'level': 0.6}, {}),
-            ('env', 'envelope', 980, 320, {'attack': 2, 'decay': 160, 'sustain': 0.2, 'release': 120,
+            ('steps', 'stepsequencer', {'pattern': 0xB6DB, 'pitch': 48, 'gate': 0.6, 'steps': 16}, {}),
+            ('capo', 'capo', {'capo': -12}, {}),
+            ('bend', 'pitchbender', {'bend': 0.25, 'range': 2}, {}),
+            ('osc', 'oscillator', {'waveform': 1, 'volume': 0.6}, {}),
+            ('ramp', 'ramper', {'start': -0.6, 'target': 0.8, 'length': 5, 'mode': 1}, {}),
+            ('filt', 'filter', {'cutoff': 700, 'resonance': 0.65, 'type': 0}, {}),
+            ('dist', 'distortion', {'type': 1, 'preamp': 2.5, 'level': 0.6}, {}),
+            ('env', 'envelope', {'attack': 2, 'decay': 160, 'sustain': 0.2, 'release': 120,
                                             'low': 0.0, 'high': 0.3}, {}),
-            ('gain', 'gain', 1460, 120, {'gain': 0.5}, {}),
-            ('out', 'output', 1700, 120, {}, {}),
+            ('gain', 'gain', {'gain': 0.5}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('steps', 0, 'capo', 0), ('capo', 0, 'bend', 0), ('bend', 0, 'osc', 0), ('osc', 0, 'filt', 0),
                    ('ramp', 0, 'filt', 1), ('filt', 0, 'dist', 0), ('dist', 0, 'gain', 0), ('steps', 0, 'env', 0),
@@ -268,18 +291,19 @@ def demo_feedback_loop():
                        'each note\'s envelope stretches the delay time, and the delay feeds itself back '
                        'through a dark filter.',
         'bpm': 110,
+        'layout': [[['seq'], ['osc', 'slow'], ['filt', 'wobble'], ['delay', 'env'], ['dark', 'loop'], ['out']]],
         'modules': [
-            ('seq', 'notesequencer', 30, 120,
+            ('seq', 'notesequencer',
              dict(seq_steps([0, 4, 7, 4, 9, 7, 4, 2], lens=[0.4] * 8), interval=2, octave=3), {}),
-            ('osc', 'oscillator', 300, 120, {'waveform': 1, 'volume': 0.5}, {}),
-            ('slow', 'lfo', 30, 380, {'rate': 0.3, 'depth': 1.0}, {}),
-            ('wobble', 'lfo', 300, 380, {'rate': 3.0, 'depth': 1.0}, {}),
-            ('filt', 'filter', 540, 120, {'cutoff': 1400, 'resonance': 0.6, 'type': 0}, {}),
-            ('env', 'envelope', 540, 380, {'attack': 40, 'decay': 300, 'sustain': 0.3, 'release': 400}, {}),
-            ('delay', 'delay', 780, 120, {'time': 0.18, 'feedback': 0.0, 'mix': 0.5}, {}),
-            ('dark', 'filter', 780, 380, {'cutoff': 1200, 'resonance': 0.2, 'type': 0}, {}),
-            ('loop', 'gain', 1020, 380, {'gain': 0.45}, {}),
-            ('out', 'output', 1020, 120, {}, {}),
+            ('osc', 'oscillator', {'waveform': 1, 'volume': 0.5}, {}),
+            ('slow', 'lfo', {'rate': 0.3, 'depth': 1.0}, {}),
+            ('wobble', 'lfo', {'rate': 3.0, 'depth': 1.0}, {}),
+            ('filt', 'filter', {'cutoff': 1400, 'resonance': 0.6, 'type': 0}, {}),
+            ('env', 'envelope', {'attack': 40, 'decay': 300, 'sustain': 0.3, 'release': 400}, {}),
+            ('delay', 'delay', {'time': 0.18, 'feedback': 0.0, 'mix': 0.5}, {}),
+            ('dark', 'filter', {'cutoff': 1200, 'resonance': 0.2, 'type': 0}, {}),
+            ('loop', 'gain', {'gain': 0.45}, {}),
+            ('out', 'output', {}, {}),
         ],
         # The last cable closes delay -> dark -> loop -> delay: it is the loop's feedback cable.
         'cables': [('seq', 0, 'osc', 0), ('seq', 0, 'env', 0), ('osc', 0, 'filt', 0), ('filt', 0, 'delay', 0),
@@ -297,29 +321,30 @@ def demo_generative():
                        'humanizer and a wandering pitch, so the line keeps shifting against a synthesized beat. '
                        'Watch the notes on the keyboard and the sound on the two scopes.',
         'bpm': 104,
+        'layout': [[['beat', 'kit'], ['rings'], ['human', 'wander', 'keys'], ['synth', 'echo'], ['scope', 'wave', 'out']]],
         'modules': [
-            ('beat', 'euclideansequencer', 30, 70,
+            ('beat', 'euclideansequencer',
              {'steps0': 16, 'onsets0': 4, 'note0': 0, 'steps1': 16, 'onsets1': 2, 'rotation1': 4, 'note1': 1,
               'steps2': 16, 'onsets2': 11, 'note2': 2, 'steps3': 24, 'onsets3': 5, 'note3': 6,
               'shortnotes': 1, 'velocity': 0.7}, {}),
-            ('rings', 'euclideansequencer', 240, 70,
+            ('rings', 'euclideansequencer',
              {'steps0': 16, 'onsets0': 5, 'note0': 50, 'steps1': 13, 'onsets1': 4, 'note1': 57,
               'steps2': 11, 'onsets2': 3, 'note2': 62, 'steps3': 9, 'onsets3': 2, 'note3': 65,
               'shortnotes': 0, 'velocity': 0.8}, {}),
-            ('human', 'notehumanizer', 460, 70, {'time': 18, 'velocity': 0.3}, {}),
-            ('wander', 'unstablepitch', 460, 180, {'amount': 0.12, 'warble': 0.35, 'noise': 0.05}, {}),
-            ('keys', 'keyboarddisplay', 460, 310, {'root': 3, 'octaves': 3}, {}),
-            ('kit', 'drumsynth', 460, 480, {'vol': 0.6, 'vol2': 0.35}, {}),
-            ('synth', 'singleoscillator', 740, 70,
+            ('human', 'notehumanizer', {'time': 18, 'velocity': 0.3}, {}),
+            ('wander', 'unstablepitch', {'amount': 0.12, 'warble': 0.35, 'noise': 0.05}, {}),
+            ('keys', 'keyboarddisplay', {'root': 3, 'octaves': 3}, {}),
+            ('kit', 'drumsynth', {'vol': 0.6, 'vol2': 0.35}, {}),
+            ('synth', 'singleoscillator',
              {'vol': 0.45, 'osc': 2, 'unison': 3, 'detune': 0.006, 'width': 0.8, 'attack': 4, 'decay': 250,
               'sustain': 0.3, 'release': 300, 'fmax': 3200, 'fmin': 300, 'q': 1.4, 'fattack': 2, 'fdecay': 320,
               'fsustain': 0.15, 'frelease': 300, 'vel2env': 0.6, 'voices': 8}, {}),
-            ('echo', 'multitapdelay', 950, 70,
+            ('echo', 'multitapdelay',
              {'dry': 0.9, 'delay1': 433, 'gain1': 0.45, 'feedback1': 0.35, 'pan1': -0.7,
               'delay2': 577, 'gain2': 0.3, 'feedback2': 0.25, 'pan2': 0.7, 'gain3': 0, 'gain4': 0}, {}),
-            ('scope', 'lissajous', 950, 450, {'scale': 2.5, 'autocorrelation': 1}, {}),
-            ('wave', 'waveformviewer', 1170, 70, {'freq': 110, 'length': 1400, 'drawgain': 2.5}, {}),
-            ('out', 'output', 1170, 450, {}, {}),
+            ('scope', 'lissajous', {'scale': 2.5, 'autocorrelation': 1}, {}),
+            ('wave', 'waveformviewer', {'freq': 110, 'length': 1400, 'drawgain': 2.5}, {}),
+            ('out', 'output', {}, {}),
         ],
         'cables': [('rings', 0, 'human', 0), ('human', 0, 'wander', 0), ('wander', 0, 'keys', 0),
                    ('keys', 0, 'synth', 0), ('synth', 0, 'echo', 0), ('echo', 0, 'scope', 0),
@@ -339,34 +364,39 @@ def demo_live_set():
                        'switches the drums and levels on the bar line, Sweeps opens the filters over the whole '
                        'section. Press P for the performance view.',
         'bpm': 126,
+        'layout': [
+            [['two', 'four', 'energy'], ['scenes'], ['sweeps'], ['riff'], ['saw', 'bassfilt', 'bass']],
+            DRUM_COLUMNS + [['drumbus', 'out'], ['hiss', 'hissfilt'], ['riser', 'risermute']],
+            [['chords'], ['triad'], ['keys'], ['padfilt'], ['pad'], ['room']],
+        ],
         'modules': [
-            ('two', 'clockdivider', 30, 120, {'divide': 32, 'offset': 0}, {}),
-            ('four', 'clockdivider', 30, 270, {'divide': 2, 'offset': 0}, {}),
-            ('scenes', 'snapshots', 250, 120, {'quantize': 0, 'units': 0, 'ms': 0, 'switchat': 0}, {}),
-            ('sweeps', 'snapshots', 250, 540, {'quantize': 0, 'units': 1, 'beats': 16, 'curve': 1}, {}),
-            ('energy', 'macro', 30, 420, {'macro1': 0.0, 'macro2': 0.2}, {}),
-            ('drums', 'drumseq', 530, 120,
+            ('two', 'clockdivider', {'divide': 32, 'offset': 0}, {}),
+            ('four', 'clockdivider', {'divide': 2, 'offset': 0}, {}),
+            ('scenes', 'snapshots', {'quantize': 0, 'units': 0, 'ms': 0, 'switchat': 0}, {}),
+            ('sweeps', 'snapshots', {'quantize': 0, 'units': 1, 'beats': 16, 'curve': 1}, {}),
+            ('energy', 'macro', {'macro1': 0.0, 'macro2': 0.2}, {}),
+            ('drums', 'drumseq',
              {'kick': 0, 'snare': 0, 'hat': offbeats, 'tom': 0, 'steps': 16, 'gate': 0.4}, {}),
-        ] + kit_samplers(820, 60) + [
-            ('drumbus', 'gain', 1090, 160, {'gain': 0.8}, {}),
-            ('riff', 'notesequencer', 530, 560,
+        ] + kit_samplers() + [
+            ('drumbus', 'gain', {'gain': 0.8}, {}),
+            ('riff', 'notesequencer',
              dict(seq_steps([0, 0, 3, 0, 5, 0, 7, 3], lens=[0.45] * 8), interval=2, octave=2), {}),
-            ('saw', 'oscillator', 820, 560, {'waveform': 1, 'volume': 0.6}, {}),
-            ('bassfilt', 'filter', 1090, 560, {'cutoff': 250, 'resonance': 0.45, 'type': 0}, {}),
-            ('bass', 'gain', 1330, 560, {'gain': 0.0}, {}),
-            ('chords', 'notesequencer', 530, 900,
+            ('saw', 'oscillator', {'waveform': 1, 'volume': 0.6}, {}),
+            ('bassfilt', 'filter', {'cutoff': 250, 'resonance': 0.45, 'type': 0}, {}),
+            ('bass', 'gain', {'gain': 0.0}, {}),
+            ('chords', 'notesequencer',
              dict(seq_steps([0, 5, 3, 4], lens=[1.0] * 4), interval=0, octave=3), {}),
-            ('triad', 'chorder', 820, 900, {'chord': 1}, {}),
-            ('keys', 'fmsynth', 1090, 860, {'vol': 1.4, 'harmratio': 6, 'mod': 2.0, 'attack': 30, 'decay': 400,
+            ('triad', 'chorder', {'chord': 1}, {}),
+            ('keys', 'fmsynth', {'vol': 1.4, 'harmratio': 6, 'mod': 2.0, 'attack': 30, 'decay': 400,
                                             'sustain': 0.6, 'release': 500, 'voices': 8}, {}),
-            ('padfilt', 'filter', 1330, 860, {'cutoff': 500, 'resonance': 0.2, 'type': 0}, {}),
-            ('pad', 'gain', 1570, 860, {'gain': 0.7}, {}),
-            ('hiss', 'noise', 1090, 1300, {}, {}),
-            ('hissfilt', 'filter', 1330, 1300, {'cutoff': 400, 'resonance': 0.5, 'type': 1}, {}),
-            ('riser', 'gain', 1570, 1300, {'gain': 0.0}, {}),
-            ('risermute', 'gain', 1570, 1120, {'gain': 0.0}, {}),
-            ('room', 'reverb', 1570, 560, {'room': 0.6, 'damping': 0.4, 'mix': 0.2}, {}),
-            ('out', 'output', 1570, 160, {}, {}),
+            ('padfilt', 'filter', {'cutoff': 500, 'resonance': 0.2, 'type': 0}, {}),
+            ('pad', 'gain', {'gain': 0.7}, {}),
+            ('hiss', 'noise', {}, {}),
+            ('hissfilt', 'filter', {'cutoff': 400, 'resonance': 0.5, 'type': 1}, {}),
+            ('riser', 'gain', {'gain': 0.0}, {}),
+            ('risermute', 'gain', {'gain': 0.0}, {}),
+            ('room', 'reverb', {'room': 0.6, 'damping': 0.4, 'mix': 0.2}, {}),
+            ('out', 'output', {}, {}),
         ],
         'names': {'scenes': 'Scenes', 'sweeps': 'Sweeps', 'energy': 'Energy', 'bassfilt': 'Bass filter',
                   'padfilt': 'Chord filter', 'drumbus': 'Drums'},
@@ -428,19 +458,19 @@ def demo_note_clips():
               (4, third, 72, 0.6), (4 + third, third, 74, 0.6), (4 + 2 * third, third, 76, 0.7), (5, 2.5, 77, 0.8),
               (8, 1.5, 79, 0.8), (9.5, 0.5, 76, 0.6), (10, 1.0, 74, 0.65), (11, third, 72, 0.55),
               (11 + third, third, 74, 0.55), (11 + 2 * third, third, 76, 0.65), (12, 3.25, 74, 0.8)]
-    modules, cables = drums({'kick': 0x0481, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x0000}, y=760)
+    modules, cables = drums({'kick': 0x0481, 'snare': 0x1010, 'hat': 0x5555, 'tom': 0x0000}, )
     modules += [
-        ('chords', 'noteclip', 30, 120, {'swing': 0.15, 'swingGrid': 1}, note_clip(16, chords)),
-        ('bass', 'noteclip', 500, 120, {'swing': 0.15, 'swingGrid': 1}, note_clip(16, bass)),
-        ('melody', 'noteclip', 970, 120, {}, note_clip(16, melody)),
-        ('keys', 'fmsynth', 270, 120, {'vol': 0.8, 'harmratio': 6, 'mod': 1.4, 'attack': 4, 'decay': 900,
+        ('chords', 'noteclip', {'swing': 0.15, 'swingGrid': 1}, note_clip(16, chords)),
+        ('bass', 'noteclip', {'swing': 0.15, 'swingGrid': 1}, note_clip(16, bass)),
+        ('melody', 'noteclip', {}, note_clip(16, melody)),
+        ('keys', 'fmsynth', {'vol': 0.8, 'harmratio': 6, 'mod': 1.4, 'attack': 4, 'decay': 900,
                                       'sustain': 0.35, 'release': 400, 'voices': 8}, {}),
-        ('low', 'fmsynth', 740, 120, {'vol': 1.1, 'harmratio': 6, 'mod': 2.2, 'decay': 260, 'sustain': 0.5,
+        ('low', 'fmsynth', {'vol': 1.1, 'harmratio': 6, 'mod': 2.2, 'decay': 260, 'sustain': 0.5,
                                       'release': 120, 'modDecay': 160, 'voices': 2}, {}),
-        ('pluck', 'karplusstrong', 1210, 120, {'feedback': 0.985, 'filter': 1.4, 'source': 2}, {}),
-        ('echo', 'pingpongdelay', 560, 760, {'interval': 3, 'feedback': 0.35, 'mix': 0.25}, {}),
-        ('verb', 'reverb', 820, 760, {'room': 0.6, 'mix': 0.2}, {}),
-        ('out', 'output', 1080, 760, {}, {}),
+        ('pluck', 'karplusstrong', {'feedback': 0.985, 'filter': 1.4, 'source': 2}, {}),
+        ('echo', 'pingpongdelay', {'interval': 3, 'feedback': 0.35, 'mix': 0.25}, {}),
+        ('verb', 'reverb', {'room': 0.6, 'mix': 0.2}, {}),
+        ('out', 'output', {}, {}),
     ]
     cables += [('chords', 0, 'keys', 0), ('bass', 0, 'low', 0), ('melody', 0, 'pluck', 0), ('pluck', 0, 'echo', 0),
                ('keys', 0, 'verb', 0), ('echo', 0, 'verb', 0), ('low', 0, 'out', 0), ('verb', 0, 'out', 0)]
@@ -450,6 +480,7 @@ def demo_note_clips():
         'description': 'Four bars written as note clips: strummed chords, a bass line and a melody in triplets, '
                        'over the drum sequencer. Drag across a clip to loop a part of it.',
         'bpm': 92,
+        'layout': [[['chords', 'keys'], ['bass', 'low'], ['melody', 'pluck'], ['echo', 'verb', 'out']], DRUM_COLUMNS],
         'modules': modules,
         'names': {'chords': 'Chords', 'bass': 'Bass', 'melody': 'Melody'},
         'cables': cables,
@@ -478,19 +509,47 @@ PARAM_PORT_BASE = 1 << 16
 PARAM_IDS = {('lfo', 'rate'): 0, ('filter', 'cutoff'): 0, ('delay', 'time'): 0, ('reverb', 'mix'): 2}
 
 
-def build_patch(demo):
+def place(demo, ids, sizes):
+    """Module id -> (x, y): the persistent modules in a top row, then the demo's layout bands."""
+    size = lambda key: sizes.get(str(ids[key]), UNKNOWN_SIZE)
+    positions = {}
+    x = LEFT
+    for key in ('transport', 'scale'):
+        positions[key] = (x, TOP)
+        x += size(key)[0] + COLUMN_GAP
+    y = TOP + max(size('transport')[1], size('scale')[1]) + BAND_GAP
+    for band in demo['layout']:
+        x, height = LEFT, 0
+        for column in band:
+            at = y
+            for key in column:
+                assert key not in positions, '%s is placed twice' % key
+                positions[key] = (x, at)
+                at += size(key)[1] + ROW_GAP
+            height = max(height, at - ROW_GAP - y)
+            x += max(size(key)[0] for key in column) + COLUMN_GAP
+        y += height + BAND_GAP
+    assert sorted(positions) == sorted(ids), 'the layout names every module once'
+    return {ids[key]: position for key, position in positions.items()}
+
+
+def build_patch(demo, sizes):
     ids = {'transport': 1}
     types = {'transport': 'transport'}
-    modules = [{'id': 1, 'type': 'transport', 'position': {'x': 30.0, 'y': 20.0},
-                'controls': {'bpm': float(demo['bpm']), 'swing': 0.0}}]
-    for key, type_, x, y, controls, extras in demo['modules']:
+    modules = [{'id': 1, 'type': 'transport', 'controls': {'bpm': float(demo['bpm']), 'swing': 0.0}}]
+    # The scale is in every patch: listed last (C major), so that it has a place of its own.
+    for key, type_, controls, extras in demo['modules'] + [('scale', 'scale', {'root': 0, 'type': 0}, {})]:
         ids[key] = len(modules) + 1
         types[key] = type_
-        module = {'id': ids[key], 'type': type_, 'position': {'x': float(x), 'y': float(y + 60)},
+        module = {'id': ids[key], 'type': type_,
                   'controls': {name: float(value) for name, value in sorted(controls.items())}}
         if extras:
             module['extras'] = extras
         modules.append(module)
+    positions = place(demo, ids, sizes)
+    for module in modules:
+        x, y = positions[module['id']]
+        module['position'] = {'x': float(x), 'y': float(y)}
     for key, name in demo.get('names', {}).items():
         modules[ids[key] - 1]['title'] = name
     for key, slots in demo.get('scenes', {}).items():
@@ -532,12 +591,16 @@ def main(argv):
     out_dir = argv[0] if argv else os.path.join(PACK, 'demos')
     PACK = os.path.dirname(os.path.abspath(out_dir))  # the kit and pad live next to demos/
     os.makedirs(out_dir, exist_ok=True)
+    panels = {}
+    if os.path.exists(PANELS):
+        with open(PANELS, encoding='utf-8') as f:
+            panels = json.load(f)
     index = []
     for slug, make in DEMOS:
         demo = make()
         path = os.path.join(out_dir, slug + '.json')
         with open(path, 'w', encoding='utf-8') as f:
-            json.dump(build_patch(demo), f, indent=1)
+            json.dump(build_patch(demo, panels.get(slug, {})), f, indent=1)
             f.write('\n')
         index.append({
             'id': slug,

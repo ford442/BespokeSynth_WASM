@@ -261,8 +261,9 @@ export function applyPostInitOptions(ctx: PostInitContext): void {
   }
 
   const bundledPatch = BUNDLED_PATCHES[new URLSearchParams(window.location.search).get('patch') ?? ''];
-  if (bundledPatch && !loadBundledLayout(module, bundledPatch)) {
-    console.warn(`Bundled patch ${bundledPatch} could not be loaded`);
+  if (bundledPatch) {
+    if (loadBundledLayout(module, bundledPatch)) module._bespoke_fit_on_open();
+    else console.warn(`Bundled patch ${bundledPatch} could not be loaded`);
   }
 
   const activeBackend = module._bespoke_get_renderer_backend() === 1 ? 'webgl' : 'webgpu';

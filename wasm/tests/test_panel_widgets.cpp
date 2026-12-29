@@ -4,6 +4,7 @@
 #include "test_common.h"
 #include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/modules/AdapterPanels.h"
 #include "BespokeWasm/Theme.h"
 #include "RecordingRenderer.h"
 
@@ -423,6 +424,226 @@ namespace
       }
       TEST("A playing envelope shows its position on the shape", dot && live.count("circle") == recorder.count("circle") + 1);
    }
+
+   // #185: drag a band's point on the EQ curve.
+   void testEqCurvePoints()
+   {
+      constexpr float kTop = 40.0f;
+      ModuleCanvas canvas;
+      canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+      const int id = canvas.createModule("eq", 100.0f, 100.0f);
+      canvas.clearUndoHistory();
+      auto* eq = dynamic_cast<EqModule*>(canvas.getModule(id));
+      TEST("The EQ is a panel with a curve", eq != nullptr);
+      if (!eq)
+         return;
+      float cx = 0.0f, cy = 0.0f, cw = 0.0f, ch = 0.0f, px = 0.0f, py = 0.0f;
+      eq->curveRect(cx, cy, cw, ch);
+      eq->bandPoint(1, px, py);
+      TEST("A flat band's point sits on the middle line at its frequency",
+           std::fabs(py - (cy + ch * 0.5f)) < 0.01f &&
+           std::fabs(px - (cx + cw * std::log(500.0f / 20.0f) / std::log(1000.0f))) < 0.01f);
+      TEST("The point names its band's gain", eq->controlNameAt(px, py) == "midGain");
+
+      // To 1 kHz (half way along is 632 Hz) and +9 dB (a quarter of the way down).
+      const float toX = cx + cw * std::log(1000.0f / 20.0f) / std::log(1000.0f);
+      const float toY = cy + ch * 0.25f;
+      canvas.onMouseDown(px + 2.0f, py + kTop + 2.0f, 0); // the grab offset is kept
+      canvas.onMouseMove(toX + 2.0f, toY + kTop + 2.0f, px + 2.0f, py + kTop + 2.0f);
+      canvas.onMouseUp(toX + 2.0f, toY + kTop + 2.0f, 0);
+      TEST("Dragging a point sets frequency across and gain up",
+           std::fabs(eq->getControlValue("midFreq") - 1000.0f) < 1.0f &&
+           std::fabs(eq->getControlValue("midGain") - 9.0f) < 0.05f);
+      TEST("...as one undo step", canvas.undoDepth() == 1);
+      canvas.undo();
+      TEST("...which puts both back",
+           eq->getControlValue("midFreq") == 500.0f && eq->getControlValue("midGain") == 0.0f);
+
+      // Past the edges: each band stops at its own range.
+      eq->bandPoint(0, px, py);
+      eq->handleMouseDown(px, py);
+      eq->handleMouseDrag(px + 1000.0f, py - 1000.0f, 0.0f, 0.0f);
+      eq->handleMouseUp();
+      TEST("A point stops at its band's limits",
+           eq->getControlValue("lowFreq") == 1000.0f && eq->getControlValue("lowGain") == 18.0f);
+      TEST("A press on the curve away from the points is left to the canvas",
+           !eq->handleMouseDown(cx + cw * 0.05f, cy + 4.0f));
+   }
+
+   float luminance(const Color& c)
+   {
+      const auto linear = [](float v)
+      {
+         return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+      };
+      return 0.2126f * linear(c.r) + 0.7152f * linear(c.g) + 0.0722f * linear(c.b);
+   }
+
+   float contrastRatio(const Color& a, const Color& b)
+   {
+      const float high = std::max(luminance(a), luminance(b));
+      const float low = std::min(luminance(a), luminance(b));
+      return (high + 0.05f) / (low + 0.05f);
+   }
+
+   // #185: a row's text is on the module body, never on the fill, and reads at 4.5:1 in every theme.
+   void testPanelTextContrast()
+   {
+      RuntimeTheme theme;
+      for (int preset = 0; preset < static_cast<int>(ThemePreset::Count); ++preset)
+      {
+         theme.setPreset(static_cast<ThemePreset>(preset));
+         const Color& body = UITheme::kModuleBody;
+         const Color& canvas = UITheme::kCanvasBg;
+         const Color shown(body.r * body.a + canvas.r * (1.0f - body.a), body.g * body.a + canvas.g * (1.0f - body.a),
+                           body.b * body.a + canvas.b * (1.0f - body.a), 1.0f);
+         const float label = contrastRatio(UITheme::kTextPrimary, shown);
+         const float value = contrastRatio(UITheme::kTextValue, shown);
+         const float hint = contrastRatio(UITheme::kTextSecondary, shown);
+         printf("  theme %d contrast: label %.1f, value %.1f, hint %.1f\n", preset, label, value, hint);
+         TEST(("Panel text reads at 4.5:1 in theme " + std::to_string(preset)).c_str(),
+              label >= 4.5f && value >= 4.5f && hint >= 4.5f);
+      }
+      theme.setPreset(ThemePreset::Dark);
+
+      bool buttons = true;
+      for (int step = 0; step <= 100; ++step)
+      {
+         const float grey = static_cast<float>(step) / 100.0f;
+         const Color fill(grey, grey, grey, 1.0f);
+         buttons = buttons && contrastRatio(textOnFill(fill), fill) >= 4.5f;
+      }
+      TEST("Text on a button reads at 4.5:1 whatever its fill", buttons);
+   }
+
+   /** The module of `type` on `canvas` (the persistent ones are there already). */
+   int moduleOfType(ModuleCanvas& canvas, const std::string& type)
+   {
+      if (type == "transport")
+         return canvas.getTransport()->getId();
+      if (type == "scale")
+         return canvas.getScale()->getId();
+      return canvas.createModule(type, 400.0f, 100.0f);
+   }
+
+   // #185: for every module type, controlRect is the row as drawn, a slider's name and value are
+   // above its track, and a modulation mark stays inside the control's rect.
+   void testEveryPanelMatchesItsRows()
+   {
+      constexpr float kTop = 40.0f; // the canvas title bar at view (0, 0, 1)
+      std::string badRow, badText, badName, badMark;
+      int panels = 0, marks = 0, rings = 0;
+      for (const auto& info : WasmModuleAdapterRegistry::instance().registeredTypes())
+      {
+         ModuleCanvas canvas;
+         canvas.setViewTransform(0.0f, 0.0f, 1.0f);
+         const int lfo = canvas.createModule("lfo", 0.0f, 100.0f);
+         const int id = moduleOfType(canvas, info.type);
+         SliderPanelModule* panel = panelOf(canvas, id);
+         if (!panel)
+         {
+            if (info.type != "comment" && info.type != "script")
+               badRow = info.type + " is not a slider panel";
+            continue;
+         }
+         ++panels;
+
+         RecordingRenderer drawn;
+         panel->render(drawn, 0.0f, 0.0f, 1.0f);
+         for (const auto& cell : panel->cells())
+         {
+            const float x = panel->getX() + cell.x;
+            const float y = panel->getY() + cell.y;
+            const std::string name = panel->controlNameAt(x + cell.w * 0.5f, y + cell.h * 0.5f);
+            float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+            float tx = 0.0f, ty = 0.0f, tw = 0.0f, th = 0.0f;
+            const bool same = !name.empty() && panel->controlRect(name, rx, ry, rw, rh) && rx == x && ry == y &&
+                              rw == cell.w && rh == cell.h && panel->controlTrack(name, tx, ty, tw, th) &&
+                              tx >= x - 0.01f && ty >= y - 0.01f && tx + tw <= x + cell.w + 0.01f &&
+                              ty + th <= y + cell.h + 0.01f;
+            if (!same || y + cell.h > panel->getY() + panel->getHeight() ||
+                x + cell.w > panel->getX() + panel->getWidth())
+               badRow = info.type + " " + name;
+            if (cell.widget != ParamWidget::Slider && cell.widget != ParamWidget::Selector)
+               continue;
+            // The row's text is all above the track, so neither the fill nor the thumb covers it.
+            int texts = 0;
+            for (const auto& call : drawn.calls)
+            {
+               if (call.op != "text" || call.x < x - 0.5f || call.x > x + cell.w || call.y < y || call.y > y + cell.h)
+                  continue;
+               ++texts;
+               if (call.y > y + SliderPanelModule::kTrackTop)
+                  badText = info.type + " " + name;
+            }
+            if (texts != 2)
+               badText = info.type + " " + name + " draws " + std::to_string(texts) + " texts";
+         }
+
+         // Every name the pointer can find has a rect; a control without a row is under the point.
+         for (float py = panel->getY() + Module::kTitleBarHeight; py < panel->getY() + panel->getHeight(); py += 3.0f)
+         {
+            for (float px = panel->getX() + 1.0f; px < panel->getX() + panel->getWidth(); px += 3.0f)
+            {
+               const std::string name = panel->controlNameAt(px, py);
+               if (name.empty())
+                  continue;
+               float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+               bool isRow = false;
+               for (const auto& cell : panel->cells())
+                  isRow = isRow || panel->controlNameAt(panel->getX() + cell.x + cell.w * 0.5f,
+                                                        panel->getY() + cell.y + cell.h * 0.5f) == name;
+               if (!panel->controlRect(name, rx, ry, rw, rh) ||
+                   (!isRow && (px < rx - 1.0f || px > rx + rw + 1.0f || py < ry - 1.0f || py > ry + rh + 1.0f)))
+                  badName = info.type + " " + name;
+            }
+         }
+
+         // A modulation cable onto each control in turn: the range bar and the set-value tick.
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(info.type);
+         for (const ParamDescriptor& param : adapter->paramTable())
+         {
+            float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+            if (!panel->controlRect(param.name, rx, ry, rw, rh) || !canvas.connectModulation(lfo, 0, id, param.name, 0.5f))
+               continue;
+            RecordingRenderer recorder;
+            canvas.render(recorder, 1600, 1200);
+            for (size_t i = 0; i + 1 < recorder.calls.size(); ++i)
+            {
+               const auto& call = recorder.calls[i];
+               // A knob's mark is a ring of short lines in the cable's colour.
+               float cx = 0.0f, cy = 0.0f, radius = 0.0f;
+               if (call.op == "line" && panel->controlKnob(param.name, cx, cy, radius) &&
+                   std::fabs(std::hypot(call.x - cx, call.y - kTop - cy) - (radius + Module::kKnobRingGap)) < 0.01f)
+               {
+                  ++rings;
+                  for (const float end : { 0.0f, 1.0f })
+                  {
+                     const float px = call.x + call.w * end;
+                     const float py = call.y + call.h * end - kTop;
+                     if (px < rx || px > rx + rw || py < ry || py > ry + rh)
+                        badMark = info.type + " " + param.name + " (ring)";
+                  }
+               }
+               const Color& c = recorder.calls[i + 1].color;
+               const bool range = std::fabs(c.r - 0.5f) < 0.01f && std::fabs(c.g - 0.9f) < 0.01f && std::fabs(c.b - 0.4f) < 0.01f;
+               if (call.op != "rect" || recorder.calls[i + 1].op != "fill" || !range)
+                  continue;
+               ++marks;
+               if (call.x < rx - 0.5f || call.x + call.w > rx + rw + 1.5f || call.y < ry + kTop - 0.5f ||
+                   call.y + call.h > ry + rh + kTop + 0.5f)
+                  badMark = info.type + " " + param.name;
+            }
+            canvas.undo();
+         }
+      }
+      const int types = static_cast<int>(WasmModuleAdapterRegistry::instance().registeredTypes().size());
+      TEST("Every control module is a slider panel", panels == types - 2); // comment and script are text
+      TEST(("controlRect is the drawn row " + badRow).c_str(), badRow.empty());
+      TEST(("A row's name and value sit above its track " + badText).c_str(), badText.empty());
+      TEST(("Every control under the pointer has a rect " + badName).c_str(), badName.empty());
+      TEST(("A modulation mark stays inside its control " + badMark).c_str(), badMark.empty() && marks > 100 && rings > 100);
+   }
 }
 
 void test_panel_widgets()
@@ -435,4 +656,7 @@ void test_panel_widgets()
    testTitleIsCentred();
    testFilterCurveEditor();
    testAdsrEditor();
+   testEqCurvePoints();
+   testPanelTextContrast();
+   testEveryPanelMatchesItsRows();
 }

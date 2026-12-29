@@ -41,6 +41,10 @@ namespace bespoke
          std::string controlNameAt(float worldX, float worldY) const override;
          bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
 
+      protected:
+         /** A step's column of the grid, or its slot in a lane. */
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
+
       private:
          enum class Lane
          {

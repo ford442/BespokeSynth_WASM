@@ -32,12 +32,20 @@ namespace bespoke
                            std::vector<SliderSpec> specs,
                            float width,
                            const char* markerControl,
-                           std::string defaultSampleHash = {});
+                           std::string defaultSampleHash = {},
+                           float waveHeight = kWaveHeight);
 
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
          void setStringProperty(const std::string& name, const std::string& value) override;
          std::string getStringProperty(const std::string& name) const override;
          std::vector<std::string> stringPropertyNames() const override;
+
+         /** The waveform's box in world units (drawing and hit tests share it). */
+         void waveRect(float& x, float& y, float& w, float& h) const;
+
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         /** Draws over the waveform (screen coordinates); the default marks `markerControl`. */
+         virtual void renderMarkers(Renderer2D& renderer, float waveX, float waveY, float waveW, float waveH, float scale);
 
       private:
          void refreshSample();
@@ -46,6 +54,7 @@ namespace bespoke
          std::string mSampleName;
          SampleHandle mSampleHandle;
          const char* mMarkerControl;
+         float mWaveHeight;
       };
 
    } // namespace wasm

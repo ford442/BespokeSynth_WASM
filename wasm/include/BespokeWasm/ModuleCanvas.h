@@ -351,6 +351,8 @@ namespace bespoke
          // --- View --------------------------------------------------------------------------------
          /** Frames every module (or the selection, when there is one) in the last rendered view. */
          void zoomToFit();
+         /** Frames a patch just opened in a view of this size, never enlarged past 100 %. */
+         void fitOpenedPatch(int viewWidth, int viewHeight);
          /** 100% zoom, keeping the view's centre. */
          void resetZoom();
          /** Centres the view on a module and selects it ("find module"). */

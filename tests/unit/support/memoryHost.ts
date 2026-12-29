@@ -71,6 +71,8 @@ export class MemoryHost implements PatchHost {
   acceptLoads = true;
   throwOnRestore = false;
   placeholders = 0;
+  /** How often the view was fitted to an opened patch. */
+  fits = 0;
   /** Resolved by the test to let a pending sample restore finish (race tests). */
   gate: Promise<void> | null = null;
   private readonly options: MemoryHostOptions;
@@ -112,6 +114,10 @@ export class MemoryHost implements PatchHost {
     this.json = statePatch({ bundled: path });
     this.generation++;
     return true;
+  }
+
+  fitView(): void {
+    this.fits++;
   }
 
   importDesktop(): boolean {

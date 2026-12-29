@@ -88,9 +88,12 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
   `setModuleControlValue` (or record a command) so they can be undone.
 - Hit tests and drawing share geometry (`zOrder()`, `CableCurve`, `Module::portWorldX/Y`,
   `Module::controlRect`, `SliderPanelModule` cells); keep them shared.
-- A generated panel's widgets come from `ParamDescriptor::widget`; don't draw controls by hand in a
-  `SliderPanelModule` subclass. Colours come from `UITheme` (the active theme), sizes from its type
-  and spacing scales; a new themed colour is a `ThemeColorId` slot with a row in every preset.
+- Every control module is a `SliderPanelModule`; rows and widgets come from its specs and
+  `ParamDescriptor::widget`. A display goes in `renderHeaderArea`; don't draw control rows by hand.
+  Colours come from `UITheme` (the active theme), sizes from its type and spacing scales; a new
+  themed colour is a `ThemeColorId` slot with a row in every preset.
+- Demos are laid out by `scripts/gen_demos.py` from real panel sizes; after a panel changes size,
+  re-record `panels.json` and run it ([live-instrument.md](docs/wasm/live-instrument.md#demo-gallery)).
 - Live drawing (cables, modulation marks, playheads) happens only while the transport plays and
   Cable activity is not Off: a stopped patch draws plain cables and asks for no frames.
 - A new module has a description and a tooltip per control (`scripts/bake_module_help.py --check`).

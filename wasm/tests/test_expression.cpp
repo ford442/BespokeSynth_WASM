@@ -6,7 +6,6 @@
 #include "BespokeWasm/AudioWorkletEngine.h"
 #include "BespokeWasm/MidiOutWire.h"
 #include "BespokeWasm/adapters/CapoModuleAdapter.h"
-#include "BespokeWasm/modules/ExpressionControls.h"
 #include <fstream>
 #include <sstream>
 
@@ -884,39 +883,35 @@ void test_expression_is_not_patch_data()
         std::fabs(restoredOsc->getControlValue("pressureAmount") - 0.4f) < 1e-6f &&
         restoredOsc->getControlValue("slideTarget") == 0.0f);
 
-   // The cells on the hand-drawn panels.
+   // The rows on the synth panels.
    for (int id : { osc, sampler })
    {
       Module* module = canvas.getModule(id);
       canvas.setModuleControlValue(id, "pressureTarget", 0.0f);
       canvas.setModuleControlValue(id, "pressureAmount", 1.0f);
       const std::string name = id == osc ? "oscillator" : "sampler";
-      float x = -1.0f;
-      float y = -1.0f;
-      for (float ly = 0.0f; ly < 300.0f && x < 0.0f; ly += 2.0f)
-      {
-         for (float lx = 0.0f; lx < 300.0f && x < 0.0f; lx += 2.0f)
-         {
-            if (module->controlNameAt(module->getX() + lx, module->getY() + ly) == "pressureTarget")
-            {
-               x = module->getX() + lx + 6.0f;
-               y = module->getY() + ly + 4.0f + 40.0f; // the canvas starts under the header
-            }
-         }
-      }
-      TEST((name + ": the pressure cell is on the panel").c_str(), x >= 0.0f);
-      if (x < 0.0f)
+      float rx = 0.0f, ry = 0.0f, rw = 0.0f, rh = 0.0f;
+      const bool hasTarget = module->controlRect("pressureTarget", rx, ry, rw, rh);
+      TEST((name + ": the pressure row is on the panel").c_str(),
+           hasTarget && module->controlNameAt(rx + rw * 0.5f, ry + rh * 0.5f) == "pressureTarget");
+      if (!hasTarget)
          continue;
+      // The canvas view is offset by 40 under the header at scale 1.
       const int depth = canvas.undoDepth();
       const float amountBefore = module->getControlValue("pressureAmount");
-      canvas.onMouseDown(x, y, 0);
-      canvas.onMouseUp(x, y, 0);
-      TEST((name + ": a click steps its target").c_str(), module->getControlValue("pressureTarget") == 1.0f);
+      canvas.onMouseDown(rx + rw * 0.5f, ry + rh * 0.5f + 40.0f, 0);
+      canvas.onMouseUp(rx + rw * 0.5f, ry + rh * 0.5f + 40.0f, 0);
+      TEST((name + ": a click picks its target").c_str(), module->getControlValue("pressureTarget") == 1.0f);
       TEST((name + ": ...as one undo step").c_str(), canvas.undoDepth() == depth + 1);
-      canvas.onMouseDown(x, y, 0);
-      canvas.onMouseMove(x, y + 20.0f, x, y);
-      canvas.onMouseMove(x, y + 40.0f, x, y + 20.0f);
-      canvas.onMouseUp(x, y + 40.0f, 0);
+      // The amount row appears with a target.
+      const bool hasAmount = module->controlRect("pressureAmount", rx, ry, rw, rh);
+      TEST((name + ": ...and shows the amount").c_str(), hasAmount);
+      if (!hasAmount)
+         continue;
+      const float y = ry + rh * 0.5f + 40.0f;
+      canvas.onMouseDown(rx + rw * 0.9f, y, 0);
+      canvas.onMouseMove(rx + rw * 0.5f, y, rx + rw * 0.9f, y);
+      canvas.onMouseUp(rx + rw * 0.5f, y, 0);
       const float amount = module->getControlValue("pressureAmount");
       TEST((name + ": a drag sets the amount and keeps the target").c_str(),
            amount > 0.3f && amount < 0.7f && module->getControlValue("pressureTarget") == 1.0f);

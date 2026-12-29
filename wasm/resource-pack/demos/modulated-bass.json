@@ -18,111 +18,107 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 124.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "stepsequencer",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "gate": 0.6,
     "pattern": 46811.0,
     "pitch": 48.0,
     "steps": 16.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "capo",
-   "position": {
-    "x": 300.0,
-    "y": 180.0
-   },
    "controls": {
     "capo": -12.0
+   },
+   "position": {
+    "x": 240.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "pitchbender",
-   "position": {
-    "x": 520.0,
-    "y": 180.0
-   },
    "controls": {
     "bend": 0.25,
     "range": 2.0
+   },
+   "position": {
+    "x": 240.0,
+    "y": 315.0
    }
   },
   {
    "id": 5,
    "type": "oscillator",
-   "position": {
-    "x": 740.0,
-    "y": 180.0
-   },
    "controls": {
     "volume": 0.6,
     "waveform": 1.0
+   },
+   "position": {
+    "x": 430.0,
+    "y": 179.0
    }
   },
   {
    "id": 6,
    "type": "ramper",
-   "position": {
-    "x": 740.0,
-    "y": 380.0
-   },
    "controls": {
     "length": 5.0,
     "mode": 1.0,
     "start": -0.6,
     "target": 0.8
+   },
+   "position": {
+    "x": 240.0,
+    "y": 430.0
    }
   },
   {
    "id": 7,
    "type": "filter",
-   "position": {
-    "x": 980.0,
-    "y": 180.0
-   },
    "controls": {
     "cutoff": 700.0,
     "resonance": 0.65,
     "type": 0.0
+   },
+   "position": {
+    "x": 640.0,
+    "y": 179.0
    }
   },
   {
    "id": 8,
    "type": "distortion",
-   "position": {
-    "x": 1220.0,
-    "y": 180.0
-   },
    "controls": {
     "level": 0.6,
     "preamp": 2.5,
     "type": 1.0
+   },
+   "position": {
+    "x": 830.0,
+    "y": 179.0
    }
   },
   {
    "id": 9,
    "type": "envelope",
-   "position": {
-    "x": 980.0,
-    "y": 380.0
-   },
    "controls": {
     "attack": 2.0,
     "decay": 160.0,
@@ -130,27 +126,43 @@
     "low": 0.0,
     "release": 120.0,
     "sustain": 0.2
+   },
+   "position": {
+    "x": 30.0,
+    "y": 355.0
    }
   },
   {
    "id": 10,
    "type": "gain",
-   "position": {
-    "x": 1460.0,
-    "y": 180.0
-   },
    "controls": {
     "gain": 0.5
+   },
+   "position": {
+    "x": 1040.0,
+    "y": 179.0
    }
   },
   {
    "id": 11,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1700.0,
-    "y": 180.0
+    "x": 1040.0,
+    "y": 288.0
+   }
+  },
+  {
+   "id": 12,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

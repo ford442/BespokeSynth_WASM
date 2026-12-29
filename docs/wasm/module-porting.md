@@ -131,20 +131,25 @@ An adapter is the DSP of a type: `paramTable()`, ports, the POD params, runtime 
 | Widget | Drawn as | The pointer |
 | --- | --- | --- |
 | `Auto` | A `Toggle` for a two-way `Bool`, a `Selector` for a control with choices, else a `Slider` | |
-| `Slider` | A full-width bar with "Label value" on it | sets the value under it |
+| `Slider` | The label on the left and the value on the right, above a thin track | sets the value under it |
 | `Knob` | A knob with its label and value below; a run of knobs fills a grid, as many columns as fit at 44 px | drags up and down, the whole range in 120 px; a click alone changes nothing |
-| `Toggle` | A row with a switch | flips it on a click |
-| `Selector` | A row cut into one segment per whole value | takes the segment under it |
+| `Toggle` | A row with "On" / "Off" beside a switch | flips it on a click |
+| `Selector` | As a slider, the track cut into one segment per whole value | takes the segment under it |
 | `XY` | A pad over this control (across) and the next one in the list (up) | sets both |
 
 `SliderPanelModule::layoutCells` places the widgets in `Cell`s; drawing, `controlNameAt`, `controlRect` and `controlKnob` all read those cells, so a hit lands on what is drawn (`test_panel_widgets`). A subclass that swaps `mSpecs` calls `layoutCells()` again. Compressor, chorus, distortion and waveshaper use knobs and the panner an XY pad.
 
-**Shape editors.** Two hand-drawn panels edit their shape directly, through `handleMouseDown` / `handleMouseDrag`, so a drag is one undo step like any control gesture:
+No text is drawn over a fill or a thumb. A panel with more than 12 rows has two columns (a spec's `newColumn` says where the second starts). `rowShown` leaves out a row that does nothing now (the oscillator's `detune` with one voice). `controlTrack` is the part of a row the value runs along, which is where modulation marks go.
+
+**Every control module is a `SliderPanelModule`** (Comment and Script are text). A module with a display (waveform, curve, step grid, meters) passes a header height and draws in `renderHeaderArea`; a control shown there and not in a row answers `controlNameAt` and `headerControlRect`. `test_panel_widgets` checks, for every type, that `controlRect` is the drawn row and that a modulation mark stays inside it.
+
+**Shape editors.** Some panels edit their display directly, through `handleMouseDown` / `handleMouseDrag`, so a drag is one undo step like any control gesture:
 
 - **Filter**: the response over 20 Hz to 20 kHz (`FilterModule::curveRect`), with one point (`curvePoint`): across is the cutoff by ratio, up the resonance. Only the point is grabbed; the rest of the curve is still the `cutoff` control for a plain drag, MIDI learn and modulation cables.
 - **ADSR**: the envelope (`AdsrModule::graphRect`, `graphPoints`) with three handles: attack; decay across and sustain up; release. Each stretch of the envelope answers `controlNameAt` with the control that shapes it. While playing, a dot shows the envelope's position.
 
-The EQ's curve and the sampler's start, end and loop markers are still set from their rows and cells, not by dragging on the curve or waveform.
+- **EQ**: a point per band on the response curve (`EqModule::bandPoint`): across is its frequency, up its gain.
+- **Sampler**: the start and end markers are dragged in the top half of the waveform, the loop's in the bottom half (`SamplerModule::markerHandle`).
 
 **Size record (#148, DSP/UI split).** Release (`-O3`, LTO, closure, SIMD) `wasm/dist`, gzip -9, same tree before and after:
 

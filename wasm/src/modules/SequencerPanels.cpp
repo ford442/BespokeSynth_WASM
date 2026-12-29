@@ -203,6 +203,30 @@ namespace bespoke
             setBit(mPrefix + std::to_string(row), step, mPaintOn);
       }
 
+      bool StepRowsModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         // "<prefix><row><word>": the word's letter picks sixteen steps of the row.
+         if (name.size() < mPrefix.size() + 2 || name.compare(0, mPrefix.size(), mPrefix) != 0)
+            return false;
+         int row = 0;
+         for (size_t i = mPrefix.size(); i + 1 < name.size(); ++i)
+         {
+            if (name[i] < '0' || name[i] > '9')
+               return false;
+            row = row * 10 + (name[i] - '0');
+         }
+         const int word = name.back() - 'a';
+         if (row >= mRows || word < 0 || word * 16 >= columns(row))
+            return false;
+         const int count = columns(row);
+         const float cell = (headerWidth() - mLabelWidth) / static_cast<float>(count);
+         x = kSidePad + mLabelWidth + static_cast<float>(word * 16) * cell;
+         y = headerTop() + static_cast<float>(row) * mRowHeight;
+         w = static_cast<float>(std::min(16, count - word * 16)) * cell;
+         h = mRowHeight - 1.0f;
+         return true;
+      }
+
       std::string StepRowsModule::controlNameAt(float worldX, float worldY) const
       {
          int row = 0;
@@ -279,9 +303,20 @@ namespace bespoke
          // The column left of the grid switches lanes off.
          const float x = worldX - mX - kSidePad;
          const float y = worldY - mY - headerTop();
-         if (x >= 0.0f && x < mLabelWidth && y >= 0.0f && y < mHeaderHeight)
+         if (x >= 0.0f && x < mLabelWidth && y >= 0.0f && y < static_cast<float>(mRows) * mRowHeight)
             return "mutes";
          return StepRowsModule::controlNameAt(worldX, worldY);
+      }
+
+      bool PlaySequencerModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         if (name != "mutes")
+            return StepRowsModule::headerControlRect(name, x, y, w, h);
+         x = kSidePad;
+         y = headerTop();
+         w = mLabelWidth;
+         h = static_cast<float>(mRows) * mRowHeight;
+         return true;
       }
 
       void PlaySequencerModule::pressLabel(int row)
@@ -362,6 +397,23 @@ namespace bespoke
          int step = 0;
          if (cellAt(x, y, ring, step))
             setBit("ring" + std::to_string(ring), step, mPaintOn);
+      }
+
+      bool CircleSequencerModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         // "ring<N><word>"
+         if (name.size() != 6 || name.compare(0, 4, "ring") != 0)
+            return false;
+         const int ring = name[4] - '0';
+         const int word = name[5] - 'a';
+         if (ring < 0 || ring >= kRings || word < 0 || word * 16 >= ringLength(ring))
+            return false;
+         const float reach = ringRadius(ring) + kRingSpacing * 0.5f;
+         x = kSidePad + headerWidth() * 0.5f - reach;
+         y = headerTop() + kRingHeader * 0.5f - reach;
+         w = 2.0f * reach;
+         h = 2.0f * reach;
+         return true;
       }
 
       std::string CircleSequencerModule::controlNameAt(float worldX, float worldY) const
@@ -452,6 +504,17 @@ namespace bespoke
          if (x >= 0.0f && x < headerWidth() && y >= kButtonTop && y < kButtonTop + kButtonHeight)
             return "clear";
          return SliderPanelModule::controlNameAt(worldX, worldY);
+      }
+
+      bool NoteLooperModule::headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const
+      {
+         if (name != "clear")
+            return false;
+         x = kSidePad;
+         y = headerTop() + kButtonTop;
+         w = headerWidth();
+         h = kButtonHeight;
+         return true;
       }
 
       bool NoteLooperModule::pressHeader(float x, float y)

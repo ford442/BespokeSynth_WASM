@@ -72,30 +72,12 @@ namespace bespoke
 
       bool Module::controlRect(const std::string& name, float& x, float& y, float& w, float& h) const
       {
-         // Bounding box of the body points controlNameAt names it at (a 4-unit grid; custom UIs only).
-         constexpr float kStep = 4.0f;
-         float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
-         bool found = false;
-         for (float py = mY + kTitleBarHeight; py < mY + mHeight; py += kStep)
-         {
-            for (float px = mX; px < mX + mWidth; px += kStep)
-            {
-               if (controlNameAt(px, py) != name)
-                  continue;
-               minX = found ? std::min(minX, px) : px;
-               minY = found ? std::min(minY, py) : py;
-               maxX = found ? std::max(maxX, px) : px;
-               maxY = found ? std::max(maxY, py) : py;
-               found = true;
-            }
-         }
-         if (!found)
-            return false;
-         x = minX;
-         y = minY;
-         w = maxX - minX + kStep;
-         h = maxY - minY + kStep;
-         return true;
+         (void)name;
+         (void)x;
+         (void)y;
+         (void)w;
+         (void)h;
+         return false;
       }
 
       void Module::renderTitleBar(Renderer2D& renderer, float screenX, float screenY, float scale)
@@ -263,16 +245,6 @@ namespace bespoke
             renderer.circle(screenX + mWidth * scale, py, kPortRadius * 0.8f * scale);
             renderer.fill();
          }
-      }
-
-      std::string Module::textLineControlAt(float worldX, float worldY, float contentTop, float lineFont,
-                                            std::initializer_list<const char*> names) const
-      {
-         const float localY = worldY - mY - contentTop;
-         if (names.size() == 0 || worldX < mX || worldX > mX + mWidth || localY < 0.0f || worldY > mY + mHeight)
-            return {};
-         const size_t line = static_cast<size_t>(localY / textLineSpacing(lineFont, 1.0f));
-         return *(names.begin() + std::min(line, names.size() - 1));
       }
    }
 }

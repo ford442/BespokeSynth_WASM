@@ -169,6 +169,7 @@ void test_engine_acceptance_cpu_budget();
 void test_runtime_safety();
 void test_golden_renders();
 void test_golden_demos();
+void test_demo_layouts();
 void test_golden_wave5();
 void test_engine_foundation();
 void test_widget_painter();

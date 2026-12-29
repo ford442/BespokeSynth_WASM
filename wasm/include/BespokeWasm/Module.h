@@ -117,10 +117,25 @@ namespace bespoke
             return {};
          }
          /**
-          * World rect of a control (where a modulation cable lands and its range is drawn); false when
-          * the module shows no such control. The default scans controlNameAt over the body.
+          * World rect of a control (where a modulation cable lands and its range is drawn): the widget
+          * as it is drawn. False when the module shows no such control.
           */
          virtual bool controlRect(const std::string& name, float& x, float& y, float& w, float& h) const;
+         /**
+          * The part of controlRect the value runs along (a slider's track), for marks that must not
+          * cover the control's text; controlRect itself unless the widget says otherwise.
+          */
+         virtual bool controlTrack(const std::string& name, float& x, float& y, float& w, float& h) const
+         {
+            return controlRect(name, x, y, w, h);
+         }
+         /** 0..1 along the control where its widget shows `value`; negative when it has no scale. */
+         virtual float controlPosition(const std::string& name, float value) const
+         {
+            (void)name;
+            (void)value;
+            return -1.0f;
+         }
          /**
           * A control drawn as a knob: its centre and radius in world units. The canvas then draws a
           * modulation's range and live value as a ring around it, not as a bar under controlRect.
@@ -182,13 +197,6 @@ namespace bespoke
          void addOutput(const std::string& name, PortType type);
          void renderTitleBar(Renderer2D& renderer, float screenX, float screenY, float scale);
          void renderPorts(Renderer2D& renderer, float screenX, float screenY, float scale);
-         /**
-          * controlNameAt for a body drawn as one control per text line (value font) from
-          * `contentTop` below the module's top edge; the last name also covers what is below.
-          */
-         std::string textLineControlAt(float worldX, float worldY, float contentTop, float lineFont,
-                                       std::initializer_list<const char*> names) const;
-
          int mId;
          std::string mType;
          std::string mName;
@@ -205,6 +213,7 @@ namespace bespoke
 
       public:
          static constexpr float kTitleBarHeight = 18.0f;
+         static constexpr float kKnobRingGap = 3.0f; // from a knob's edge to its modulation ring
          static constexpr float kPortRadius = 5.0f;
          static constexpr float kPortTopOffset = 10.0f;
          static constexpr float kPortSpacing = 15.0f;

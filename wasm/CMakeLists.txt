@@ -311,8 +311,6 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/Theme.cpp
     ${BESPOKE_WASM_DIR}/src/WidgetPainter.cpp
     ${BESPOKE_WASM_DIR}/src/BatchedRenderer2D.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/ExpressionControls.cpp
-    ${BESPOKE_WASM_DIR}/src/modules/PanelCells.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OscillatorModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/GainModule.cpp
     ${BESPOKE_WASM_DIR}/src/modules/OutputModule.cpp

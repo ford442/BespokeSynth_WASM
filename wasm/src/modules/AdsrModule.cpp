@@ -1,13 +1,14 @@
 /**
- * BespokeSynth WASM - ADSR canvas module UI
+ * BespokeSynth WASM - ADSR canvas module
+ *
+ * Copyright (C) 2024
+ * Licensed under GNU GPL v3
  */
 
 #include "BespokeWasm/modules/WasmModules.h"
-#include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/Theme.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace bespoke
 {
@@ -26,18 +27,21 @@ namespace bespoke
          constexpr float kSegmentFloor = 0.08f;
          constexpr float kHandleGrabRadius = 8.0f;
          constexpr float kGraphHeight = 40.0f;
-         constexpr float kSummaryHeight = 12.0f;
-
-         /** Below the port rows, so nothing sits on the Gate label. */
-         constexpr float kContentTop = Module::kTitleBarHeight + Module::kPortTopOffset + Module::kPortSpacing + 8.0f;
+         constexpr float kHeaderHeight = kGraphHeight + 4.0f;
       }
 
       AdsrModule::AdsrModule(int id)
-      : Module(id, "adsr", "ADSR", ModuleCategory::AudioEffect)
+      : SliderPanelModule(id, "adsr", "ADSR", ModuleCategory::AudioEffect,
+                          slidersForType("adsr",
+                                         {
+                                         { "attack", "Attack", SliderFormat::Millis, {}, true },
+                                         { "decay", "Decay", SliderFormat::Millis, {}, true },
+                                         { "sustain", "Sustain", SliderFormat::Percent },
+                                         { "release", "Release", SliderFormat::Millis, {}, true },
+                                         { "legato", "Legato", SliderFormat::Integer },
+                                         }),
+                          160.0f, kHeaderHeight)
       {
-         const float cellY = kContentTop + kGraphHeight + UITheme::kSpaceSm + kSummaryHeight + UITheme::kSpaceXs;
-         mCells.add("legato", "Legato", 10.0f, cellY, 70.0f);
-         setSize(150, cellY + PanelCells::kCellHeight + UITheme::kSpaceMd);
       }
 
       float AdsrModule::timePosition(float ms, float maxMs)
@@ -52,9 +56,9 @@ namespace bespoke
 
       void AdsrModule::graphRect(float& x, float& y, float& w, float& h) const
       {
-         x = mX + 10.0f;
-         y = mY + kContentTop;
-         w = mWidth - 20.0f;
+         x = mX + kSidePad;
+         y = mY + headerTop();
+         w = headerWidth();
          h = kGraphHeight;
       }
 
@@ -68,12 +72,12 @@ namespace bespoke
          };
          const float top = y + 4.0f;
          const float bottom = y + h - 3.0f;
-         const float sustainY = bottom - (bottom - top) * std::clamp(mSustain, 0.0f, 1.0f);
+         const float sustainY = bottom - (bottom - top) * std::clamp(getControlValue("sustain"), 0.0f, 1.0f);
          xs[0] = x;
-         xs[1] = xs[0] + width(mAttack, kMaxAttackMs);
-         xs[2] = xs[1] + width(mDecay, kMaxDecayMs);
+         xs[1] = xs[0] + width(getControlValue("attack"), kMaxAttackMs);
+         xs[2] = xs[1] + width(getControlValue("decay"), kMaxDecayMs);
          xs[3] = xs[2] + w * kPlateauShare;
-         xs[4] = xs[3] + width(mRelease, kMaxReleaseMs);
+         xs[4] = xs[3] + width(getControlValue("release"), kMaxReleaseMs);
          ys[0] = bottom;
          ys[1] = top;
          ys[2] = sustainY;
@@ -81,12 +85,8 @@ namespace bespoke
          ys[4] = bottom;
       }
 
-      void AdsrModule::render(Renderer2D& renderer, float offsetX, float offsetY, float scale)
+      void AdsrModule::renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale)
       {
-         Module::render(renderer, offsetX, offsetY, scale);
-
-         const float screenX = (mX + offsetX) * scale;
-         const float screenY = (mY + offsetY) * scale;
          const auto sx = [&](float worldX)
          {
             return (worldX + offsetX) * scale;
@@ -119,6 +119,7 @@ namespace bespoke
             renderer.circle(sx(xs[point]), sy(ys[point]), handle);
             renderer.stroke();
          }
+
          // While it plays: where the envelope is, a quarter of the phase per stage.
          if (mLivePhase >= 0.0f)
          {
@@ -130,25 +131,15 @@ namespace bespoke
                             sy(ys[stage] + (ys[stage + 1] - ys[stage]) * along), std::max(1.5f, 2.5f * scale));
             renderer.fill();
          }
-
-         char line[64];
-         snprintf(line, sizeof(line), "A %.0f  D %.0f  S %.0f%%  R %.0f ms", mAttack, mDecay, mSustain * 100.0f, mRelease);
-         const float font = UITheme::kSmallFontSize * scale;
-         drawText(renderer, sx(gx), textBaselineCentered(sy(gy + gh + UITheme::kSpaceSm + kSummaryHeight * 0.5f), font), line,
-                  UITheme::kTextSecondary, font);
-         mCells.render(renderer, screenX, screenY, scale);
       }
 
       std::string AdsrModule::controlNameAt(float worldX, float worldY) const
       {
-         const std::string cell = mCells.controlNameAt(worldX - mX, worldY - mY);
-         if (!cell.empty())
-            return cell;
          float gx = 0.0f, gy = 0.0f, gw = 0.0f, gh = 0.0f;
          graphRect(gx, gy, gw, gh);
-         if (worldX < gx || worldX > gx + gw || worldY < gy || worldY > gy + gh + UITheme::kSpaceSm + kSummaryHeight)
-            return {};
-         // Each stretch of the envelope is the control that shapes it (the summary line under it too).
+         if (worldX < gx || worldX > gx + gw || worldY < gy || worldY > gy + gh)
+            return SliderPanelModule::controlNameAt(worldX, worldY);
+         // Each stretch of the envelope is the control that shapes it.
          float xs[5], ys[5];
          graphPoints(xs, ys);
          if (worldX < xs[1])
@@ -156,34 +147,6 @@ namespace bespoke
          if (worldX < xs[2])
             return "decay";
          return worldX < xs[3] ? "sustain" : "release";
-      }
-
-      void AdsrModule::setControlValue(const std::string& name, float value)
-      {
-         if (name == "attack")
-            mAttack = value;
-         else if (name == "decay")
-            mDecay = value;
-         else if (name == "sustain")
-            mSustain = value;
-         else if (name == "release")
-            mRelease = value;
-         else
-            mCells.set(name, value);
-      }
-
-      float AdsrModule::getControlValue(const std::string& name) const
-      {
-         if (name == "attack")
-            return mAttack;
-         if (name == "decay")
-            return mDecay;
-         if (name == "sustain")
-            return mSustain;
-         if (name == "release")
-            return mRelease;
-         float value = 0.0f;
-         return mCells.get(name, value) ? value : 0.0f;
       }
 
       void AdsrModule::dragHandle(float worldX, float worldY)
@@ -199,23 +162,21 @@ namespace bespoke
          };
          if (mDragHandle == 1)
          {
-            mAttack = timeFrom(worldX - xs[0], kMaxAttackMs);
+            setControlValue("attack", timeFrom(worldX - xs[0], kMaxAttackMs));
          }
          else if (mDragHandle == 2)
          {
-            mDecay = timeFrom(worldX - xs[1], kMaxDecayMs);
-            mSustain = std::clamp((ys[0] - worldY) / (ys[0] - ys[1]), 0.0f, 1.0f);
+            setControlValue("decay", timeFrom(worldX - xs[1], kMaxDecayMs));
+            setControlValue("sustain", std::clamp((ys[0] - worldY) / (ys[0] - ys[1]), 0.0f, 1.0f));
          }
          else if (mDragHandle == 4)
          {
-            mRelease = timeFrom(worldX - xs[3], kMaxReleaseMs);
+            setControlValue("release", timeFrom(worldX - xs[3], kMaxReleaseMs));
          }
       }
 
       bool AdsrModule::handleMouseDown(float worldX, float worldY)
       {
-         if (mCells.mouseDown(worldX - mX, worldY - mY))
-            return true;
          float xs[5], ys[5];
          graphPoints(xs, ys);
          float nearest = kHandleGrabRadius;
@@ -229,25 +190,22 @@ namespace bespoke
                mDragHandle = point;
             }
          }
-         return mDragHandle >= 0;
+         return mDragHandle >= 0 || SliderPanelModule::handleMouseDown(worldX, worldY);
       }
 
       bool AdsrModule::handleMouseDrag(float worldX, float worldY, float dx, float dy)
       {
-         (void)dx;
-         if (mDragHandle >= 0)
-         {
-            dragHandle(worldX, worldY);
-            return true;
-         }
-         return mCells.mouseDrag(dy);
+         if (mDragHandle < 0)
+            return SliderPanelModule::handleMouseDrag(worldX, worldY, dx, dy);
+         dragHandle(worldX, worldY);
+         return true;
       }
 
       void AdsrModule::handleMouseUp()
       {
          mDragHandle = -1;
-         mCells.mouseUp();
+         SliderPanelModule::handleMouseUp();
       }
 
-   }
-}
+   } // namespace wasm
+} // namespace bespoke

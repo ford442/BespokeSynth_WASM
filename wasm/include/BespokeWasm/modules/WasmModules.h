@@ -1,6 +1,9 @@
 /**
  * BespokeSynth WASM - Concrete canvas module declarations
  *
+ * Every control module is a SliderPanelModule: the rows come from the adapter's ParamDescriptor
+ * table, and a module with something to show draws it in the header above them.
+ *
  * Copyright (C) 2024
  * Licensed under GNU GPL v3
  */
@@ -8,87 +11,61 @@
 #pragma once
 
 #include "BespokeWasm/Module.h"
-#include "BespokeWasm/SampleStore.h"
+#include "BespokeWasm/SamplePanelModule.h"
+#include "BespokeWasm/SliderPanelModule.h"
 #include "BespokeWasm/TuningTable.h"
-#include "BespokeWasm/modules/ExpressionControls.h"
-#include "BespokeWasm/modules/PanelCells.h"
 
 namespace bespoke
 {
    namespace wasm
    {
 
-      class OscillatorModule : public Module
+      /** A waveform preview (click: next shape) over the oscillator's controls. */
+      class OscillatorModule : public SliderPanelModule
       {
       public:
-         OscillatorModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         bool handleMouseDown(float worldX, float worldY) override;
-         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
-         void handleMouseUp() override;
+         explicit OscillatorModule(int id);
          std::string controlNameAt(float worldX, float worldY) const override;
+         bool handleMouseDown(float worldX, float worldY) override;
 
-      private:
-         /** Shows the cells that do something with the current waveform and unison. */
-         void updateCells();
-
-         float mFrequency = 440.0f;
-         float mVolume = 0.7f;
-         int mWaveform = 0;
-         ExpressionControls mExpression;
-         PanelCells mCells{ "oscillator" };
-         bool mDraggingFreq = false;
+      protected:
+         /** Detune and spread need unison, the pulse width a square, an amount a target. */
+         bool rowShown(int row) const override;
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
       };
 
-      class GainModule : public Module
+      class GainModule : public SliderPanelModule
       {
       public:
-         GainModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         bool handleMouseDown(float worldX, float worldY) override;
-         bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
-         void handleMouseUp() override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         float mGain = 0.7f;
-         bool mDraggingSlider = false;
+         explicit GainModule(int id);
       };
 
-      class OutputModule : public Module
+      /** Stereo VU meters and a clip light over the limiter switch. */
+      class OutputModule : public SliderPanelModule
       {
       public:
-         OutputModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         explicit OutputModule(int id);
          /** `limit` is serialized; `meterL`/`meterR` are live pre-limit peaks fed by the canvas each frame. */
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
-         bool handleMouseDown(float worldX, float worldY) override;
-         std::string controlNameAt(float worldX, float worldY) const override;
          bool wantsLiveFrames(bool transportPlaying) const override;
 
-      private:
-         bool hitLimitToggle(float worldX, float worldY) const;
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
 
+      private:
          float mLevel = 0.0f;
          float mMeter[2] = { 0.0f, 0.0f };
          int mClipHoldFrames = 0;
-         bool mLimit = true;
       };
 
-      class FilterModule : public Module
+      /** The response curve over the filter's controls; its point sets cutoff and resonance. */
+      class FilterModule : public SliderPanelModule
       {
       public:
-         FilterModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
+         explicit FilterModule(int id);
          std::string controlNameAt(float worldX, float worldY) const override;
-         /** A press on the response curve moves its point: across is the cutoff, up the resonance. */
+         /** A press on the curve's point moves it: across is the cutoff, up the resonance. */
          bool handleMouseDown(float worldX, float worldY) override;
          bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
          void handleMouseUp() override;
@@ -97,40 +74,37 @@ namespace bespoke
          void curveRect(float& x, float& y, float& w, float& h) const;
          void curvePoint(float& x, float& y) const;
 
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
-         float contentOffset() const;
          /** Response in dB at `hz` for the shape drawn (two poles; Q from the resonance). */
          float responseDb(float hz) const;
          void setFromCurve(float worldX, float worldY);
 
-         float mCutoff = 1000.0f;
-         float mResonance = 0.5f;
-         int mType = 0;
          bool mDraggingCurve = false;
       };
 
-      class LFOModule : public Module
+      /** The wave (with its phase while playing) over the LFO's controls. */
+      class LFOModule : public SliderPanelModule
       {
       public:
-         LFOModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
+         explicit LFOModule(int id);
          std::string controlNameAt(float worldX, float worldY) const override;
 
+      protected:
+         bool showsPhaseStrip() const override { return false; }
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
-         float mRate = 1.0f;
-         float mDepth = 1.0f;
-         int mShape = 0;
+         void waveRect(float& x, float& y, float& w, float& h) const;
       };
 
-      class AdsrModule : public Module
+      /** The envelope editor over the ADSR's controls. */
+      class AdsrModule : public SliderPanelModule
       {
       public:
-         AdsrModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
+         explicit AdsrModule(int id);
          bool handleMouseDown(float worldX, float worldY) override;
          bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
          void handleMouseUp() override;
@@ -144,155 +118,137 @@ namespace bespoke
           */
          void graphPoints(float xs[5], float ys[5]) const;
 
+      protected:
+         bool showsPhaseStrip() const override { return false; }
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
          /** Where a time sits in its control's range, 0..1 by ratio, and back. */
          static float timePosition(float ms, float maxMs);
          static float timeAt(float position, float maxMs);
          void dragHandle(float worldX, float worldY);
 
-         float mAttack = 10.0f;
-         float mDecay = 120.0f;
-         float mSustain = 0.7f;
-         float mRelease = 200.0f;
-         PanelCells mCells{ "adsr" };
          int mDragHandle = -1; // 1, 2 or 4 while a handle is held
       };
 
-      class DelayModule : public Module
+      class DelayModule : public SliderPanelModule
       {
       public:
-         DelayModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         float mTime = 0.25f;
-         float mFeedback = 0.35f;
-         float mMix = 0.35f;
-         float mPingpong = 0.0f;
+         explicit DelayModule(int id);
       };
 
-      class NoiseModule : public Module
+      class NoiseModule : public SliderPanelModule
       {
       public:
-         NoiseModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         float mVolume = 0.35f;
-         int mColor = 0;
+         explicit NoiseModule(int id);
       };
 
-      class StepSequencerModule : public Module
+      /** The 16-step grid over pitch, gate and length. */
+      class StepSequencerModule : public SliderPanelModule
       {
       public:
          static constexpr int kStepCount = 16;
 
-         StepSequencerModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         explicit StepSequencerModule(int id);
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
+         bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
          bool handleMouseDown(float worldX, float worldY) override;
 
          bool isStepActive(int step) const;
          void setStepActive(int step, bool active);
 
+      protected:
+         bool showsPhaseStrip() const override { return false; }
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
+         /** Cell `step` of the grid (eight to a row), in the module's own coordinates. */
+         void stepRect(int step, float& x, float& y, float& size) const;
+
          int mPatternMask = 0x1111;
-         int mPitch = 60;
-         float mGate = 0.75f;
-         int mSteps = kStepCount;
       };
 
-      class TransportModule : public Module
+      /** Play / stop over tempo and swing. */
+      class TransportModule : public SliderPanelModule
       {
       public:
-         TransportModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         explicit TransportModule(int id);
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
 
          bool isPlaying() const { return mPlaying; }
          void setPlaying(bool playing) { mPlaying = playing; }
-         float getBPM() const { return mBPM; }
-         void setBPM(float bpm) { mBPM = bpm; }
+         float getBPM() const { return SliderPanelModule::getControlValue("bpm"); }
+         void setBPM(float bpm);
+         /** Whether a world point is on the play / stop button. */
+         bool playButtonAt(float worldX, float worldY) const;
+
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
 
       private:
-         float mBPM = 120.0f;
+         void playButtonRect(float& x, float& y, float& w, float& h) const;
+
          int mTimeSigTop = 4;
          int mTimeSigBottom = 4;
-         float mSwing = 0.0f;
          bool mPlaying = false;
       };
 
-      class SamplerModule : public Module
+      /** The waveform with its start, end and loop markers over the sampler's controls. */
+      class SamplerModule : public SamplePanelModule
       {
       public:
-         SamplerModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
+         explicit SamplerModule(int id);
          std::string controlNameAt(float worldX, float worldY) const override;
-         void setStringProperty(const std::string& name, const std::string& value) override;
-         std::string getStringProperty(const std::string& name) const override;
-         std::vector<std::string> stringPropertyNames() const override;
          bool handleMouseDown(float worldX, float worldY) override;
          bool handleMouseDrag(float worldX, float worldY, float dx, float dy) override;
          void handleMouseUp() override;
 
-      private:
-         void refreshSample();
+         /** Where marker `name` ("start", "end", "loopStart", "loopEnd") is grabbed, in world units. */
+         bool markerHandle(const std::string& name, float& x, float& y) const;
 
-         std::string mSampleHash;
-         std::string mSampleName;
-         /** Resolved per frame: the store may evict and reload the buffer behind it. */
-         SampleHandle mSampleHandle;
-         float mVolume = 0.85f;
-         float mStart = 0.0f;
-         float mEnd = 1.0f;
-         float mLoopStart = 0.0f;
-         float mLoopEnd = 1.0f;
-         int mMode = 0;
-         int mRootPitch = 60;
-         ExpressionControls mExpression;
-         PanelCells mCells{ "sampler" };
+      protected:
+         /** An amount needs a target. */
+         bool rowShown(int row) const override;
+         void renderMarkers(Renderer2D& renderer, float waveX, float waveY, float waveW, float waveH, float scale) override;
+
+      private:
+         /** The marker a press at (x, y) on the waveform takes, or nullptr off it. */
+         const char* markerAt(float worldX, float worldY) const;
+         void dragMarker(float worldX);
+
+         const char* mDragMarker = nullptr;
       };
 
-      class LooperModule : public Module
+      /** Rec / Dub / Play over the loop's length and mix. */
+      class LooperModule : public SliderPanelModule
       {
       public:
-         LooperModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+         explicit LooperModule(int id);
          void setControlValue(const std::string& name, float value) override;
          float getControlValue(const std::string& name) const override;
+         bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
          bool handleMouseDown(float worldX, float worldY) override;
 
+      protected:
+         bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
-         float mMix = 1.0f;
-         int mBars = 1;
+         /** Button 0 (Rec), 1 (Dub) or 2 (Play), in the module's own coordinates. */
+         void buttonRect(int button, float& x, float& y, float& w, float& h) const;
+
          int mCommand = 0;
       };
 
-      class PulseToNoteModule : public Module
+      class PulseToNoteModule : public SliderPanelModule
       {
       public:
-         PulseToNoteModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
-         std::string controlNameAt(float worldX, float worldY) const override;
-
-      private:
-         int mPitch = 60;
-         float mGate = 0.75f;
+         explicit PulseToNoteModule(int id);
       };
 
       /** A text note on the canvas ("comment"); no ports, no audio. */
@@ -323,13 +279,11 @@ namespace bespoke
          std::string mStatus;
       };
 
-      class ScaleModule : public Module
+      /** A mini keyboard showing the root, over the scale's root and type. */
+      class ScaleModule : public SliderPanelModule
       {
       public:
-         ScaleModule(int id);
-         void render(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
-         void setControlValue(const std::string& name, float value) override;
-         float getControlValue(const std::string& name) const override;
+         explicit ScaleModule(int id);
          std::string controlNameAt(float worldX, float worldY) const override;
          /** "scl"/"kbm" hold Scala text; "sclName"/"kbmName" the imported file names. */
          void setStringProperty(const std::string& name, const std::string& value) override;
@@ -340,11 +294,12 @@ namespace bespoke
          const NoteFrequencyTable& tuningTable() const { return mTuningTable; }
          const std::string& tuningError() const { return mTuningError; }
 
+      protected:
+         void renderHeaderArea(Renderer2D& renderer, float offsetX, float offsetY, float scale) override;
+
       private:
          void rebuildTuning();
 
-         int mRootNote = 0;
-         int mScaleType = 0;
          std::string mScl;
          std::string mSclName;
          std::string mKbm;
@@ -354,8 +309,6 @@ namespace bespoke
          bool mCustomTuning = false;
          int mTuningDegrees = 12;
          NoteFrequencyTable mTuningTable{};
-         static const char* const kNoteNames[];
-         static const char* const kScaleNames[];
       };
 
    } // namespace wasm

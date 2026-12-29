@@ -7,6 +7,7 @@
 #include "test_common.h"
 #include "BespokeWasm/InputAudioBus.h"
 #include "BespokeWasm/WasmJson.h"
+#include "RecordingRenderer.h"
 #include <fstream>
 #include <sstream>
 
@@ -355,6 +356,125 @@ void test_golden_demos()
    {
       writeHostFile("demos.json", std::vector<uint8_t>(recorded.begin(), recorded.end()));
       printf("  recorded wasm/tests/golden/demos.json\n");
+   }
+}
+
+// --- Demo layouts (#185): no demo opens with modules on top of each other ---
+//
+// scripts/gen_demos.py lays the demos out from the panel sizes in tests/golden/panels.json.
+// After a panel changes size: BESPOKE_UPDATE_GOLDEN=1 npm run test:unit, scripts/gen_demos.py.
+void test_demo_layouts()
+{
+   printf("\n=== Demo Layouts ===\n");
+   using namespace bespoke::wasm::json;
+   constexpr int kPhoneWidth = 390;
+   constexpr int kPhoneHeight = 700;
+   std::string indexText, recordedText, error;
+   JsonValue index, recorded;
+   JsonParser indexParser(indexText);
+   const bool indexed = readText("/resource/demos/index.json", indexText) && indexParser.parse(index, error) &&
+                        index.get("demos") && index.get("demos")->type == JsonValue::Type::Array;
+   TEST("Demo index parses for the layout check", indexed);
+   if (!indexed)
+      return;
+   const bool update = updateRequested();
+   JsonParser recordedParser(recordedText);
+   if (!update && readText("/golden/panels.json", recordedText))
+      recordedParser.parse(recorded, error);
+
+   const auto& demos = index.get("demos")->arrayValue;
+   std::string sizes = "{\n";
+   for (size_t i = 0; i < demos.size(); ++i)
+   {
+      const std::string id = stringOr(demos[i].get("id"), "");
+      const std::string label = "Demo '" + id + "'";
+      std::string json;
+      ModuleCanvas::StateSnapshot loaded;
+      int viewMode = 0;
+      ModuleCanvas canvas;
+      if (!readText(("/resource/demos/" + stringOr(demos[i].get("file"), "")).c_str(), json) ||
+          !deserializePatchState(json, loaded, viewMode, error) || !canvas.applyStateSnapshot(loaded))
+      {
+         TEST((label + " loads").c_str(), false);
+         continue;
+      }
+
+      std::string overlap;
+      const std::vector<int> order = canvas.zOrder();
+      for (size_t a = 0; a < order.size(); ++a)
+      {
+         const Module& first = *canvas.getModule(order[a]);
+         for (size_t b = a + 1; b < order.size(); ++b)
+         {
+            const Module& second = *canvas.getModule(order[b]);
+            if (first.getX() < second.getX() + second.getWidth() && second.getX() < first.getX() + first.getWidth() &&
+                first.getY() < second.getY() + second.visualHeight() &&
+                second.getY() < first.getY() + first.visualHeight())
+               overlap = ": " + first.getType() + " on " + second.getType();
+         }
+      }
+      TEST((label + " has no overlapping modules" + overlap).c_str(), overlap.empty());
+
+      // The persistent modules keep ids of their own; the rest are created in the patch's order.
+      std::vector<const Module*> created;
+      for (int moduleId : order)
+      {
+         if (moduleId != canvas.getTransport()->getId() && moduleId != canvas.getScale()->getId())
+            created.push_back(canvas.getModule(moduleId));
+      }
+      std::string line = "  \"" + id + "\": {";
+      const JsonValue* expected = recorded.get(id);
+      std::string changed;
+      size_t next = 0;
+      for (const auto& state : loaded.modules)
+      {
+         const Module* module = nullptr;
+         if (state.type == "transport")
+            module = canvas.getTransport();
+         else if (state.type == "scale")
+            module = canvas.getScale();
+         else if (next < created.size())
+            module = created[next++];
+         if (!module || module->getType() != state.type)
+         {
+            changed = " (" + state.type + " not found)";
+            continue;
+         }
+         const int width = static_cast<int>(std::ceil(module->getWidth()));
+         const int height = static_cast<int>(std::ceil(module->visualHeight()));
+         line += (line.back() == '{' ? " \"" : ", \"") + std::to_string(state.id) + "\": [" + std::to_string(width) +
+                 ", " + std::to_string(height) + "]";
+         const JsonValue* size = expected ? expected->get(std::to_string(state.id)) : nullptr;
+         if (!size || size->arrayValue.size() != 2 || numberOr(&size->arrayValue[0], 0.0) != width ||
+             numberOr(&size->arrayValue[1], 0.0) != height)
+            changed = " (" + state.type + ")";
+      }
+      sizes += line + " }" + (i + 1 < demos.size() ? "," : "") + "\n";
+      if (!update)
+         TEST((label + " panel sizes match golden/panels.json" + changed).c_str(), changed.empty());
+
+      // Fitted on a phone, every module is on screen.
+      RecordingRenderer phone;
+      canvas.render(phone, kPhoneWidth, kPhoneHeight);
+      canvas.zoomToFit();
+      const ModuleCanvas::StateSnapshot view = canvas.createStateSnapshot();
+      std::string outside;
+      for (int moduleId : order)
+      {
+         const Module& module = *canvas.getModule(moduleId);
+         const float left = (module.getX() + view.offsetX) * view.scale;
+         const float top = (module.getY() + view.offsetY) * view.scale + 40.0f; // the canvas title bar
+         if (left < 0.0f || top < 40.0f || left + module.getWidth() * view.scale > kPhoneWidth ||
+             top + module.visualHeight() * view.scale > kPhoneHeight)
+            outside = ": " + module.getType() + " is off screen";
+      }
+      TEST((label + " fits a 390 px phone" + outside).c_str(), outside.empty());
+   }
+   sizes += "}\n";
+   if (update)
+   {
+      writeHostFile("panels.json", std::vector<uint8_t>(sizes.begin(), sizes.end()));
+      printf("  recorded wasm/tests/golden/panels.json\n");
    }
 }
 

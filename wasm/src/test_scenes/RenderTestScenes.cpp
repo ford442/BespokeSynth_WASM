@@ -41,7 +41,7 @@ namespace bespoke
          const int oscId = createModule("oscillator", 280.0f, 160.0f);
          const int filterId = createModule("filter", 470.0f, 170.0f);
          const int gainId = createModule("gain", 650.0f, 180.0f);
-         const int lfoId = createModule("lfo", 280.0f, 310.0f);
+         const int lfoId = createModule("lfo", 470.0f, 370.0f);
          const int outputId = createModule("output", 820.0f, 190.0f);
 
          if (auto* seq = getModule(seqId))
@@ -117,7 +117,7 @@ namespace bespoke
             chorusId = createModule("chorus", 690.0f, 150.0f);
             pannerId = createModule("panner", 910.0f, 150.0f);
             outputId = createModule("output", 1110.0f, 170.0f);
-            lfoId = createModule("lfo", 250.0f, 360.0f);
+            lfoId = createModule("lfo", 250.0f, 400.0f);
             const int distortionId = createModule("distortion", 690.0f, 330.0f);
             (void)distortionId;
 
@@ -187,7 +187,7 @@ namespace bespoke
          UndoSuppressor suppress(mUndoSuppressDepth);
          mUndoStack.clear();
          clearUserModules();
-         setViewTransform(0.0f, 80.0f, 1.0f);
+         setViewTransform(0.0f, 40.0f, 1.0f);
 
          if (mTransport)
          {
@@ -204,13 +204,13 @@ namespace bespoke
          }
 
          const int drumsId = createModule("drumseq", 20.0f, 170.0f);
-         const int noiseId = createModule("noise", 20.0f, 340.0f);
-         const int kickId = createModule("oscillator", 290.0f, 160.0f);
-         const int snareId = createModule("adsr", 290.0f, 290.0f);
-         const int hatId = createModule("adsr", 290.0f, 420.0f);
-         const int mixerId = createModule("mixer", 500.0f, 190.0f);
-         const int compId = createModule("compressor", 690.0f, 190.0f);
-         const int outputId = createModule("output", 900.0f, 210.0f);
+         const int noiseId = createModule("noise", 270.0f, 420.0f);
+         const int kickId = createModule("oscillator", 270.0f, 170.0f);
+         const int snareId = createModule("adsr", 480.0f, 80.0f);
+         const int hatId = createModule("adsr", 480.0f, 310.0f);
+         const int mixerId = createModule("mixer", 670.0f, 160.0f);
+         const int compId = createModule("compressor", 850.0f, 160.0f);
+         const int outputId = createModule("output", 1050.0f, 180.0f);
 
          if (auto* drums = getModule(drumsId))
          {

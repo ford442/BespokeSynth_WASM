@@ -18,22 +18,18 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 84.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "notesequencer",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "interval": 0.0,
     "len0": 1.0,
@@ -50,26 +46,26 @@
     "vel1": 0.8,
     "vel2": 0.8,
     "vel3": 0.8
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "chorder",
-   "position": {
-    "x": 300.0,
-    "y": 180.0
-   },
    "controls": {
     "chord": 6.0
+   },
+   "position": {
+    "x": 282.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "fmsynth",
-   "position": {
-    "x": 520.0,
-    "y": 180.0
-   },
    "controls": {
     "attack": 400.0,
     "decay": 900.0,
@@ -78,41 +74,57 @@
     "modSustain": 0.5,
     "release": 1200.0,
     "sustain": 0.7
+   },
+   "position": {
+    "x": 492.0,
+    "y": 179.0
    }
   },
   {
    "id": 5,
    "type": "chorus",
-   "position": {
-    "x": 800.0,
-    "y": 180.0
-   },
    "controls": {
     "depth": 0.6,
     "mix": 0.5,
     "rate": 0.4
+   },
+   "position": {
+    "x": 792.0,
+    "y": 179.0
    }
   },
   {
    "id": 6,
    "type": "reverb",
-   "position": {
-    "x": 1060.0,
-    "y": 180.0
-   },
    "controls": {
     "mix": 0.45,
     "room": 0.85
+   },
+   "position": {
+    "x": 792.0,
+    "y": 361.0
    }
   },
   {
    "id": 7,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1300.0,
-    "y": 180.0
+    "x": 792.0,
+    "y": 497.0
+   }
+  },
+  {
+   "id": 8,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

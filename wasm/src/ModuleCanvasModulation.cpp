@@ -453,12 +453,18 @@ namespace bespoke
                high += conn.modBipolar ? std::fabs(d) : std::max(0.0f, d);
             }
             const float base = module.getControlValue(param.name);
-            const float t0 = sliderPosition(param, modulateParamValue(param, base, low));
-            const float t1 = sliderPosition(param, modulateParamValue(param, base, high));
-            const float tb = sliderPosition(param, base);
+            // Where the widget itself shows a value, so a mark lines up with the thumb.
+            const auto positionOf = [&](float value)
+            {
+               const float shown = module.controlPosition(param.name, value);
+               return shown >= 0.0f ? shown : sliderPosition(param, value);
+            };
+            const float t0 = positionOf(modulateParamValue(param, base, low));
+            const float t1 = positionOf(modulateParamValue(param, base, high));
+            const float tb = positionOf(base);
             float amount = 0.0f;
             const bool hasLive = liveModulationAmountLocked(moduleId, first.destPortIndex, amount);
-            const float tl = hasLive ? sliderPosition(param, modulateParamValue(param, base, amount)) : tb;
+            const float tl = hasLive ? positionOf(modulateParamValue(param, base, amount)) : tb;
             Color accent = first.color;
             accent.a = 0.9f;
 
@@ -471,7 +477,7 @@ namespace bespoke
                constexpr float kSweep = 1.5f * 3.14159265f;
                const float cx = toScreenX(knobX);
                const float cy = toScreenY(knobY);
-               const float ringR = (knobR + 3.5f) * mScale;
+               const float ringR = (knobR + Module::kKnobRingGap) * mScale;
                const int pieces = std::max(1, static_cast<int>(std::ceil((t1 - t0) * 24.0f)));
                renderer.strokeColor(accent);
                renderer.strokeWidth(std::max(1.5f, 2.5f * mScale));
@@ -492,11 +498,18 @@ namespace bespoke
                continue;
             }
 
-            // A bar: the swept range in the cable's colour under it, the set value in white, the live value on top.
+            // A bar: the swept range in the cable's colour under the track, the set value in white, the
+            // live value on the track. None of it covers the control's name or value.
+            float tx = x, ty = y, tw = w, th = h;
+            module.controlTrack(param.name, tx, ty, tw, th);
             const float barH = std::max(2.0f, 3.0f * mScale);
-            const float sx = toScreenX(x);
-            const float sw = w * mScale;
-            const float sy = toScreenY(y + h) - barH;
+            const float sx = toScreenX(tx);
+            const float sw = tw * mScale;
+            // Under the track when the control's rect has room there, else along its bottom edge.
+            const bool under = ty + th + 3.0f <= y + h + 0.01f;
+            const float sy = under ? toScreenY(ty + th) : toScreenY(y + h) - barH;
+            const float liveTop = toScreenY(ty);
+            const float liveHeight = (under ? sy + barH : toScreenY(ty + th)) - liveTop;
             renderer.fillColor(accent);
             renderer.rect(sx + sw * t0, sy, std::max(1.5f, sw * (t1 - t0)), barH);
             renderer.fill();
@@ -508,10 +521,10 @@ namespace bespoke
                const float markW = std::max(2.5f, 3.0f * mScale);
                const float lx = std::clamp(sx + sw * tl - markW * 0.5f, sx, sx + sw - markW);
                renderer.fillColor(Color(0.0f, 0.0f, 0.0f, 0.55f));
-               renderer.rect(lx - 1.0f, toScreenY(y) - 1.0f, markW + 2.0f, h * mScale + 2.0f);
+               renderer.rect(lx - 1.0f, liveTop - 1.0f, markW + 2.0f, liveHeight + 2.0f);
                renderer.fill();
                renderer.fillColor(mixLive(first.color));
-               renderer.rect(lx, toScreenY(y), markW, h * mScale);
+               renderer.rect(lx, liveTop, markW, liveHeight);
                renderer.fill();
             }
          }
@@ -529,8 +542,9 @@ namespace bespoke
                char text[48];
                snprintf(text, sizeof(text), "mod %+.0f%% %s", conn.modDepth * 100.0f, conn.modBipolar ? "bi" : "uni");
                const float font = 10.0f;
-               drawText(renderer, toScreenX(x + w) + 6.0f, textBaselineCentered(toScreenY(y + h * 0.5f), font), text,
-                        UITheme::kAccentMagenta, font);
+               // Beside the module, so it covers no other control.
+               drawText(renderer, toScreenX(module.getX() + module.getWidth()) + 6.0f,
+                        textBaselineCentered(toScreenY(y + h * 0.5f), font), text, UITheme::kAccentMagenta, font);
             }
          }
       }

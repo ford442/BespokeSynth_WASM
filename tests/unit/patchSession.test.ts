@@ -64,6 +64,25 @@ function setup(
   };
 }
 
+// === Opening a patch fits it to the view (#185) ============================================================
+{
+  const t = setup({ share: { status: 'ok', json: statePatch({ shared: 1 }) } as ShareDecodeResult });
+  assert.equal(t.host.fits, 0, 'the opening patch is left alone');
+  await t.controller.loadDemo('Demo', statePatch({ demo: 1 }));
+  assert.equal(t.host.fits, 1, 'a demo is fitted');
+  assert.equal(t.session.dirty, false, 'fitting comes before the clean copy');
+  await t.controller.loadShared('#patch=x');
+  assert.equal(t.host.fits, 2, 'so is a shared patch');
+  t.controller.loadBundled('/resource/x.bsk', 'x');
+  assert.equal(t.host.fits, 3, 'and a bundled one');
+  const stored = await t.store.save('Kept', statePatch({ kept: 1 }));
+  await t.controller.loadStored(stored.id);
+  assert.equal(t.host.fits, 4, 'and a saved one');
+  await t.controller.newPatch();
+  t.controller.adoptLoaded({ origin: 'api' });
+  assert.equal(t.host.fits, 4, 'a new patch and the console API keep the view');
+}
+
 // === PatchSession on its own ===============================================================================
 {
   const session = new PatchSession();

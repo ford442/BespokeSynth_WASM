@@ -18,22 +18,18 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 104.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "notesequencer",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "interval": 2.0,
     "len0": 0.5,
@@ -87,67 +83,83 @@
     "vel7": 0.8,
     "vel8": 0.8,
     "vel9": 0.8
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "notechance",
-   "position": {
-    "x": 300.0,
-    "y": 180.0
-   },
    "controls": {
     "chance": 0.75,
     "deterministic": 1.0,
     "length": 16.0,
     "seed": 7.0
+   },
+   "position": {
+    "x": 282.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "karplusstrong",
-   "position": {
-    "x": 520.0,
-    "y": 180.0
-   },
    "controls": {
     "feedback": 0.985,
     "filter": 1.4,
     "source": 2.0
+   },
+   "position": {
+    "x": 472.0,
+    "y": 179.0
    }
   },
   {
    "id": 5,
    "type": "stereowidth",
-   "position": {
-    "x": 800.0,
-    "y": 180.0
-   },
    "controls": {
     "widen": 12.0,
     "width": 1.4
+   },
+   "position": {
+    "x": 772.0,
+    "y": 179.0
    }
   },
   {
    "id": 6,
    "type": "reverb",
-   "position": {
-    "x": 1040.0,
-    "y": 180.0
-   },
    "controls": {
     "mix": 0.3,
     "room": 0.6
+   },
+   "position": {
+    "x": 772.0,
+    "y": 315.0
    }
   },
   {
    "id": 7,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1280.0,
-    "y": 180.0
+    "x": 772.0,
+    "y": 451.0
+   }
+  },
+  {
+   "id": 8,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

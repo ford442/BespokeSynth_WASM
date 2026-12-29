@@ -382,12 +382,13 @@ namespace
       RecordingRenderer live;
       canvas.render(live, 1280, 720);
       float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-      const bool hasRect = canvas.getModule(comp)->controlRect("mix", x, y, w, h);
-      // 0.25 plus half of a 0..1 control: the mark sits three quarters along the row.
+      const bool hasRect = canvas.getModule(comp)->controlTrack("mix", x, y, w, h);
+      // 0.25 plus half of a 0..1 control: the mark sits three quarters along the track, from its
+      // top to the bottom of the range bar under it.
       bool markAtLiveValue = false;
       for (const auto& call : live.calls)
       {
-         markAtLiveValue = markAtLiveValue || (call.op == "rect" && std::fabs(call.h - h) < 0.01f && call.w < 4.0f &&
+         markAtLiveValue = markAtLiveValue || (call.op == "rect" && std::fabs(call.h - (h + 3.0f)) < 0.01f && call.w < 4.0f &&
                                                std::fabs(call.x + call.w * 0.5f - (x + w * 0.75f)) < 0.5f);
       }
       TEST("A modulated control marks its live value over its set value",
@@ -404,7 +405,7 @@ namespace
       knobs.render(still, 1280, 720);
       float cx = 0.0f, cy = 0.0f, radius = 0.0f;
       const bool isKnob = knobs.getModule(compressor)->controlKnob("ratio", cx, cy, radius);
-      const float ring = radius + 3.5f;
+      const float ring = radius + Module::kKnobRingGap;
       const auto onRing = [&](const RecordingRenderer::Call& call, float px, float py)
       {
          (void)call;
