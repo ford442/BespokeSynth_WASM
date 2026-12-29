@@ -532,7 +532,7 @@ namespace
    {
       constexpr float kTop = 40.0f; // the canvas title bar at view (0, 0, 1)
       std::string badRow, badText, badName, badMark;
-      int panels = 0, marks = 0;
+      int panels = 0, marks = 0, rings = 0;
       for (const auto& info : WasmModuleAdapterRegistry::instance().registeredTypes())
       {
          ModuleCanvas canvas;
@@ -611,6 +611,20 @@ namespace
             for (size_t i = 0; i + 1 < recorder.calls.size(); ++i)
             {
                const auto& call = recorder.calls[i];
+               // A knob's mark is a ring of short lines in the cable's colour.
+               float cx = 0.0f, cy = 0.0f, radius = 0.0f;
+               if (call.op == "line" && panel->controlKnob(param.name, cx, cy, radius) &&
+                   std::fabs(std::hypot(call.x - cx, call.y - kTop - cy) - (radius + Module::kKnobRingGap)) < 0.01f)
+               {
+                  ++rings;
+                  for (const float end : { 0.0f, 1.0f })
+                  {
+                     const float px = call.x + call.w * end;
+                     const float py = call.y + call.h * end - kTop;
+                     if (px < rx || px > rx + rw || py < ry || py > ry + rh)
+                        badMark = info.type + " " + param.name + " (ring)";
+                  }
+               }
                const Color& c = recorder.calls[i + 1].color;
                const bool range = std::fabs(c.r - 0.5f) < 0.01f && std::fabs(c.g - 0.9f) < 0.01f && std::fabs(c.b - 0.4f) < 0.01f;
                if (call.op != "rect" || recorder.calls[i + 1].op != "fill" || !range)
@@ -628,7 +642,7 @@ namespace
       TEST(("controlRect is the drawn row " + badRow).c_str(), badRow.empty());
       TEST(("A row's name and value sit above its track " + badText).c_str(), badText.empty());
       TEST(("Every control under the pointer has a rect " + badName).c_str(), badName.empty());
-      TEST(("A modulation mark stays inside its control " + badMark).c_str(), badMark.empty() && marks > 100);
+      TEST(("A modulation mark stays inside its control " + badMark).c_str(), badMark.empty() && marks > 100 && rings > 100);
    }
 }
 

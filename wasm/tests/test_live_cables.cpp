@@ -405,7 +405,7 @@ namespace
       knobs.render(still, 1280, 720);
       float cx = 0.0f, cy = 0.0f, radius = 0.0f;
       const bool isKnob = knobs.getModule(compressor)->controlKnob("ratio", cx, cy, radius);
-      const float ring = radius + 3.5f;
+      const float ring = radius + Module::kKnobRingGap;
       const auto onRing = [&](const RecordingRenderer::Call& call, float px, float py)
       {
          (void)call;

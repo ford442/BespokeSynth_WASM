@@ -145,6 +145,7 @@ namespace bespoke
          static constexpr float kKnobCellMinWidth = 44.0f;
          static constexpr float kKnobCellHeight = 46.0f;
          static constexpr float kKnobRadius = 11.0f;
+         static constexpr float kKnobTop = 4.0f; // above the knob: room for its modulation ring
          /** World px of vertical drag that take a knob over its whole range. */
          static constexpr float kKnobDragRange = 120.0f;
          static constexpr float kXYPadMaxSize = 96.0f;

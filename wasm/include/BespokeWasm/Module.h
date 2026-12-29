@@ -213,6 +213,7 @@ namespace bespoke
 
       public:
          static constexpr float kTitleBarHeight = 18.0f;
+         static constexpr float kKnobRingGap = 3.0f; // from a knob's edge to its modulation ring
          static constexpr float kPortRadius = 5.0f;
          static constexpr float kPortTopOffset = 10.0f;
          static constexpr float kPortSpacing = 15.0f;

@@ -477,7 +477,7 @@ namespace bespoke
                constexpr float kSweep = 1.5f * 3.14159265f;
                const float cx = toScreenX(knobX);
                const float cy = toScreenY(knobY);
-               const float ringR = (knobR + 3.5f) * mScale;
+               const float ringR = (knobR + Module::kKnobRingGap) * mScale;
                const int pieces = std::max(1, static_cast<int>(std::ceil((t1 - t0) * 24.0f)));
                renderer.strokeColor(accent);
                renderer.strokeWidth(std::max(1.5f, 2.5f * mScale));

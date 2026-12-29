@@ -432,7 +432,7 @@ namespace bespoke
             if (cell.widget != ParamWidget::Knob || name != mSpecs[static_cast<size_t>(cell.spec)].name)
                continue;
             cx = mX + cell.x + cell.w * 0.5f;
-            cy = mY + cell.y + UITheme::kSpaceXs + kKnobRadius;
+            cy = mY + cell.y + kKnobTop + kKnobRadius;
             radius = kKnobRadius;
             return true;
          }
@@ -629,7 +629,7 @@ namespace bespoke
                {
                   const float radius = kKnobRadius * scale;
                   const float cx = x + w * 0.5f;
-                  const float cy = y + UITheme::kSpaceXs * scale + radius;
+                  const float cy = y + kKnobTop * scale + radius;
                   painter.drawKnob(cx, cy, radius, t, UITheme::kKnobBg, UITheme::kKnobFg);
                   renderer.fontSize(small);
                   const float labelY = y + (UITheme::kSpaceXs + 2.0f * kKnobRadius + 7.0f) * scale;
