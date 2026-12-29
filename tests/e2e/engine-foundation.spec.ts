@@ -1,14 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { AUDIO_BACKENDS, gotoApp, waitForBespokeReady } from './helpers';
 
-// Default view (no pan, scale 1): screen = world, below the 40 px canvas header.
-const CANVAS_HEADER = 40;
+// Default view (no pan, scale 1).
 const GAIN_X = 600;
 const GAIN_Y = 420;
-// GainModule's slider: 10 px in, 20 px under its 18 px title bar, 100 x 16.
-const SLIDER_LEFT = GAIN_X + 10;
-const SLIDER_MID_Y = GAIN_Y + 18 + 20 + 8;
-const SLIDER_WIDTH = 100;
 
 test.describe('Engine foundation (#125)', () => {
   for (const audio of AUDIO_BACKENDS) {
@@ -22,6 +17,9 @@ test.describe('Engine foundation (#125)', () => {
         [GAIN_X, GAIN_Y],
       );
       expect(gainId).toBeGreaterThanOrEqual(0);
+      // Where the gain slider is drawn, in canvas pixels.
+      const slider = await page.evaluate((id) => window.__bespoke!.getControlRect(id, 'gain'), gainId);
+      if (!slider) throw new Error('the gain module shows no slider');
       await page.locator('#playBtn').click();
       await page.waitForTimeout(300);
 
@@ -31,7 +29,7 @@ test.describe('Engine foundation (#125)', () => {
       // Pointer Events from a 60 Hz timer in the page for 10 s of wall time (a CDP mouse move per
       // frame is far slower; a loaded headless page may still deliver fewer ticks than 600).
       const moves = await page.evaluate(
-        async ({ x0, y, width, header }) => {
+        async ({ x0, y, width }) => {
           const canvas = document.getElementById('canvas');
           if (!canvas) throw new Error('canvas missing');
           const rect = canvas.getBoundingClientRect();
@@ -43,7 +41,7 @@ test.describe('Engine foundation (#125)', () => {
                 pointerType: 'mouse',
                 isPrimary: true,
                 clientX: rect.left + x,
-                clientY: rect.top + header + y,
+                clientY: rect.top + y,
                 button: 0,
                 buttons: type === 'pointerup' ? 0 : 1,
               }),
@@ -68,7 +66,7 @@ test.describe('Engine foundation (#125)', () => {
           send('pointerup', x0 + width * 0.25);
           return count;
         },
-        { x0: SLIDER_LEFT + 2, y: SLIDER_MID_Y, width: SLIDER_WIDTH - 4, header: CANVAS_HEADER },
+        { x0: slider.x + 2, y: slider.y + slider.height / 2, width: slider.width - 4 },
       );
       expect(moves).toBeGreaterThan(60);
 
