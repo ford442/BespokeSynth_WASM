@@ -60,10 +60,18 @@ main thread, kept for scripts and tests.
 - `src/ui/paramOutline.ts` lists every module with a `range` or `select` per `ParamDescriptor`
   (`bespoke_get_outline_json`). It is out of sight until focus is inside it. Values are written with
   `setModuleControlValue`, so undo (Ctrl+Z works inside it) and saving behave as for a knob. It
-  rebuilds only when the edit generation moves, and keeps focus across rebuilds. Step patterns and
-  text properties (comments, names, scripts) are not in it.
+  rebuilds only when the edit generation moves, and keeps focus across rebuilds. Text properties
+  (comments, names, scripts) are not in it.
+- Step patterns and notes are edited there as one kind of grid (`src/ui/patternGrid.ts`, opened by
+  **Edit steps** or **Edit notes**): 16 columns a page, a row per lane or pitch. Arrows move, Enter
+  or Space switches a step or a note, `N` and `P` go to the next and previous one, Page Up and Down
+  turn the page. On a note, Shift+arrows change its length and velocity and Ctrl+arrows move it. A
+  sequencer gets it by implementing `Module::stepRows()`; what a cell says and does is in
+  `patternModel.ts`.
+- The piano roll itself works from the keyboard and says what it did in the live region
+  `#noteEditorStatus` (`src/app/noteEditor.ts`).
 - Save status goes to a live region; audio problems are an alert banner. On a narrow or short
   screen the banner has its own row, so that it covers no canvas button.
 - `prefers-reduced-motion` holds the shader time still (cable pulses, glows) and stops CSS
   animation. Meters and scopes still follow the sound.
-- `tests/e2e/accessibility.spec.ts` runs axe over the page, menus and dialogs.
+- `tests/e2e/accessibility.spec.ts` runs axe over the page, menus, dialogs and the pattern grids.

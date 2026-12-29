@@ -111,6 +111,7 @@ int main()
    test_note_clip();
    test_note_clip_graph();
    test_clip_import();
+   test_piano_roll();
    test_clip_record();
    test_snapshots();
    test_latency();

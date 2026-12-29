@@ -1,5 +1,6 @@
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { WheelClassifier, installCanvasClipboard, isCanvasCommand, typedCharacter } from './canvasEditing';
+import { isNoteEditorKey } from './noteEditor';
 import { isControlActivation, isEditableTarget, keyboardEventToWasmKeyCode } from './keyMapping';
 import { withCStrings } from './wasmStrings';
 import type { QwertyPiano } from './qwertyPiano';
@@ -9,6 +10,8 @@ export interface InputBridgeCallbacks {
   onStop?: () => void;
   /** Computer-keyboard piano; gets first look at unmodified keys. */
   piano?: QwertyPiano;
+  /** After every key the canvas got. */
+  onCanvasKey?: () => void;
 }
 
 let inputBridgeInstalled = false;
@@ -53,6 +56,8 @@ function installPointerInput(canvas: HTMLCanvasElement, module: BespokeSynthModu
   let pinchDistance = 0;
   let pinchMidX = 0;
   let pinchMidY = 0;
+  /** What the two fingers landed on: the canvas, or one axis of the piano roll. */
+  let pinchTarget: 'canvas' | 'time' | 'pitch' = 'canvas';
   let longPressTimer: number | null = null;
 
   const clearLongPress = () => {
@@ -64,6 +69,7 @@ function installPointerInput(canvas: HTMLCanvasElement, module: BespokeSynthModu
     const [a, b] = [...touches.values()];
     return {
       distance: Math.hypot(b.x - a.x, b.y - a.y),
+      level: Math.abs(b.x - a.x) >= Math.abs(b.y - a.y),
       midX: (a.x + b.x) / 2,
       midY: (a.y + b.y) / 2,
     };
@@ -93,6 +99,8 @@ function installPointerInput(canvas: HTMLCanvasElement, module: BespokeSynthModu
         pinchDistance = metrics.distance;
         pinchMidX = metrics.midX;
         pinchMidY = metrics.midY;
+        const onRoll = module._bespoke_note_editor_contains(pinchMidX, pinchMidY) === 1;
+        pinchTarget = !onRoll ? 'canvas' : metrics.level ? 'time' : 'pitch';
         return;
       }
       if (touches.size > 2 || pinching) return;
@@ -122,10 +130,16 @@ function installPointerInput(canvas: HTMLCanvasElement, module: BespokeSynthModu
       if (pinching) {
         if (touches.size < 2) return;
         const metrics = pinchMetrics();
-        if (pinchDistance > 0 && metrics.distance > 0) {
-          module._bespoke_canvas_zoom(metrics.distance / pinchDistance, metrics.midX, metrics.midY);
+        const factor = pinchDistance > 0 && metrics.distance > 0 ? metrics.distance / pinchDistance : 1;
+        const dx = metrics.midX - pinchMidX;
+        const dy = metrics.midY - pinchMidY;
+        if (pinchTarget === 'canvas') {
+          if (factor !== 1) module._bespoke_canvas_zoom(factor, metrics.midX, metrics.midY);
+          module._bespoke_canvas_pan(dx, dy);
+        } else {
+          const [across, down] = pinchTarget === 'time' ? [factor, 1] : [1, factor];
+          module._bespoke_note_editor_pinch(across, down, metrics.midX, metrics.midY, dx, dy);
         }
-        module._bespoke_canvas_pan(metrics.midX - pinchMidX, metrics.midY - pinchMidY);
         pinchDistance = metrics.distance;
         pinchMidX = metrics.midX;
         pinchMidY = metrics.midY;
@@ -201,6 +215,7 @@ export function installCanvasInput(canvas: HTMLCanvasElement, module: BespokeSyn
     (e) => {
       e.preventDefault();
       const delta = wheelDeltaPixels(e, canvas.clientHeight || window.innerHeight);
+      if (module._bespoke_note_editor_wheel(delta.x, delta.y, e.offsetX, e.offsetY, getModifiers(e)) === 1) return;
       // A trackpad's two-finger scroll pans; pinch and mouse wheels zoom. An open menu scrolls either way.
       if (wheel.classify(e, e.timeStamp) === 'pan' && module._bespoke_is_text_entry_active() !== 1) {
         module._bespoke_canvas_pan(-delta.x, -delta.y);
@@ -256,8 +271,15 @@ export function installInputBridge(
     }
 
     // Undo/redo, select all, duplicate, find, spawn menu: canvas commands, not the browser's.
-    if (isCanvasCommand(e)) e.preventDefault();
+    const inNoteEditor = module._bespoke_note_editor_has_focus() === 1;
+    if (isCanvasCommand(e) || (inNoteEditor && isNoteEditorKey(e))) e.preventDefault();
     module._bespoke_key_down(keyCode, modifiers);
+    callbacks.onCanvasKey?.();
+  });
+
+  // The menu key opens the piano roll's own menu.
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target === document.body && module._bespoke_note_editor_has_focus() === 1) e.preventDefault();
   });
 
   document.addEventListener('keyup', (e) => {

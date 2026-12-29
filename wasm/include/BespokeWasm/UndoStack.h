@@ -227,8 +227,9 @@ namespace bespoke
 
          /**
           * Record a new edit and drop the redo branch. A SetControl on the same
-          * module/control (or SetModulation of the same cable) as the previous command within
-          * `coalesceTicks` merges into it (one undo step per knob gesture or API burst).
+          * module/control (or SetModulation of the same cable, or SetClip that follows on the
+          * previous one) as the previous command within `coalesceTicks` merges into it (one undo
+          * step per knob gesture, held arrow key or API burst).
           */
          void push(UndoCommand command, unsigned long long coalesceTicks = 0)
          {
@@ -240,6 +241,17 @@ namespace bespoke
                    last.control == command.control && command.stamp - last.stamp <= coalesceTicks)
                {
                   last.after = command.after;
+                  last.stamp = command.stamp;
+                  return;
+               }
+            }
+            if (coalesceTicks > 0 && command.kind == UndoCommand::Kind::SetClip && !mUndo.empty())
+            {
+               UndoCommand& last = mUndo.back();
+               if (last.kind == UndoCommand::Kind::SetClip && last.moduleId == command.moduleId &&
+                   last.clipAfter == command.clipBefore && command.stamp - last.stamp <= coalesceTicks)
+               {
+                  last.clipAfter = command.clipAfter;
                   last.stamp = command.stamp;
                   return;
                }

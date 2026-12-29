@@ -37,6 +37,8 @@ namespace bespoke
 
       protected:
          int intValue(const std::string& name) const;
+         /** The row of cells in the masks `prefix`a, `prefix`b, ... */
+         static StepRow maskRow(std::string label, const std::string& prefix, int steps);
          /** Cell `step` of the masks `prefix`a, `prefix`b, ... */
          bool bit(const std::string& prefix, int step) const;
          void setBit(const std::string& prefix, int step, bool on);
@@ -70,6 +72,7 @@ namespace bespoke
                         float labelWidth, float width);
 
          std::string controlNameAt(float worldX, float worldY) const override;
+         std::vector<StepRow> stepRows() const override;
 
       protected:
          /** A mask word's cells: its sixteen steps of one row. */
@@ -114,6 +117,8 @@ namespace bespoke
          bool absorbTap(const ModuleTap& tap) override;
          bool wantsLiveFrames(bool transportPlaying) const override { return transportPlaying; }
          std::string controlNameAt(float worldX, float worldY) const override;
+         /** The lanes, and the mutes as a last row with a cell per lane. */
+         std::vector<StepRow> stepRows() const override;
 
       protected:
          bool headerControlRect(const std::string& name, float& x, float& y, float& w, float& h) const override;
@@ -129,6 +134,7 @@ namespace bespoke
          CircleSequencerModule(int id, const WasmModuleAdapter& adapter);
 
          std::string controlNameAt(float worldX, float worldY) const override;
+         std::vector<StepRow> stepRows() const override;
 
       protected:
          /** The square around a ring. */

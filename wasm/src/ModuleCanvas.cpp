@@ -874,6 +874,7 @@ namespace bespoke
       void ModuleCanvas::clearUserModules()
       {
          Lock lock(mMutex);
+         mRoll->close();
          UndoSuppressor suppress(mUndoSuppressDepth);
          std::vector<int> toDelete;
          for (const auto& [id, module] : mModules)

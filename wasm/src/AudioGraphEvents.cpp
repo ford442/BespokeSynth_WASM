@@ -321,6 +321,7 @@ namespace bespoke
                block.scale = &graph.musicScale;
                block.moduleId = node.id;
                block.capture = &mScratch->clipCapture;
+               block.liveInput = mLiveInput;
                notesFor(piece, sourcePlan.hasNoteCable, sourcePlan.noteSources, seqSlot, block.notes, block.noteCount);
                if (open)
                   followInputNotes(piece, *open, sourcePlan.noteSourceKey, block.notes, block.noteCount);

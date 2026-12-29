@@ -49,8 +49,15 @@ namespace bespoke
          if (!queue)
          {
             queue = findQueue(-1);
+            // None is free: one with nothing in it serves as well (its module takes another when it needs one).
+            for (auto& other : queues())
+            {
+               if (!queue && other.readIndex.load(std::memory_order_acquire) == other.writeIndex.load(std::memory_order_relaxed))
+                  queue = &other;
+            }
             if (!queue)
                return false;
+            queue->moduleId.store(-1, std::memory_order_release);
             queue->readIndex.store(0, std::memory_order_relaxed);
             queue->writeIndex.store(0, std::memory_order_relaxed);
             queue->moduleId.store(moduleId, std::memory_order_release);

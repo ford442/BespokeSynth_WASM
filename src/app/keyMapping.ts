@@ -1,3 +1,6 @@
+/** Characters whose code is the key code of an arrow, Home, End, Page Down, Insert or Delete. */
+const NAVIGATION_CODES = new Set(['"', '#', '$', '%', '&', "'", '(', '-', '.']);
+
 /** Map a KeyboardEvent to the classic key codes expected by WasmInputRouter. */
 export function keyboardEventToWasmKeyCode(e: KeyboardEvent): number {
   if (e.key === 'Tab') return 9;
@@ -13,7 +16,7 @@ export function keyboardEventToWasmKeyCode(e: KeyboardEvent): number {
   if (e.key === 'ArrowUp') return 38;
   if (e.key === 'ArrowRight') return 39;
   if (e.key === 'ArrowDown') return 40;
-  if (e.key.length === 1) return e.key.toUpperCase().charCodeAt(0);
+  if (e.key.length === 1 && !NAVIGATION_CODES.has(e.key)) return e.key.toUpperCase().charCodeAt(0);
   return e.keyCode || e.which || 0;
 }
 

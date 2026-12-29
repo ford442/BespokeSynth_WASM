@@ -78,6 +78,8 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
   through `ModuleCanvas::setModuleNoteClip`, which compiles no plan. Every note-on gets its note-off
   (`test_note_clip`, `test_note_clip_graph`). The engine only reports what it records (`ClipCapture.h`);
   the UI thread builds the clip (`test_clip_record`).
+- The piano roll (`PianoRoll*.cpp`) previews a drag and writes it once, on release. A note heard from it is
+  a preview: played through the clip only by the live engine, never recorded or rendered.
 - A control that is never saved or undone (Record) is flagged `kParamTransient`; use `savedControlMap`
   for anything that is kept.
 - Don't infer "audio works" from a backend having started: ask `src/audio/audioStatus.ts`.
@@ -111,7 +113,7 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
   (developer ones under *Advanced*). Menus and dialogs come from `src/ui/popups.ts` (keyboard,
   Escape, focus return); targets are at least 44 px. `tests/e2e/header.spec.ts` checks it.
 - Everything on the canvas must stay reachable without a pointer: controls come from
-  `ParamDescriptor`s into `src/ui/paramOutline.ts`. `tests/e2e/accessibility.spec.ts` runs axe.
+  `ParamDescriptor`s into `src/ui/paramOutline.ts`, step patterns from `Module::stepRows()`. `tests/e2e/accessibility.spec.ts` runs axe.
 - Never hard-code a renderer name in HTML; `updateRendererStatus` fills it in.
 
 ### Build and code

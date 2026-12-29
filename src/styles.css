@@ -1435,6 +1435,93 @@ body {
     min-height: 44px;
 }
 
+.param-outline:has(.pattern-grid):focus-within {
+    width: min(860px, calc(100% - 16px));
+}
+
+.param-outline__pattern {
+    padding-left: 12px;
+}
+
+.param-outline__button,
+.pattern-grid__bar button,
+.pattern-grid__bar select {
+    min-height: 44px;
+    padding: 0 12px;
+    background: #31353f;
+    color: #f0f0f4;
+    border: 1px solid #5a5a66;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.pattern-grid__bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.pattern-grid__help,
+.pattern-grid__status {
+    margin: 4px 0;
+    font-size: 12px;
+    color: #c8c8d0;
+}
+
+.pattern-grid__status {
+    min-height: 1.4em;
+}
+
+.pattern-grid__scroller {
+    max-height: 55vh;
+    overflow: auto;
+}
+
+.pattern-grid table {
+    border-collapse: collapse;
+}
+
+.pattern-grid th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    padding: 0 8px 0 0;
+    background: #24262d;
+    font-size: 12px;
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.pattern-grid td {
+    padding: 0;
+}
+
+.pattern-grid td button {
+    display: block;
+    width: 44px;
+    height: 44px;
+    background: #31353f;
+    border: 1px solid #5a5a66;
+}
+
+.pattern-grid td:nth-child(4n + 2) button {
+    border-left-color: #a8a8b4;
+}
+
+.pattern-grid td button.is-held {
+    background: #6b5428;
+}
+
+.pattern-grid td button.is-on {
+    background: #f0a93c;
+}
+
+.pattern-grid td button[aria-disabled="true"] {
+    opacity: 0.35;
+}
+
 .param-outline :focus-visible {
     outline: 2px solid #7fb4ff;
     outline-offset: 1px;

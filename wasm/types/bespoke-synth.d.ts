@@ -269,6 +269,20 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
      * canvas point and sets the tempo when `bpm` is above 0, as one undo step; returns clips added.
      */
     _bespoke_import_note_clips(json: number, x: number, y: number, bpm: number): number;
+    /** Opens the piano roll on a note clip module (1 when it did); -1 closes it. */
+    _bespoke_open_note_editor(moduleId: number): number;
+    /** 1 while keys, copy, paste and delete are the piano roll's. */
+    _bespoke_note_editor_has_focus(): number;
+    /** 1 when a canvas point is on the open piano roll. */
+    _bespoke_note_editor_contains(x: number, y: number): number;
+    /** Wheel at a canvas point; 1 when the piano roll is there and used it. */
+    _bespoke_note_editor_wheel(deltaX: number, deltaY: number, x: number, y: number, modifiers: number): number;
+    /** Zooms the piano roll's axes about a point and scrolls it (two fingers). */
+    _bespoke_note_editor_pinch(factorX: number, factorY: number, x: number, y: number, dx: number, dy: number): void;
+    /** The piano roll's state as JSON (src/app/noteEditor.ts). */
+    _bespoke_get_note_editor_json(): number;
+    /** A clicked note on the clip's own Note cables; 0 when they cannot sound now. */
+    _bespoke_preview_note(moduleId: number, pitch: number, velocity: number, isNoteOn: number): number;
     _bespoke_delete_selection(): void;
     _bespoke_zoom_to_fit(): void;
     /** Zooms to fit a patch just opened, never past 100 %. */

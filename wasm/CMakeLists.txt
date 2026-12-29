@@ -294,6 +294,7 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasInput.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasSnapshot.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasClips.cpp
+    ${BESPOKE_WASM_DIR}/src/ModuleCanvasPianoRoll.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasScenes.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasPerformance.cpp
     ${BESPOKE_WASM_DIR}/src/ModuleCanvasLive.cpp
@@ -307,6 +308,9 @@ set(BESPOKE_WASM_UI_SOURCES
     ${BESPOKE_WASM_DIR}/src/ModuleHelp.cpp
     ${BESPOKE_WASM_DIR}/src/DesktopSavestate.cpp
     ${BESPOKE_WASM_DIR}/src/NoteClipText.cpp
+    ${BESPOKE_WASM_DIR}/src/PianoRoll.cpp
+    ${BESPOKE_WASM_DIR}/src/PianoRollInput.cpp
+    ${BESPOKE_WASM_DIR}/src/PianoRollRender.cpp
     ${BESPOKE_WASM_DIR}/src/WasmPatchState.cpp
     ${BESPOKE_WASM_DIR}/src/PixelFont.cpp
     ${BESPOKE_WASM_DIR}/src/SdfFont.cpp
@@ -707,6 +711,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_note_clip.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_clip_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_clip_import.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_piano_roll.cpp
     ${BESPOKE_WASM_DIR}/tests/test_clip_record.cpp
     ${BESPOKE_WASM_DIR}/tests/test_snapshots.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp

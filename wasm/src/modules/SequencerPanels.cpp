@@ -3,6 +3,7 @@
  */
 
 #include "BespokeWasm/modules/SequencerPanels.h"
+#include "BespokeWasm/adapters/CircleSequencerModuleAdapter.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
 #include "BespokeWasm/NoteScheduling.h"
 #include "BespokeWasm/Theme.h"
@@ -275,6 +276,38 @@ namespace bespoke
       PolyrhythmsModule::PolyrhythmsModule(int id, const WasmModuleAdapter& adapter)
       : StepRowsModule(id, adapter, "row", 8, 12.0f, 0.0f, 260.0f)
       {
+      }
+
+      Module::StepRow GridPanelModule::maskRow(std::string label, const std::string& prefix, int steps)
+      {
+         StepRow row{ std::move(label), steps, {} };
+         for (int word = 0; word * 16 < steps; ++word)
+            row.words.push_back(prefix + static_cast<char>('a' + word));
+         return row;
+      }
+
+      std::vector<Module::StepRow> StepRowsModule::stepRows() const
+      {
+         const std::string kind = mPrefix == "lane" ? "Lane " : "Row ";
+         std::vector<StepRow> rows;
+         for (int row = 0; row < mRows; ++row)
+            rows.push_back(maskRow(kind + std::to_string(row + 1), mPrefix + std::to_string(row), columns(row)));
+         return rows;
+      }
+
+      std::vector<Module::StepRow> PlaySequencerModule::stepRows() const
+      {
+         auto rows = StepRowsModule::stepRows();
+         rows.push_back({ "Muted lanes", mRows, { "mutes" }, "lane" });
+         return rows;
+      }
+
+      std::vector<Module::StepRow> CircleSequencerModule::stepRows() const
+      {
+         std::vector<StepRow> rows;
+         for (int ring = 0; ring < kCircleRings; ++ring)
+            rows.push_back(maskRow("Ring " + std::to_string(ring + 1), "ring" + std::to_string(ring), ringLength(ring)));
+         return rows;
       }
 
       int PolyrhythmsModule::columns(int row) const

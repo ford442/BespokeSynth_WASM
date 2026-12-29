@@ -8,7 +8,7 @@ Everything a user can hand the app as a file goes through the code these targets
 | `fuzz_desktop_bsk` | desktop `.bsk` bytes (old/new format, 32/64-bit) | `importDesktopSavestate` |
 
 An input that parses is carried through the rest of the load: applied to a `ModuleCanvas` (control clamping,
-placeholders), drawn through a recording renderer (module UIs index name tables with loaded values), played for
+placeholders), drawn through a recording renderer (module UIs index name tables with loaded values, the piano roll draws loaded notes), played for
 one audio block (DSP set-up), encoded for the AudioWorklet's engine, and saved again - the engine has to accept the
 bytes, and the saved text has to load. A trap, an ASan/UBSan report or something the app wrote but cannot read back
 is a finding.

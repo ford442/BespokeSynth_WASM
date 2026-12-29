@@ -54,6 +54,7 @@ namespace bespoke
             { 0.337f, 0.706f, 0.914f, 1.0f }, // CatPulse
             { 0.376f, 0.376f, 0.416f, 1.0f }, // CatOther
             { 1.00f, 0.30f, 0.32f, 1.0f }, // Record
+            { 0.40f, 0.78f, 1.00f, 1.0f }, // Selection
          };
 
          // The desktop app: mid-grey canvas, translucent black panels, its category colours.
@@ -89,6 +90,7 @@ namespace bespoke
             { 1.00f, 0.94f, 0.31f, 1.0f }, // CatPulse
             { 0.55f, 0.55f, 0.55f, 1.0f }, // CatOther
             { 0.90f, 0.20f, 0.20f, 1.0f }, // Record
+            { 0.40f, 0.78f, 1.00f, 1.0f }, // Selection
          };
 
          constexpr Rgba kHighContrast[kSlots] = {
@@ -124,6 +126,7 @@ namespace bespoke
             { 0.337f, 0.706f, 0.914f, 1.0f }, // CatPulse
             { 0.376f, 0.376f, 0.416f, 1.0f }, // CatOther
             { 1.00f, 0.25f, 0.25f, 1.0f }, // Record
+            { 0.40f, 0.85f, 1.00f, 1.0f }, // Selection
          };
 
          const Rgba* presetTable(ThemePreset preset)
@@ -178,6 +181,7 @@ namespace bespoke
             case ThemeColorId::CatPulse: return &kCatPulse;
             case ThemeColorId::CatOther: return &kCatOther;
             case ThemeColorId::Record: return &kRecord;
+            case ThemeColorId::Selection: return &kSelection;
             case ThemeColorId::Count: break;
          }
          return nullptr;

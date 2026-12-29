@@ -75,7 +75,7 @@ test.describe('Accessibility', () => {
   });
 
   test('the outline follows the patch and settles when nothing changes', async ({ page }) => {
-    const summaries = page.locator('#paramOutline summary');
+    const summaries = page.locator('#paramOutline summary[data-key^="module:"]');
     const count = () => page.evaluate(() => window.__bespoke!.getModuleCount());
     await expect(summaries).toHaveCount(await count());
     await page.evaluate(() => window.__bespoke!.createModule('filter', 400, 300));
@@ -96,6 +96,64 @@ test.describe('Accessibility', () => {
         }),
     );
     expect(mutations).toBe(0);
+  });
+
+  test('step patterns and notes can be read and edited as a grid', async ({ page }) => {
+    const [drums, clip] = await page.evaluate(() => {
+      const api = window.__bespoke!;
+      const ids = [api.createModule('drumseq', 300, 300), api.createModule('noteclip', 600, 300)];
+      api.setNoteClip(ids[1], '{"length":8,"notes":[[0,1,60,0.5],[5,0.5,64,0.5]]}');
+      return ids;
+    });
+    const kick = () => page.evaluate((id) => window.__bespoke!.getControlValue(id, 'kick'), drums);
+    const notes = () =>
+      page.evaluate((id) => (JSON.parse(window.__bespoke!.getNoteClip(id)) as { notes: number[][] }).notes, clip);
+    const openGrid = async (id: number) => {
+      await page.locator('#canvas').focus();
+      await tabTo(page, `#paramOutline summary[data-key="module:${id}"]`);
+      await page.keyboard.press('Enter');
+      await tabTo(page, `#paramOutline summary[data-key="pattern:${id}"]`);
+      await page.keyboard.press('Enter');
+      await tabTo(page, '#paramOutline [role="gridcell"] button');
+    };
+    const cell = page.locator('#paramOutline [role="gridcell"] button:focus');
+
+    // Steps: one word of the module's own controls, one undo step each.
+    await openGrid(drums);
+    await expect(cell).toHaveAttribute('aria-label', 'Kick, step 1, on');
+    expect(await kick()).toBe(0x1111);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    expect(await kick()).toBe(0x1113);
+    await expect(cell).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('n');
+    await expect(cell).toHaveAttribute('aria-label', 'Hat, step 3, on');
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.keyboard.press('Control+z');
+    expect(await kick()).toBe(0x1111);
+
+    // Notes: the same keys, and Shift and Control for what a note has besides.
+    await openGrid(clip);
+    await expect(cell).toHaveAttribute('aria-label', 'C4, bar 1 beat 1, note, 1 beat, velocity 64');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(cell).toHaveAttribute('aria-label', 'C4, bar 1 beat 1, note, 1.25 beats, velocity 64');
+    await page.keyboard.press('Control+ArrowUp');
+    await expect(cell).toHaveAttribute('aria-label', 'C#4, bar 1 beat 1, note, 1.25 beats, velocity 64');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    expect((await notes()).map((note) => note.slice(0, 3))).toEqual([[0, 0.25, 60], [0, 1.25, 61], [5, 0.5, 64]]);
+    await page.keyboard.press('n');
+    await expect(cell).toHaveAttribute('aria-label', 'E4, bar 2 beat 2, note, 0.5 beats, velocity 64');
+    expect(await seriousViolations(page)).toEqual([]);
+    // The transport and the module are untouched by keys typed here.
+    expect(await page.evaluate(() => window.__bespoke!.getModuleCount())).toBeGreaterThan(2);
+
+    await page.locator('#paramOutline .param-outline__button').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#canvas')).toBeFocused();
+    expect(await page.evaluate(() => window.__bespoke!.getNoteEditor().open)).toBe(true);
+    await page.keyboard.press('Control+ArrowRight');
+    await expect(page.locator('#noteEditorStatus')).toHaveText('C#4, bar 1 beat 1, 1.25 beats, velocity 64');
   });
 
   test('reduced motion holds the cable animation still', async ({ page }) => {

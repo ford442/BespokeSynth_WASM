@@ -13,6 +13,7 @@
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/ModuleHelp.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/modules/NoteClipModule.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -56,10 +57,15 @@ namespace bespoke
          return -1;
       }
 
+      bool ModuleCanvas::gestureActiveLocked() const
+      {
+         return mModDepthModuleId >= 0 || mControlModuleId >= 0 || mDraggedModuleId >= 0 || mIsMarquee || mIsPanning || mIsConnecting;
+      }
+
       int ModuleCanvas::moduleAtScreen(float screenX, float screenY) const
       {
          ReadLock lock(mMutex);
-         if (screenY < kTitleBarHeight)
+         if (screenY < kTitleBarHeight || mRoll->contains(screenX, screenY))
             return -1;
          return moduleAtWorldLocked(canvasToWorldX(screenX), canvasToWorldY(screenY));
       }
@@ -72,7 +78,7 @@ namespace bespoke
             return false;
          worldX = canvasToWorldX(screenX);
          worldY = canvasToWorldY(screenY);
-         moduleId = moduleAtWorldLocked(worldX, worldY);
+         moduleId = mRoll->contains(screenX, screenY) ? -1 : moduleAtWorldLocked(worldX, worldY);
          return true;
       }
 
@@ -97,6 +103,12 @@ namespace bespoke
             closeContextMenu();
             if (button != 0)
                return;
+         }
+
+         if (!mSpawnMenuOpen && rollPressLocked(x, y, button, modifiers))
+         {
+            cancelMidiLearn();
+            return;
          }
 
          // Shift-click a control arms MIDI learn; any other click disarms it. A Shift-click on a
@@ -227,6 +239,14 @@ namespace bespoke
                return;
             }
 
+            if (button == 0 && !onTitleBar && !shift && clipModuleLocked(hitModule) && clipModuleLocked(hitModule)->editButtonAt(worldX, worldY))
+            {
+               if (!isSelected(hitModule))
+                  selectOnlyLocked(hitModule);
+               openNoteEditor(hitModule);
+               return;
+            }
+
             // A slot or the Store button of a snapshots module.
             if (button == 0 && !onTitleBar && !module->isMinimized() && handleScenePressLocked(hitModule, worldX, worldY))
             {
@@ -288,6 +308,11 @@ namespace bespoke
       void ModuleCanvas::onMouseUp(float x, float y, int button)
       {
          Lock lock(mMutex);
+         if (mRoll->gestureActive() && syncRollLocked())
+         {
+            mRoll->pointerUp(x, y);
+            return;
+         }
          if (mIsConnecting && button == 0)
          {
             const float worldX = canvasToWorldX(x);
@@ -358,6 +383,7 @@ namespace bespoke
       void ModuleCanvas::cancelPointerInteraction()
       {
          Lock lock(mMutex);
+         mRoll->cancelGesture();
          if (mControlModuleId >= 0)
          {
             if (Module* mod = getModule(mControlModuleId))
@@ -386,7 +412,14 @@ namespace bespoke
       void ModuleCanvas::onLongPress(float x, float y)
       {
          Lock lock(mMutex);
-         if (mLocked || y < kTitleBarHeight || mSpawnMenuOpen || mContextMenuModuleId >= 0)
+         if (mLocked || mSpawnMenuOpen || mContextMenuModuleId >= 0)
+            return;
+         if (syncRollLocked() && mRoll->contains(x, y))
+         {
+            mRoll->longPress(x, y);
+            return;
+         }
+         if (y < kTitleBarHeight)
             return;
          const int hitModule = moduleAtWorldLocked(canvasToWorldX(x), canvasToWorldY(y));
          cancelPointerInteraction();
@@ -403,6 +436,12 @@ namespace bespoke
          Lock lock(mMutex);
          mLastMouseX = x;
          mLastMouseY = y;
+         if (!mSpawnMenuOpen && syncRollLocked() && (mRoll->gestureActive() || mRoll->contains(x, y)) && !gestureActiveLocked())
+         {
+            mRoll->pointerMove(x, y);
+            updateHoverLocked(x, y);
+            return;
+         }
          if (mModDepthModuleId >= 0)
          {
             updateModDepthGestureLocked(canvasToWorldX(x));
@@ -500,7 +539,7 @@ namespace bespoke
          // No tooltip while a gesture, a menu or a text field owns the pointer.
          if (mSpawnMenuOpen || mContextMenuModuleId >= 0 || mTextEditKind != TextEditKind::None || mControlModuleId >= 0 ||
              mDraggedModuleId >= 0 || mIsPanning || mIsMarquee || mIsConnecting || mModDepthModuleId >= 0 ||
-             y < kTitleBarHeight)
+             y < kTitleBarHeight || mRoll->contains(x, y))
             return;
          const float worldX = canvasToWorldX(x);
          const float worldY = canvasToWorldY(y);
@@ -585,6 +624,9 @@ namespace bespoke
             }
          }
 
+         if (!mSpawnMenuOpen && syncRollLocked() && mRoll->key(keyCode, modifiers))
+            return;
+
          // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo.
          if (!mSpawnMenuOpen && command && (keyCode == kKeyZ || keyCode == kKeyY))
          {
@@ -656,7 +698,8 @@ namespace bespoke
             deleteSelection();
             return;
          }
-         (void)kKeyEnter;
+         if (keyCode == kKeyEnter && mSelection.size() == 1)
+            openNoteEditor(mSelection.front()); // of a note clip; nothing else has notes to edit
       }
 
    } // namespace wasm

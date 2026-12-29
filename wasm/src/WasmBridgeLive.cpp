@@ -144,7 +144,10 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_copy_selection_json(void)
 {
    auto& state = runtimeState();
    auto* c = canvas();
-   state.liveJsonBuffer = c ? c->copySelectionJson() : std::string();
+   if (c && c->noteEditorHasFocus())
+      state.liveJsonBuffer = c->noteEditorCopy(); // the notes' own text form
+   else
+      state.liveJsonBuffer = c ? c->copySelectionJson() : std::string();
    return state.liveJsonBuffer.c_str();
 }
 
@@ -152,6 +155,8 @@ EMSCRIPTEN_KEEPALIVE int bespoke_paste_json(const char* json, float x, float y)
 {
    auto* c = canvas();
    if (!c || !json)
+      return 0;
+   if (c->noteEditorHasFocus() && c->noteEditorPaste(json))
       return 0;
    return static_cast<int>(c->pasteJson(json, x, y).size());
 }
@@ -170,8 +175,82 @@ EMSCRIPTEN_KEEPALIVE int bespoke_import_note_clips(const char* json, float x, fl
 
 EMSCRIPTEN_KEEPALIVE void bespoke_delete_selection(void)
 {
-   if (auto* c = canvas())
+   auto* c = canvas();
+   if (c && c->noteEditorHasFocus())
+      c->noteEditorDelete();
+   else if (c)
       c->deleteSelection();
+}
+
+// --- Note editor (the piano roll) ------------------------------------------
+
+/** Opens the piano roll on a `noteclip`, or closes it (-1). Returns 1 when it is open on that module. */
+EMSCRIPTEN_KEEPALIVE int bespoke_open_note_editor(int moduleId)
+{
+   auto* c = canvas();
+   if (!c)
+      return 0;
+   if (moduleId >= 0)
+      return c->openNoteEditor(moduleId) ? 1 : 0;
+   c->closeNoteEditor();
+   return 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_note_editor_has_focus(void)
+{
+   auto* c = canvas();
+   return c && c->noteEditorHasFocus() ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int bespoke_note_editor_contains(float x, float y)
+{
+   auto* c = canvas();
+   return c && c->noteEditorContains(x, y) ? 1 : 0;
+}
+
+/** Wheel at a canvas point: 1 when the note editor is there and used it. */
+EMSCRIPTEN_KEEPALIVE int bespoke_note_editor_wheel(float deltaX, float deltaY, float x, float y, int modifiers)
+{
+   auto* c = canvas();
+   return c && c->noteEditorWheel(deltaX, deltaY, x, y, modifiers) ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE void bespoke_note_editor_pinch(float factorX, float factorY, float x, float y, float dx, float dy)
+{
+   if (auto* c = canvas())
+      c->noteEditorPinch(factorX, factorY, x, y, dx, dy);
+}
+
+/** The editor's view, layout, selection and what a screen reader should hear (src/app/noteEditor.ts). */
+EMSCRIPTEN_KEEPALIVE const char* bespoke_get_note_editor_json(void)
+{
+   auto* c = canvas();
+   runtimeState().liveJsonBuffer = c ? c->noteEditorJson() : std::string("{\"open\":false}");
+   return runtimeState().liveJsonBuffer.c_str();
+}
+
+/**
+ * A note clicked in the editor, on the clip's own Note cables. 0 when they cannot sound now (the
+ * transport is stopped, so the engine is silent, or nothing is patched): the host plays a tone instead.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_preview_note(int moduleId, int pitch, float velocity, int isNoteOn)
+{
+   auto* c = canvas();
+   const Module* module = c ? std::as_const(*c).getModule(moduleId) : nullptr;
+   if (!module || !module->noteClip() || pitch < 0 || pitch > 127)
+      return 0;
+   if (!c->isTransportPlaying())
+   {
+      clearScriptNoteQueue(moduleId); // the stop ended what sounded; nothing may wait for the next Play
+      return 0;
+   }
+   if (isNoteOn && !c->hasOutgoingConnection(moduleId))
+      return 0;
+   WasmNoteEvent note;
+   note.pitch = pitch;
+   note.velocity = isNoteOn ? std::clamp(velocity, 0.0f, 1.0f) : 0.0f;
+   note.isNoteOn = isNoteOn != 0;
+   return queueScriptNote(moduleId, note) ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void bespoke_zoom_to_fit(void)
@@ -367,6 +446,18 @@ EMSCRIPTEN_KEEPALIVE const char* bespoke_get_outline_json(void)
             out << (i ? "," : "") << "\"" << escapeJson(param.choices[i]) << "\"";
          out << "]}";
          firstControl = false;
+      }
+      out << "],\"clip\":" << (module->noteClip() ? "true" : "false") << ",\"steps\":[";
+      bool firstRow = true;
+      for (const Module::StepRow& row : module->stepRows())
+      {
+         out << (firstRow ? "" : ",") << "{\"label\":\"" << escapeJson(row.label) << "\",\"cell\":\"" << row.cell
+             << "\",\"steps\":" << row.steps << ",\"words\":[";
+         firstRow = false;
+         for (size_t i = 0; i < row.words.size(); ++i)
+            out << (i ? "," : "") << "{\"name\":\"" << row.words[i] << "\",\"value\":"
+                << static_cast<int>(module->getControlValue(row.words[i])) << "}";
+         out << "]}";
       }
       out << "]}";
    }

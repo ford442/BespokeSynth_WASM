@@ -155,6 +155,7 @@ namespace bespoke
          bool controlRange(const std::string& name, float& minValue, float& maxValue) const override;
          std::string controlNameAt(float worldX, float worldY) const override;
          bool handleMouseDown(float worldX, float worldY) override;
+         std::vector<StepRow> stepRows() const override { return { { "Pattern", static_cast<int>(getControlValue("steps")), { "pattern" } } }; }
 
          bool isStepActive(int step) const;
          void setStepActive(int step, bool active);

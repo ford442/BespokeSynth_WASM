@@ -3,6 +3,7 @@
  */
 
 #include "BespokeWasm/adapters/NoteClipModuleAdapter.h"
+#include "BespokeWasm/ScriptNoteQueue.h"
 #include "NoteClipRecorder.h"
 #include <algorithm>
 #include <cmath>
@@ -549,6 +550,14 @@ namespace bespoke
          recorder.settle(region, block.beatStart);
          player.begin(region, block.beatStart);
          recorder.follow(params, block.beatStart);
+         if (block.liveInput)
+         {
+            // Notes clicked in the editor: heard like the input, but never recorded.
+            WasmNoteEvent clicked[8];
+            const int count = std::min(drainScriptNotes(block.moduleId, clicked, 8), maxNotes - outCount);
+            for (int n = 0; n < count; ++n)
+               player.playInput(clicked[n], block.beatStart, block.noteCount + count - n - 1);
+         }
          for (int n = 0; n < block.noteCount; ++n)
          {
             const double beat = noteBeat(block, block.notes[n]);

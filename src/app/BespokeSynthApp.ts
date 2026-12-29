@@ -38,6 +38,9 @@ import { importMidiFile } from '../clips/midiImport';
 import { createTempoDialog, type TempoDialogHandle } from '../ui/midiImportDialog';
 import { createExportDialog } from '../export/exportDialog';
 import { setupParamOutline } from '../ui/paramOutline';
+import { setupNoteEditorAnnouncer } from './noteEditor';
+import { NotePreview } from './notePreview';
+import { sharedAudioContext } from '../audio/sharedAudioContext';
 import { setupPerformanceView, type PerformanceViewHandle } from '../ui/performanceView';
 import { followReducedMotion } from './reducedMotion';
 import { applyCableActivity, applyTheme, resolveCableActivity, resolveTheme } from '../appearance';
@@ -72,6 +75,7 @@ export class BespokeSynthApp {
   private tempoDialog: TempoDialogHandle | null = null;
 
   readonly live = new LiveInstrument(() => this.module);
+  private readonly notePreview = new NotePreview(() => this.module, sharedAudioContext);
   private readonly canvasHost = new CanvasHost({
     getModule: () => this.module,
     notify: this.notify,
@@ -195,6 +199,7 @@ export class BespokeSynthApp {
         this.module = module;
         bespokeWindow.__bespoke_on_device_lost = () => this.canvasHost.handleDeviceLost();
         bespokeWindow.__bespoke_on_canvas_notice = (message) => this.notify(message, 5000);
+        bespokeWindow.__bespoke_on_note_preview = (...note) => this.notePreview.hear(...note);
         bespokeWindow.__bespoke_on_samples_missing = () => void this.restoreMissingSamples();
         bespokeWindow.__bespoke_on_playback_requested = () => void this.audio.play();
       },
@@ -305,6 +310,7 @@ export class BespokeSynthApp {
       onPlay: () => void this.audio.play(),
       onStop: () => this.stop(),
       piano: this.live.piano,
+      onCanvasKey: canvas.parentElement ? setupNoteEditorAnnouncer(canvas.parentElement, () => this.module) : undefined,
     });
     this.canvasHost.startRenderLoop();
     this.canvasHost.installExtras(canvas);
@@ -416,7 +422,9 @@ export class BespokeSynthApp {
     void this.patches.flush();
     this.disposers.splice(0).forEach((dispose) => dispose());
     delete bespokeWindow.__bespoke_on_device_lost;
+    this.notePreview.stop();
     delete bespokeWindow.__bespoke_on_canvas_notice;
+    delete bespokeWindow.__bespoke_on_note_preview;
     delete bespokeWindow.__bespoke_on_samples_missing;
     delete bespokeWindow.__bespoke_on_playback_requested;
     this.recorder.dispose();

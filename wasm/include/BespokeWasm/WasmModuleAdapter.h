@@ -253,6 +253,8 @@ namespace bespoke
          int moduleId = -1;
          /** Where a module that records notes for the UI puts them; null when nothing collects them. */
          ClipCapture* capture = nullptr;
+         /** What is being played right now belongs in this block; false in an offline render. */
+         bool liveInput = false;
       };
 
       inline float wasmControlValue(const WasmControlMap& controls, const char* name, float fallback)

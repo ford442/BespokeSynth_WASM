@@ -459,7 +459,10 @@ namespace bespoke
       void ModuleCanvas::fitWorldRectLocked(float minX, float minY, float maxX, float maxY)
       {
          const float viewW = mViewWidth > 0 ? static_cast<float>(mViewWidth) : 1280.0f;
-         const float viewH = std::max(1.0f, (mViewHeight > 0 ? static_cast<float>(mViewHeight) : 720.0f) - kTitleBarHeight);
+         // Above the note editor, unless that covers the canvas.
+         const bool docked = mRoll->isOpen() && !mRoll->layout().full;
+         const float bottom = docked ? dockTopLocked() : (mViewHeight > 0 ? static_cast<float>(mViewHeight) : 720.0f);
+         const float viewH = std::max(1.0f, bottom - kTitleBarHeight);
          const float w = std::max(1.0f, maxX - minX);
          const float h = std::max(1.0f, maxY - minY);
          const float scale = std::min((viewW - 2.0f * kFitMargin) / w, (viewH - 2.0f * kFitMargin) / h);

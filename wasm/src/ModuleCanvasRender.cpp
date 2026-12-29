@@ -176,8 +176,12 @@ namespace bespoke
 
       void ModuleCanvas::renderSelectionOverlay(Renderer2D& renderer)
       {
-         const Color selectionColor(0.40f, 0.78f, 1.0f, 0.95f);
-         renderer.strokeColor(selectionColor);
+         const auto selection = [](float alpha)
+         {
+            const Color& color = UITheme::kSelection;
+            return Color(color.r, color.g, color.b, color.a * alpha);
+         };
+         renderer.strokeColor(selection(0.95f));
          renderer.strokeWidth(1.5f);
          for (const int id : mSelection)
          {
@@ -198,10 +202,10 @@ namespace bespoke
          const float y = std::min(mMarqueeStartY, mMarqueeEndY);
          const float w = std::fabs(mMarqueeEndX - mMarqueeStartX);
          const float h = std::fabs(mMarqueeEndY - mMarqueeStartY);
-         renderer.fillColor(Color(0.40f, 0.78f, 1.0f, 0.10f));
+         renderer.fillColor(selection(0.10f));
          renderer.rect(x, y, w, h);
          renderer.fill();
-         renderer.strokeColor(Color(0.40f, 0.78f, 1.0f, 0.7f));
+         renderer.strokeColor(selection(0.7f));
          renderer.strokeWidth(1.0f);
          renderer.rect(x, y, w, h);
          renderer.stroke();
@@ -242,7 +246,10 @@ namespace bespoke
                return true;
          }
          // Cables on screen that show their signal (none while stopped or with activity Off).
-         return !mSignalWatches.empty();
+         if (!mSignalWatches.empty())
+            return true;
+         // The playhead of the note editor, though the module itself may be out of sight.
+         return playing && mRoll->isOpen();
       }
 
       void ModuleCanvas::render(Renderer2D& renderer, int viewWidth, int viewHeight)
@@ -410,11 +417,13 @@ namespace bespoke
 
          // Docked live analyzer, fed by the audio callback's lock-free ring. WebGPU runs the
          // FFT in a compute pass (analyzer_fft.wgsl); other backends use the CPU path here.
-         if (mShowAnalyzer && viewWidth >= 40 && viewHeight >= 175)
+         const bool editing = syncRollLocked(true);
+         const float dock = dockTopLocked();
+         if (mShowAnalyzer && viewWidth >= 40 && dock >= 175.0f)
          {
             const float panelWidth = std::min(200.0f, static_cast<float>(viewWidth) - 20.0f);
             const float analyzerX = static_cast<float>(viewWidth) - panelWidth - 10.0f;
-            const float analyzerY = static_cast<float>(viewHeight) - 135.0f;
+            const float analyzerY = dock - 135.0f;
             renderer.fillColor(UITheme::kBgPanel);
             WidgetPainter(renderer).drawPanel(analyzerX, analyzerY, panelWidth, 105.0f, true);
             drawText(renderer, analyzerX + 8.0f, textBaselineFromTop(renderer, analyzerY + 5.0f),
@@ -443,10 +452,15 @@ namespace bespoke
 
          // Render title bar on top
          renderTitleBar(renderer, viewWidth);
+         if (editing)
+            mRoll->render(renderer);
          renderSpawnMenu(renderer, viewWidth, viewHeight);
          renderContextMenu(renderer, viewWidth, viewHeight);
          renderHoverHelp(renderer, viewWidth, viewHeight);
          renderCableScope(renderer, viewWidth, viewHeight);
+
+         if (editing && mRoll->layout().full)
+            return;
 
          // Draw zoom indicator (right-aligned)
          renderer.fontSize(10.0f);
@@ -454,7 +468,7 @@ namespace bespoke
          snprintf(zoomText, sizeof(zoomText), "%.0f%%", mScale * 100.0f);
          const float zoomW = renderer.textWidth(zoomText);
          drawText(renderer, static_cast<float>(viewWidth) - zoomW - 10.0f,
-                  textBaselineFromTop(renderer, static_cast<float>(viewHeight) - 18.0f),
+                  textBaselineFromTop(renderer, dock - 18.0f),
                   zoomText, Color(0.55f, 0.55f, 0.60f, 0.85f), 10.0f);
 
          // Status line
@@ -467,7 +481,7 @@ namespace bespoke
                   static_cast<int>(mConnections.size()),
                   playing ? "Playing" : "Stopped",
                   bpm);
-         drawText(renderer, 10.0f, textBaselineFromTop(renderer, static_cast<float>(viewHeight) - 18.0f),
+         drawText(renderer, 10.0f, textBaselineFromTop(renderer, dock - 18.0f),
                   countText, UITheme::kTextSecondary, 10.0f);
       }
 

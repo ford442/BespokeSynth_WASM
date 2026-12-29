@@ -13,6 +13,7 @@
 
 #include "BespokeWasm/ModuleCanvas.h"
 #include "BespokeWasm/ModuleCanvasHelpers.h"
+#include "BespokeWasm/PianoRoll.h"
 #include "BespokeWasm/Theme.h"
 #include "BespokeWasm/WasmModuleAdapter.h"
 #include <algorithm>
@@ -102,8 +103,6 @@ namespace bespoke
             else
                snprintf(buf, len, "%.1f", 20.0f * std::log10(linear));
          }
-
-         const char* const kNoteNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
       }
 
       void ModuleCanvas::setCableActivity(CableActivity activity)
@@ -482,8 +481,8 @@ namespace bespoke
             {
                const uint32_t last = (tap->events - 1u) % kSignalTapEvents;
                const int pitch = tap->eventPitch[last];
-               snprintf(text, sizeof(text), "%s%d  vel %d  (%u notes)", kNoteNames[pitch % 12], pitch / 12 - 1,
-                        tap->eventVelocity[last], tap->events);
+               snprintf(text, sizeof(text), "%s  vel %d  (%u notes)", midiPitchName(pitch).c_str(), tap->eventVelocity[last],
+                        tap->events);
             }
             drawText(renderer, plotX, textBaselineCentered(boxY + kHeight * 0.5f, kFont), text, UITheme::kTextPrimary, kFont);
             return;

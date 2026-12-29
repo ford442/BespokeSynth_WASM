@@ -325,7 +325,7 @@ polyrhythms~rows that each divide one bar into their own number of steps
 ~row*~the steps switched on in this row (click the cells)
 ~velocity~how hard the notes are played
 
-noteclip~plays a clip of notes in time with the transport: chords, any length, off the grid. notes at its input pass through, and can be recorded
+noteclip~plays a clip of notes in time with the transport: chords, any length, off the grid. notes at its input pass through, and can be recorded. Edit notes opens the piano roll
 ~play~start or stop the clip, at the next launch point
 ~loop~repeat the part between start and length; off plays it once
 ~start~where in the clip playing begins, in beats (or drag across the notes)

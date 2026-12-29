@@ -142,6 +142,13 @@ bespoke_copy_selection_json
 bespoke_paste_json
 bespoke_import_note_clips
 bespoke_delete_selection
+bespoke_open_note_editor
+bespoke_note_editor_has_focus
+bespoke_note_editor_contains
+bespoke_note_editor_wheel
+bespoke_note_editor_pinch
+bespoke_get_note_editor_json
+bespoke_preview_note
 bespoke_zoom_to_fit
 bespoke_fit_on_open
 bespoke_get_module_info_json

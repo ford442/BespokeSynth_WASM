@@ -215,7 +215,7 @@ namespace bespoke
          mNoteClipListener = std::move(listener);
       }
 
-      bool ModuleCanvas::setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo)
+      bool ModuleCanvas::setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo, bool merge)
       {
          const auto found = mModules.find(moduleId);
          if (found == mModules.end())
@@ -230,7 +230,7 @@ namespace bespoke
             commitClipTakeLocked(moduleId);
          found->second->setNoteClip(after);
          if (recordUndo)
-            recordLocked(UndoCommand::setClip(moduleId, std::move(before), std::move(after)));
+            recordLocked(UndoCommand::setClip(moduleId, std::move(before), std::move(after)), merge);
          publishNoteClipLocked(moduleId);
          return true;
       }

@@ -14,6 +14,17 @@ export interface OutlineControl {
   choices: string[];
 }
 
+/** A row of on / off cells a module draws from Mask16 controls (Module::StepRow). */
+export interface OutlineStepRow {
+  label: string;
+  /** What one cell is: "step" or "lane". */
+  cell: string;
+  /** Cells in use. */
+  steps: number;
+  /** The controls that hold them, sixteen cells each, cell 1 in the lowest bit of the first. */
+  words: Array<{ name: string; value: number }>;
+}
+
 export interface OutlineModule {
   id: number;
   type: string;
@@ -21,6 +32,9 @@ export interface OutlineModule {
   /** Has an Audio output, so it can be a stem. */
   audioOut: boolean;
   controls: OutlineControl[];
+  /** Holds a note clip (the string property "clip"). */
+  clip: boolean;
+  steps: OutlineStepRow[];
 }
 
 export function parseOutline(json: string): OutlineModule[] {

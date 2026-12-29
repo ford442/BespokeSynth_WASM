@@ -69,6 +69,7 @@ namespace bespoke
          inline Color kCatOther{ 0.376f, 0.376f, 0.416f, 1.0f };
 
          inline Color kRecord{ 1.00f, 0.30f, 0.32f, 1.0f }; // armed and recording
+         inline Color kSelection{ 0.40f, 0.78f, 1.00f, 1.0f }; // selected modules and notes, and the box that selects
 
          // === Special states ===
          inline const Color kModRing{ 0.30f, 0.72f, 1.00f, 0.85f }; // Cyan modulation arc
@@ -130,7 +131,8 @@ namespace bespoke
          CatPulse = 28,
          CatOther = 29,
          Record = 30,
-         Count = 31
+         Selection = 31,
+         Count = 32
       };
 
       /** The built-in themes (the Settings panel's Theme row). */

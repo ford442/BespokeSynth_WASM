@@ -25,6 +25,7 @@ import { downloadOfflineWav, renderOfflineWav } from '../samples/offlineExport';
 import { parsePatchFragment, writeShareUrl } from '../samples/patchShare';
 import { importAudioFile } from '../samples/sampleIo';
 import { getLastKeyCodes } from './inputBridge';
+import { readNoteEditor } from './noteEditor';
 import { readPerformance } from './performance';
 import { readCString, readJson, withCStrings } from './wasmStrings';
 import { loadTuningText, type TuningKind } from '../samples/tuningIo';
@@ -232,6 +233,13 @@ export function createPublicApi(app: BespokeSynthApp) {
       const mod = app.getModule();
       if (!mod) return false;
       return withCStrings(mod, ['clip', clip], (key, text) => mod._bespoke_set_module_string(moduleId, key, text)) === 1;
+    },
+    /** Opens the piano roll on a `noteclip` module; without one, closes it. */
+    openNoteEditor: (moduleId = -1) => app.getModule()?._bespoke_open_note_editor(moduleId) === 1,
+    /** The piano roll's view, selection, cursor and where its parts are on the canvas. */
+    getNoteEditor: () => {
+      const mod = app.getModule();
+      return mod ? readNoteEditor(mod) : { open: false as const };
     },
     /**
      * Imports a MIDI file (its bytes) as File > Import MIDI does, asking about the tempo when it

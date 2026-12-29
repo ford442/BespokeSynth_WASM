@@ -2,7 +2,8 @@
  * Browser-side pieces of the canvas editor that the WASM canvas cannot do itself: typed text
  * (layout-aware, so `KeyboardEvent.key` rather than key codes), which shortcuts to take from the
  * browser, telling a trackpad's two-axis scroll (pan) from a mouse wheel (zoom), and the system
- * clipboard (copy / cut / paste carry patch JSON, so they work across tabs).
+ * clipboard (copy / cut / paste carry patch JSON, or the text of notes while the piano roll has the
+ * keyboard, so they work across tabs).
  */
 import type { BespokeSynthModule } from '../../wasm/types/bespoke-synth';
 import { readCString, withCStrings } from './wasmStrings';
@@ -61,6 +62,12 @@ export function looksLikePatchJson(text: string): boolean {
   return trimmed.startsWith('{') && trimmed.includes('"modules"');
 }
 
+/** Notes copied in the piano roll: the text form of a note clip. */
+export function looksLikeNotes(text: string): boolean {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith('{') && trimmed.includes('"notes"') && !trimmed.includes('"modules"');
+}
+
 /**
  * copy / cut / paste on the document carry the selection as patch JSON. Text fields elsewhere on
  * the page keep the browser's behaviour.
@@ -72,7 +79,7 @@ export function installCanvasClipboard(
 ): void {
   const copySelection = (e: ClipboardEvent): boolean => {
     if (isEditable(e.target) || !e.clipboardData) return false;
-    if (module._bespoke_is_text_entry_active() === 1 || module._bespoke_get_selection_count() === 0) return false;
+    if (module._bespoke_is_text_entry_active() === 1) return false;
     const json = readCString(module, module._bespoke_copy_selection_json());
     if (!json) return false;
     e.clipboardData.setData('text/plain', json);
@@ -97,7 +104,7 @@ export function installCanvasClipboard(
       });
       return;
     }
-    if (!looksLikePatchJson(text)) return;
+    if (!looksLikePatchJson(text) && !(looksLikeNotes(text) && module._bespoke_note_editor_has_focus() === 1)) return;
     e.preventDefault();
     const { x, y } = pastePoint();
     withCStrings(module, [text], (ptr) => module._bespoke_paste_json(ptr, x, y));

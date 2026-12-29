@@ -82,6 +82,17 @@ namespace
       RecordingRenderer renderer;
       canvas.render(renderer, 1280, 720);
 
+      // The piano roll and the accessibility outline read the loaded notes and steps too.
+      for (const auto& module : snapshot.modules)
+      {
+         if (module.type == "noteclip" && canvas.openNoteEditor(module.id))
+         {
+            canvas.render(renderer, 1280, 720);
+            canvas.noteEditorJson();
+         }
+      }
+      canvas.closeNoteEditor();
+
       playOneBlock(canvas);
       sendToWorklet(canvas);
 

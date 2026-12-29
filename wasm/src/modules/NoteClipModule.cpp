@@ -19,10 +19,12 @@ namespace bespoke
       {
          constexpr float kPanelWidth = 220.0f;
          constexpr float kRollHeight = 76.0f;
-         constexpr float kStatusHeight = 14.0f;
+         constexpr float kStatusHeight = 18.0f; // the count of notes, and the button beside it
+         constexpr float kEditWidth = 58.0f;
          constexpr float kHeaderGap = 5.0f;
          /** The roll is drawn on this grid, so a clip of any size is a bounded number of boxes. */
          constexpr int kColumns = 200;
+         constexpr int kGapColumns = 3; // the narrowest box with a gap behind it
          constexpr int kMaxRows = 38;
          /** At least two octaves, so one note is not a solid block. */
          constexpr int kMinPitches = 24;
@@ -84,6 +86,20 @@ namespace bespoke
          return NoteClipModuleAdapter::regionOf(params, mClip.get());
       }
 
+      double NoteClipModule::playhead() const
+      {
+         const bool runs = mLive.recording != 0 || mLive.phase == NoteClipTap::Playing || mLive.phase == NoteClipTap::Ending;
+         return runs ? static_cast<double>(mLive.position) : -1.0;
+      }
+
+      bool NoteClipModule::editButtonAt(float worldX, float worldY) const
+      {
+         const float x = worldX - mX - kSidePad;
+         const float y = worldY - mY - headerTop();
+         return !isMinimized() && x >= headerWidth() - kEditWidth && x < headerWidth() && y >= kRollHeight &&
+                y < kRollHeight + kStatusHeight;
+      }
+
       double NoteClipModule::shownBeats() const
       {
          const ClipRegion part = region();
@@ -141,9 +157,16 @@ namespace bespoke
          low = std::max(0, std::min(low, 127 - pitches + 1));
          mRows = std::min(pitches, kMaxRows);
 
-         // The velocity in each cell; a cell where a note starts begins a box of its own.
+         // The velocity in each cell. A note wide enough to show a gap has a box of its own; shorter
+         // ones that touch share one, or a long clip would be a box for nearly every cell.
+         enum class Cell : uint8_t
+         {
+            Inside,
+            ShortNote,
+            LongNote
+         };
          std::vector<float> cells(static_cast<size_t>(mRows * kColumns), 0.0f);
-         std::vector<bool> starts(cells.size(), false);
+         std::vector<Cell> starts(cells.size(), Cell::Inside);
          const double perBeat = static_cast<double>(kColumns) / shown;
          for (const ClipNote& note : mClip->notes)
          {
@@ -152,7 +175,8 @@ namespace bespoke
             if (from >= kColumns)
                break; // sorted: nothing further is in view
             const int to = std::clamp(static_cast<int>(std::ceil(note.end() * perBeat)), from + 1, kColumns);
-            starts[static_cast<size_t>(row * kColumns + from)] = true;
+            Cell& start = starts[static_cast<size_t>(row * kColumns + from)];
+            start = std::max(start, to - from >= kGapColumns ? Cell::LongNote : Cell::ShortNote);
             for (int column = from; column < to; ++column)
             {
                float& cell = cells[static_cast<size_t>(row * kColumns + column)];
@@ -161,15 +185,22 @@ namespace bespoke
          }
          for (int row = 0; row < mRows; ++row)
          {
+            bool shortRun = false; // the last box holds short notes only
             for (int column = 0; column < kColumns; ++column)
             {
                const size_t at = static_cast<size_t>(row * kColumns + column);
                if (cells[at] <= 0.0f)
                   continue;
-               if (starts[at] || column == 0 || cells[at - 1] <= 0.0f)
+               const bool apart = column == 0 || cells[at - 1] <= 0.0f;
+               if (apart || starts[at] == Cell::LongNote || (starts[at] == Cell::ShortNote && !shortRun))
+               {
                   mBars.push_back({ row, column, column + 1, cells[at] });
-               else
-                  mBars.back().to = column + 1;
+                  shortRun = starts[at] == Cell::ShortNote;
+                  continue;
+               }
+               mBars.back().to = column + 1;
+               if (shortRun)
+                  mBars.back().velocity = std::max(mBars.back().velocity, cells[at]);
             }
          }
       }
@@ -205,15 +236,15 @@ namespace bespoke
             const float x = originX + static_cast<float>(bar.from) * columnWidth;
             // A hairline between two notes in a row at one pitch, where there is room for it.
             const float w = static_cast<float>(bar.to - bar.from) * columnWidth;
-            const float gap = bar.to - bar.from > 2 ? 0.5f * scale : 0.0f;
+            const float gap = bar.to - bar.from >= kGapColumns ? 0.5f * scale : 0.0f;
             const bool plays = x + w > partFrom && x < partTo;
             const float strength = 0.35f + 0.65f * bar.velocity;
             fillRect(renderer, x, originY + static_cast<float>(bar.row) * rowHeight, w - gap, rowHeight,
                      faded(plays ? UITheme::kAccentAmber : UITheme::kTextSecondary, plays ? strength : 0.5f * strength));
          }
-         const bool recording = mLive.recording != 0;
-         if (recording || mLive.phase == NoteClipTap::Playing || mLive.phase == NoteClipTap::Ending)
-            fillRect(renderer, xOf(static_cast<double>(mLive.position)), originY, 1.0f * scale, height, recording ? UITheme::kRecord : UITheme::kAccentCyan);
+         const bool recording = isRecording();
+         if (playhead() >= 0.0)
+            fillRect(renderer, xOf(playhead()), originY, 1.0f * scale, height, recording ? UITheme::kRecord : UITheme::kAccentCyan);
 
          char status[96];
          const bool armed = getControlValue("record") != 0.0f;
@@ -229,8 +260,19 @@ namespace bespoke
             std::snprintf(status, sizeof(status), "%d note%s, %g beats%s%s", count, count == 1 ? "" : "s", mClip->length,
                           *phase ? " - " : "", phase);
          const float font = UITheme::kSmallFontSize * scale;
-         drawText(renderer, originX, textBaselineCentered(originY + height + 0.5f * kStatusHeight * scale, font), status,
-                  recording || armed ? UITheme::kRecord : UITheme::kTextSecondary, font);
+         const float baseline = textBaselineCentered(originY + height + 0.5f * kStatusHeight * scale, font);
+         const float buttonX = originX + width - kEditWidth * scale;
+         char shownStatus[96];
+         renderer.fontSize(font);
+         truncateWithEllipsis(renderer, status, buttonX - originX - 4.0f * scale, shownStatus, sizeof(shownStatus));
+         drawText(renderer, originX, baseline, shownStatus, recording || armed ? UITheme::kRecord : UITheme::kTextSecondary, font);
+
+         renderer.fillColor(UITheme::kBgTrack);
+         renderer.roundedRect(buttonX, originY + height + 2.0f * scale, kEditWidth * scale, (kStatusHeight - 2.0f) * scale, 3.0f * scale);
+         renderer.fill();
+         const char* const label = "Edit notes";
+         drawText(renderer, buttonX + 0.5f * (kEditWidth * scale - renderer.textWidth(label)), baseline + 1.0f * scale, label,
+                  UITheme::kTextPrimary, font);
       }
 
    } // namespace wasm
