@@ -35,8 +35,10 @@ function shortLabel(status: AudioStatus): string {
 }
 
 /**
- * Header chip with the real output state (text and colour, never colour alone) and a banner over
- * the canvas when sound cannot come out. `backendNote` explains a fallback in the chip tooltip.
+ * Header chip with the real output state (text and colour, never colour alone) and a banner under
+ * the header when sound cannot come out. On a wide screen it floats over the middle of the canvas
+ * toolbar, where there is nothing; on a narrow or short one it has its own row, so that it covers no
+ * button. `backendNote` explains a fallback in the chip tooltip.
  */
 export function setupAudioStatusIndicator(monitor: AudioStatusMonitor, backendNote: string | null = null): void {
   const session = document.getElementById('headerSession');
@@ -66,7 +68,11 @@ export function setupAudioStatusIndicator(monitor: AudioStatusMonitor, backendNo
   dismiss.textContent = '×';
   dismiss.setAttribute('aria-label', 'Dismiss audio warning');
   banner.append(text, dismiss);
-  container.appendChild(banner);
+  // Outside the canvas container, whose size is the canvas's.
+  const slot = document.createElement('div');
+  slot.className = 'audio-banner-slot';
+  slot.append(banner);
+  container.before(slot);
 
   // A dismissed banner stays hidden until the problem changes.
   let dismissedState: string | null = null;

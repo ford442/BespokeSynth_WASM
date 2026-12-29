@@ -1122,27 +1122,34 @@ body {
 .audio-status--error { border-color: #8a2a2a; color: #ffb4ab; }
 .audio-status--error .audio-status__dot { background: #f44336; }
 
+.audio-banner-slot {
+    position: relative;
+    flex-shrink: 0;
+    z-index: 20;
+}
+
 .audio-banner {
     position: absolute;
     top: 12px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 20;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 12px;
+    width: max-content;
     max-width: min(92%, 640px);
-    padding: 8px 12px;
+    padding: 0 0 0 12px;
     border: 1px solid #8a6d1a;
     border-radius: 4px;
-    background: rgba(40, 32, 12, 0.95);
+    background: #28200c;
     color: #f0d58a;
     font-size: 13px;
 }
 
 .audio-banner[data-level="error"] {
     border-color: #8a2a2a;
-    background: rgba(48, 18, 18, 0.95);
+    background: #301212;
     color: #ffb4ab;
 }
 
@@ -1150,7 +1157,22 @@ body {
     display: none;
 }
 
+/* A phone: a row of its own, above the canvas and its toolbar. */
+@media (max-width: 899px), (max-height: 500px) {
+    .audio-banner {
+        position: static;
+        transform: none;
+        width: auto;
+        max-width: none;
+        border-width: 0 0 1px;
+        border-radius: 0;
+    }
+}
+
 .audio-banner__dismiss {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
     border: none;
     background: transparent;
     color: inherit;
