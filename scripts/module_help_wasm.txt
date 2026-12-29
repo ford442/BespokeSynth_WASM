@@ -325,7 +325,7 @@ polyrhythms~rows that each divide one bar into their own number of steps
 ~row*~the steps switched on in this row (click the cells)
 ~velocity~how hard the notes are played
 
-noteclip~plays a clip of notes in time with the transport: chords, any length, off the grid. notes at its input pass through
+noteclip~plays a clip of notes in time with the transport: chords, any length, off the grid. notes at its input pass through, and can be recorded
 ~play~start or stop the clip, at the next launch point
 ~loop~repeat the part between start and length; off plays it once
 ~start~where in the clip playing begins, in beats (or drag across the notes)
@@ -334,6 +334,10 @@ noteclip~plays a clip of notes in time with the transport: chords, any length, o
 ~swing~delays every second eighth or sixteenth, as the swing grid says
 ~swingGrid~which notes the swing moves: eighths or sixteenths
 ~launch~when a switch of Play takes effect: now, or on the next beat, bar, two bars or four bars
+~quantize~how far notes are pulled to the grid as they play. the clip keeps the timing it has, so this can be changed or taken back
+~quantizeGrid~the grid that quantize pulls to: quarters to thirty-seconds, or triplets
+~record~while the clip plays, notes at the input go into it (from a cable, or MIDI and the computer keyboard with no cable). goes off with the transport
+~recordMode~overdub adds to the clip; replace takes out the old notes for the first time round
 
 notelooper~records the notes passing through and loops them over a number of bars
 ~bars~length of the loop, in bars

@@ -51,7 +51,7 @@ namespace bespoke
             float velocity;
          };
 
-         NoteClipState::Region region() const;
+         ClipRegion region() const;
          /** Beats across the panel: the clip, and the region where that is longer. */
          double shownBeats() const;
          /** The beat line nearest to `x` of the header. */

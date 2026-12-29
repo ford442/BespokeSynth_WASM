@@ -319,6 +319,8 @@ namespace bespoke
                block.numSamples = piece.numSamples;
                block.hasNoteCable = sourcePlan.hasNoteCable;
                block.scale = &graph.musicScale;
+               block.moduleId = node.id;
+               block.capture = &mScratch->clipCapture;
                notesFor(piece, sourcePlan.hasNoteCable, sourcePlan.noteSources, seqSlot, block.notes, block.noteCount);
                if (open)
                   followInputNotes(piece, *open, sourcePlan.noteSourceKey, block.notes, block.noteCount);
@@ -378,6 +380,22 @@ namespace bespoke
             }
             if (sourcePlan.reportsToMidiOut)
                pushMidiOut(emitted, noteCount, node.id);
+         }
+      }
+
+      int AudioGraphEngine::drainClipRecords(ClipRecord* dst, int maxRecords)
+      {
+         return dst && maxRecords > 0 ? mScratch->clipCapture.drain(dst, maxRecords) : 0;
+      }
+
+      void AudioGraphEngine::endClipCaptures()
+      {
+         auto& registry = WasmModuleAdapterRegistry::instance();
+         for (auto& slot : mRuntimeSlots)
+         {
+            const WasmModuleAdapter* adapter = slot.data ? registry.adapterAt(slot.typeIndex) : nullptr;
+            if (adapter)
+               adapter->endCapture(slot.data, slot.moduleId, mScratch->clipCapture);
          }
       }
 

@@ -19,12 +19,14 @@ export const NO_EXPRESSION: Readonly<NoteExpression> = Object.freeze({ bend: 0, 
 
 /** kMaxNoteId. */
 export const MAX_NOTE_ID = 0x7fffff;
+/** Ids from here on belong to the notes a clip plays (kFirstClipNoteId, NoteClipModuleAdapter.h). */
+export const FIRST_CLIP_NOTE_ID = 0x400000;
 
 let lastNoteId = 0;
 
 /** The id of a new gesture. One sequence for every input: ids meet in the same engine. */
 export function nextNoteId(): number {
-  lastNoteId = lastNoteId >= MAX_NOTE_ID ? 1 : lastNoteId + 1;
+  lastNoteId = lastNoteId >= FIRST_CLIP_NOTE_ID - 1 ? 1 : lastNoteId + 1;
   return lastNoteId;
 }
 

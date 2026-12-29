@@ -102,6 +102,11 @@ namespace bespoke
           * in the new one are not cut. False for a module that plays no clip.
           */
          bool setModuleNoteClip(int moduleId, NoteClip clip, bool recordUndo = true);
+         /**
+          * What recording clip players captured (ClipCapture.h): builds each module's new clip. All of
+          * a take is one undo step, made when the take ends or when another edit follows.
+          */
+         void applyClipRecords(const ClipRecord* records, int count);
          /** The clip of a clip module, else null. */
          std::shared_ptr<const NoteClip> moduleNoteClip(int moduleId) const;
          bool applyMidiCc(int channel, int cc, float value);
@@ -661,6 +666,11 @@ namespace bespoke
          /** Publishes the last snapshot again with the clip of `moduleId` as it is now, without a compile. */
          void publishNoteClipLocked(int moduleId);
          bool setNoteClipLocked(int moduleId, NoteClip clip, bool recordUndo);
+         /** Turns the takes under way into undo steps; what follows of them makes further ones. */
+         void commitClipTakesLocked();
+         void commitClipTakeLocked(int moduleId);
+         /** The transport stopped: Record goes off, so the next Play does not record over the take. */
+         void disarmClipsLocked();
          AudioGraphSnapshot liveAudioGraphSnapshotLocked() const;
          /**
           * Sends this module's changed audio params to the sink (diffed against the mirror of what
@@ -713,8 +723,21 @@ namespace bespoke
          bool scrollSpawnMenuLocked(float deltaY, float mouseX, float mouseY);
          void updateHoverTargetLocked(float x, float y);
          std::map<std::string, float> moduleControlMap(const Module& module) const;
+         /** The controls that are saved, copied and undone: all but the kParamTransient ones. */
+         std::map<std::string, float> savedControlMap(const Module& module) const;
          std::map<std::string, std::string> moduleStringMap(const Module& module) const;
          void seedDefaultMidiCcMapLocked();
+
+         /** The clip of a recording module before and after the notes no undo step holds yet. */
+         struct ClipTake
+         {
+            std::shared_ptr<const NoteClip> before;
+            std::shared_ptr<const NoteClip> after;
+         };
+         std::map<int, ClipTake> mClipTakes;
+         bool mClipFullTold = false; // of the take under way
+         /** A clip of this patch has recorded: until then, what arrives was played into the one before. */
+         bool mClipsRecord = false;
 
          std::unordered_map<int, std::unique_ptr<Module>> mModules;
          /** Drawing order of mModules' ids, bottom first. */

@@ -378,7 +378,7 @@ How the canvas draws from the taps is in [live-instrument.md](live-instrument.md
 
 ## Note clips
 
-A clip (`NoteClip.h`) is a list of notes on a beat axis: start and length in double beats, pitch, velocity, and an optional expression per note (kept with the clip, not played yet). It is data, not controls. The `noteclip` module (`NoteClipModuleAdapter`, spawn category Pulse, Note → Note) plays one in time with the transport.
+A clip (`NoteClip.h`) is a list of notes on a beat axis: start and length in double beats, pitch, velocity, and an optional expression per note (one bend, pressure and slide). It is data, not controls. The `noteclip` module (`NoteClipModuleAdapter`, spawn category Pulse, Note → Note) plays one in time with the transport.
 
 **Data**
 
@@ -396,14 +396,36 @@ A clip (`NoteClip.h`) is a list of notes on a beat axis: start and length in dou
 | `loop`, `start`, `length` | The part that plays, in beats; `length` 0 runs to the end of the clip. A part longer than the clip loops with silence. With `loop` off it plays once |
 | `transpose` | Semitones; notes that leave 0–127 are not played |
 | `swing`, `swingGrid` | Stretches the first and shortens the second of each pair of eighths or sixteenths, note-offs included. 1 is 3:1 |
+| `quantize`, `quantizeGrid` | Pulls note starts to the nearest line of the grid, from 0 (as played) to 1 (on it), before the swing. The clip keeps its timing, so the amount can be changed or taken back at any time |
+| `record`, `recordMode` | See [Recording](#recording) |
 
+- Quantize and swing are one map from clip beats to played beats (`NoteClipTiming.h`), which never changes the order of two notes. A note keeps its length. One that quantize puts on the end of a loop sounds at its beginning.
+- A note with expression is played as a gesture of its own: the note-on has an id (from `0x400000` up, where no live gesture's id is) and starts at the bend, pressure and slide of the note.
 - Notes carry exact beats and start on their own frame, so a clip renders the same at any host block size.
 - **Every note-on gets its note-off.** The player keeps, per pitch, the beat its note ends on. At the end of the loop or a stop of Play a sounding note is cut there. When the clip, the region or the transport position changes, a note that is still under the playhead in the new clip sounds on to its new end, and the others end at once. Deleting, bypassing or unplugging the module is the cable rule of [Note processors](#note-processors).
 - One pitch sounds once: a repeated note ends the one before it, on the same frame. A key at the input takes its pitch over from the clip until it is lifted.
 - A piece that has more events than the buffer (`kMaxNoteEventsPerBlock`) carries the rest into the next piece, up to 128 frames late; none is lost.
 - **Cost.** `test_note_clip_graph` plays 5,000 notes at 128-frame blocks and 48 kHz: p99 0.006 ms a block, 0.02 ms with the clip replaced before every block, against a 2.67 ms period. Replacing the clip takes about 1 ms on the UI thread.
 
-Tests: `test_note_clip.cpp` (data, text form, player with random controls, edits and seeks), `test_note_clip_graph.cpp` (engine, canvas, undo, worklet, export against live at 128/512/1024 frames, random patch edits), and the golden render `note-clip`. The "Written in clips" demo uses three. How clips are saved is in [patches-and-sessions.md](patches-and-sessions.md#note-clips).
+### Recording
+
+With `record` on, a `noteclip` that plays takes the notes at its input into its clip: from a cable, or from MIDI and the computer keyboard when nothing is cabled.
+
+- **The engine never touches the clip.** `ClipRecorder` (`adapters/NoteClipRecorder.cpp`) pairs each key with its release and puts whole notes on a ring (`ClipCapture.h`), so half a note can never arrive. The host polls it every 16 ms (`src/app/clipRecording.ts`; the worklet engine's records cross a SharedArrayBuffer ring first), and `ModuleCanvas::applyClipRecords` makes the new clip on the UI thread. A full ring drops notes and reports how many.
+- **Where a note lands** is where the clip would play it: `transpose` and `swing` are taken out of what was heard, `quantize` stays an amount. Notes are not moved for the audio latency.
+- **Ends.** A key still down at the loop point, at Stop, when `record` goes off, or when the loop or the position changes ends its note there. One struck less than half a `quantizeGrid` step before the loop point keeps its length, because quantized it is the first note of the next pass.
+- **Heard once.** A note is sent when the clip would have finished playing it, so a key is not played back at you in the same pass.
+- **`recordMode`**: overdub adds. Replace silences and removes the old notes it passes, for one time round the loop, and then adds.
+- With `loop` off and `length` 0 the clip grows by whole bars as it is played.
+- **Expression** from an MPE controller or the on-screen keyboard is kept as one value a note: bend and slide as it was struck, and its highest pressure.
+- **One undo step per take.** Undo during a take removes what was recorded so far, and recording goes on.
+- `record` is a `kParamTransient` control: it is not saved, copied, undone or captured in snapshots, and it goes off with the transport. An export never records.
+
+Tests: `test_clip_record.cpp` (all of the above, random keys, edits, undo and transport, and a recorded clip exported against live at 128/512/1024 frames), `clipRecording.test.ts`, `clip-record.spec.ts`.
+
+### Tests
+
+`test_note_clip.cpp` (data, text form, player with random controls, edits and seeks), `test_note_clip_graph.cpp` (engine, canvas, undo, worklet, export against live at 128/512/1024 frames, random patch edits), and the golden render `note-clip`. The "Written in clips" demo uses three. How clips are saved is in [patches-and-sessions.md](patches-and-sessions.md#note-clips).
 
 ## Per-note expression
 
@@ -423,7 +445,7 @@ A note can belong to a **gesture**: one finger on an MPE controller, one pointer
 - **Modulators.** `pressuretocv` and `slidetocv` (desktop `pressuretocv` and `modwheeltocv`) put one dimension out as modulation between `min` and `max`. They follow the newest held note, go back to an older one that is still held, and keep the last value after the last release. A note without expression reads as pressure 0.5 and slide 0. Uncabled, they follow the performance.
 - **Processors** copy the id to every note they make from a gesture (`gestureOf`, `NoteWriter::push`), pass Expression events on (`pushExpression`), and release under the same id (`pushOff`). An arpeggiator step starts at the latest expression of the key it comes from.
 - **While stopped**, gestures are followed one by one: a finger still down on Play starts at its latest values, and every lifted one is released, even two on the same key.
-- **Not patch data.** Expression never reaches the patch, undo or the snapshot. The patch saves only the targets and amounts.
+- **Not patch data.** A gesture's expression never reaches the patch, undo or the snapshot: the patch saves only the targets and amounts. The one exception is a recorded [note clip](#recording), which keeps one set of values a note.
 
 `test_expression.cpp` covers all of this. The golden `mpe-gesture` is a recorded MPE performance: `tests/fixtures/mpe-gesture.midi.json` holds the raw MIDI, `mpeGesture.test.ts` checks that the decoder turns it into `wasm/tests/golden/mpe-gesture.notes`, and the C++ side renders that. Live at 128, 512 and 1024-frame blocks it is bit-identical to the offline render. The worklet engine is within 1e-5, because pressure and slide cross its event ring as 16-bit fractions. With ten fingers moving every block on all five synths, the p99 block took 8 to 14% of its period in Node, and the test fails at half of it.
 

@@ -11,6 +11,9 @@
  * jump of the transport, when Play goes off, and when an edit takes the note away. An edit
  * that leaves a sounding note in place leaves it sounding.
  *
+ * With Record on, the notes at the input go to the UI thread as they end (NoteClipRecorder.h),
+ * which adds them to the clip.
+ *
  * Reference only: Source/NoteCanvas.cpp is a drawable module and is not compiled.
  *
  * Copyright (C) 2024
@@ -21,6 +24,7 @@
 
 #include "BespokeWasm/AdapterStorage.h"
 #include "BespokeWasm/NoteClip.h"
+#include "BespokeWasm/NoteClipTiming.h"
 #include "BespokeWasm/NoteScheduling.h"
 
 namespace bespoke
@@ -37,6 +41,10 @@ namespace bespoke
          float swing = 0.0f; // 0..1
          int swingGrid = 0; // 1/8, 1/16
          int launch = 2; // kLaunchBeats
+         float quantize = 0.0f; // 0..1
+         int quantizeGrid = 3; // kQuantizeGrids
+         bool record = false;
+         int recordMode = 0; // overdub, replace
          const NoteClip* clip = nullptr;
       };
 
@@ -44,16 +52,14 @@ namespace bespoke
       {
          static constexpr double kNever = 1.0e300;
 
-         /** What decides where the clip's notes fall. */
-         struct Region
-         {
-            double start = 0.0; // clip beats
-            double length = 0.0; // 0: nothing to play
-            double swing = 0.0;
-            double grid = 0.5; // beats of one swung step
-            bool loop = true;
+         using Region = ClipRegion;
 
-            bool operator==(const Region&) const = default;
+         /** Where the transport is in the region. */
+         struct Place
+         {
+            bool inside = false; // false before the launch and after a clip that does not loop
+            long long pass = 0;
+            double x = 0.0; // beats into the pass, as they sound (quantized and swung)
          };
 
          /** The clip note sounding at a pitch. */
@@ -64,7 +70,24 @@ namespace bespoke
             double noteStart; // the note in the clip
             double noteEnd;
             int16_t notePitch;
+            int noteId; // 0 unless the note has expression
          };
+
+         /** A note being recorded, and then waiting until the clip would have played it. */
+         struct TakeNote
+         {
+            double passBeat; // transport beat of the start of the pass it began in
+            double start; // clip beats
+            double length;
+            double due; // transport beat it is sent at; kNever while the key is down
+            float velocity;
+            int16_t pitch; // in the clip
+            int16_t key; // as it came in
+            int channel;
+            int noteId;
+            NoteExpression expression;
+         };
+         static constexpr int kMaxTakeNotes = 128;
 
          Voice voices[128]; // by the pitch that sounds; valid where `sounding` is set
          bool sounding[128]{};
@@ -84,6 +107,20 @@ namespace bespoke
          long long pass = 0; // the next note: this pass of the region...
          size_t note = 0; // ...and this index in the clip
          double position = 0.0; // clip beats at the end of the last piece, for the panel
+         uint32_t nextNoteId = 0;
+
+         TakeNote take[kMaxTakeNotes]; // in no order; valid below takeCount
+         int takeCount = 0;
+         bool recording = false; // Record is on
+         bool takeOpen = false; // a take has begun and its End is not sent
+         bool replacing = false;
+         double eraseFrom = kNever; // Replace silences the clip's notes from this beat...
+         double eraseUntil = 0.0; // ...to this one
+
+         Place placeAt(double beat) const;
+         /** Whether a note the clip plays at `beat` is one Replace takes away. */
+         bool erases(double beat) const { return beat >= eraseFrom - kBeatSlack && beat < eraseUntil - kBeatSlack; }
+         bool jumpedTo(double beat) const { return std::fabs(beat - nextBeat) > 1.0e-6; }
       };
 
       /** What the panel is told (writeTapData). */
@@ -100,6 +137,7 @@ namespace bespoke
 
          int32_t phase = None;
          float position = 0.0f; // clip beats
+         int32_t recording = 0;
       };
 
       class NoteClipModuleAdapter : public AdapterStorage<NoteClipParams, NoteClipState>
@@ -128,11 +166,12 @@ namespace bespoke
                            int maxNotes,
                            int& outCount) const override;
          bool stopRuntimeState(void* runtimeState) const override;
+         void endCapture(void* runtimeState, int moduleId, ClipCapture& capture) const override;
          void writeTapData(const void* runtimeState, const void* params, uint8_t* data) const override;
          float tapPhase(const void* runtimeState, const void* params, double beat) const override;
 
          /** The part of `clip` the controls choose, in clip beats (length 0: nothing); for the panel too. */
-         static NoteClipState::Region regionOf(const NoteClipParams& params, const NoteClip* clip);
+         static ClipRegion regionOf(const NoteClipParams& params, const NoteClip* clip);
       };
    } // namespace wasm
 } // namespace bespoke

@@ -76,7 +76,7 @@ namespace bespoke
          return false;
       }
 
-      NoteClipState::Region NoteClipModule::region() const
+      ClipRegion NoteClipModule::region() const
       {
          NoteClipParams params;
          params.start = getControlValue("start");
@@ -86,7 +86,7 @@ namespace bespoke
 
       double NoteClipModule::shownBeats() const
       {
-         const NoteClipState::Region part = region();
+         const ClipRegion part = region();
          return std::max(mClip->length, part.start + part.length);
       }
 
@@ -186,7 +186,7 @@ namespace bespoke
          };
 
          fillRect(renderer, originX, originY, width, height, UITheme::kBgDark);
-         const NoteClipState::Region part = region();
+         const ClipRegion part = region();
          const float partFrom = xOf(part.start);
          const float partTo = xOf(part.start + part.length);
          fillRect(renderer, partFrom, originY, partTo - partFrom, height, UITheme::kBgElevated);
@@ -211,20 +211,26 @@ namespace bespoke
             fillRect(renderer, x, originY + static_cast<float>(bar.row) * rowHeight, w - gap, rowHeight,
                      faded(plays ? UITheme::kAccentAmber : UITheme::kTextSecondary, plays ? strength : 0.5f * strength));
          }
-         if (mLive.phase == NoteClipTap::Playing || mLive.phase == NoteClipTap::Ending)
-            fillRect(renderer, xOf(static_cast<double>(mLive.position)), originY, 1.0f * scale, height, UITheme::kAccentCyan);
+         const bool recording = mLive.recording != 0;
+         if (recording || mLive.phase == NoteClipTap::Playing || mLive.phase == NoteClipTap::Ending)
+            fillRect(renderer, xOf(static_cast<double>(mLive.position)), originY, 1.0f * scale, height, recording ? UITheme::kRecord : UITheme::kAccentCyan);
 
          char status[96];
-         const char* phase = mLive.phase == NoteClipTap::Waiting ? "Waiting" : (mLive.phase == NoteClipTap::Ending ? "Ending" : "");
+         const bool armed = getControlValue("record") != 0.0f;
+         const char* phase = recording                                ? "Recording"
+                             : armed                                  ? "Armed"
+                               : mLive.phase == NoteClipTap::Waiting  ? "Waiting"
+                                 : mLive.phase == NoteClipTap::Ending ? "Ending"
+                                                                      : "";
          const int count = static_cast<int>(mClip->notes.size());
          if (count == 0)
-            std::snprintf(status, sizeof(status), "Empty clip");
+            std::snprintf(status, sizeof(status), "Empty clip%s%s", *phase ? " - " : "", phase);
          else
             std::snprintf(status, sizeof(status), "%d note%s, %g beats%s%s", count, count == 1 ? "" : "s", mClip->length,
                           *phase ? " - " : "", phase);
          const float font = UITheme::kSmallFontSize * scale;
          drawText(renderer, originX, textBaselineCentered(originY + height + 0.5f * kStatusHeight * scale, font), status,
-                  UITheme::kTextSecondary, font);
+                  recording || armed ? UITheme::kRecord : UITheme::kTextSecondary, font);
       }
 
    } // namespace wasm

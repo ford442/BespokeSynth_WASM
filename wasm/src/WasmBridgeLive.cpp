@@ -539,6 +539,34 @@ EMSCRIPTEN_KEEPALIVE int bespoke_drain_graph_notes(int* out, int maxEvents)
 }
 
 /**
+ * Adds what recording clips captured to their clips: `count` records of the worklet engine
+ * (ClipCapture.h) at `records`, then those of the engine in this module. Returns how many.
+ */
+EMSCRIPTEN_KEEPALIVE int bespoke_pump_clip_records(const int* records, int count)
+{
+   auto& state = runtimeState();
+   if (!state.canvas)
+      return 0;
+   int applied = 0;
+   if (records && count > 0)
+   {
+      state.canvas->applyClipRecords(reinterpret_cast<const ClipRecord*>(records), count);
+      applied += count;
+   }
+   if (state.audioGraphEngine)
+   {
+      if (!state.canvas->isTransportPlaying())
+         state.audioGraphEngine->endClipCaptures();
+      static ClipRecord batch[256];
+      const int got = state.audioGraphEngine->drainClipRecords(batch, 256);
+      if (got > 0)
+         state.canvas->applyClipRecords(batch, got);
+      applied += got;
+   }
+   return applied;
+}
+
+/**
  * 1 when a Note processor with no Note cable is listening to the performance (QWERTY / MIDI in),
  * so the processor's output - not the raw key - is what reaches MIDI out.
  */

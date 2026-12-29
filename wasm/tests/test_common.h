@@ -150,6 +150,7 @@ void test_param_ramps();
 void test_note_clip();
 void test_note_clip_graph();
 void test_clip_import();
+void test_clip_record();
 void test_snapshots();
 void test_latency();
 void test_sound_quality();

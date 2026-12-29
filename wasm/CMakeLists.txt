@@ -216,6 +216,7 @@ set(BESPOKE_WASM_ADAPTER_SOURCES
     ${BESPOKE_WASM_DIR}/src/adapters/CircleSequencerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/PolyrhythmsModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteClipModuleAdapter.cpp
+    ${BESPOKE_WASM_DIR}/src/adapters/NoteClipRecorder.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/NoteLooperModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/M185SequencerModuleAdapter.cpp
     ${BESPOKE_WASM_DIR}/src/adapters/SliderSequencerModuleAdapter.cpp
@@ -706,6 +707,7 @@ add_executable(BespokeSynthWASM_test
     ${BESPOKE_WASM_DIR}/tests/test_note_clip.cpp
     ${BESPOKE_WASM_DIR}/tests/test_note_clip_graph.cpp
     ${BESPOKE_WASM_DIR}/tests/test_clip_import.cpp
+    ${BESPOKE_WASM_DIR}/tests/test_clip_record.cpp
     ${BESPOKE_WASM_DIR}/tests/test_snapshots.cpp
     ${BESPOKE_WASM_DIR}/tests/test_latency.cpp
     ${BESPOKE_WASM_DIR}/tests/test_sound_quality.cpp

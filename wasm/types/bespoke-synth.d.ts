@@ -340,6 +340,12 @@ export interface BespokeSynthModule extends EmscriptenRuntime {
     _bespoke_set_graph_note_capture(enabled: number): void;
     /** Pops captured notes into an Int32 buffer, four words each (MidiOutWire.h); returns how many. */
     _bespoke_drain_graph_notes(out: number, maxEvents: number): number;
+    /**
+     * Adds what recording clips captured to their clips: `count` records of the worklet engine
+     * (twelve words each, ClipCapture.h) at `records`, then those of the UI module's own engine.
+     * Returns how many were applied.
+     */
+    _bespoke_pump_clip_records(records: number, count: number): number;
     /** 1 when a Note processor listens to the performance instead of a cable. */
     _bespoke_performance_notes_processed(): number;
     _bespoke_get_placeholder_count(): number;

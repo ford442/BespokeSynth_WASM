@@ -288,7 +288,10 @@ namespace bespoke
          const float before = it->second->getControlValue(name);
          it->second->setControlValue(name, value);
          const float after = it->second->getControlValue(name);
-         if (recordUndo && before != after)
+         const WasmModuleAdapter* adapter = WasmModuleAdapterRegistry::instance().find(it->second->getType());
+         const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
+         const bool transient = param && (param->flags & kParamTransient) != 0;
+         if (recordUndo && before != after && !transient)
             recordLocked(UndoCommand::setControl(moduleId, name, before, after), true);
          syncModuleParamsLocked(moduleId);
          return true;
@@ -655,7 +658,7 @@ namespace bespoke
             stateModule.minimized = module->isMinimized();
             stateModule.enabled = module->isEnabled();
             stateModule.title = module->getTitle();
-            stateModule.controls = moduleControlMap(*module);
+            stateModule.controls = savedControlMap(*module);
             stateModule.extras = moduleStringMap(*module);
             snapshot.modules.push_back(stateModule);
          }
@@ -792,6 +795,8 @@ namespace bespoke
          }
 
          mUndoStack.clear();
+         mClipTakes.clear();
+         mClipsRecord = false;
          publishAudioGraphSnapshotLocked();
          return true;
       }
@@ -812,6 +817,8 @@ namespace bespoke
          for (const auto& [name, value] : stateModule.controls)
          {
             const ParamDescriptor* param = adapter ? findParam(adapter->paramTable(), name) : nullptr;
+            if (param && (param->flags & kParamTransient) != 0)
+               continue;
             if (param)
                module.setControlValue(name, sanitizeParamValue(*param, value));
             else if (std::isfinite(value))

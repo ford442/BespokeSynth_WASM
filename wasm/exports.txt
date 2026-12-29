@@ -172,6 +172,7 @@ bespoke_scale_get_tuning_error
 bespoke_get_note_frequency
 bespoke_set_graph_note_capture
 bespoke_drain_graph_notes
+bespoke_pump_clip_records
 bespoke_performance_notes_processed
 bespoke_get_placeholder_count
 bespoke_set_scripting_enabled

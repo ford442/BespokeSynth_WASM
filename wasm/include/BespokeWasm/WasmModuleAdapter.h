@@ -13,6 +13,7 @@
 #pragma once
 
 #include "BespokeWasm/AudioGraphTypes.h"
+#include "BespokeWasm/ClipCapture.h"
 #include "BespokeWasm/DspSimd.h"
 #include "BespokeWasm/ModuleTaps.h"
 #include "BespokeWasm/NoteExpression.h"
@@ -249,6 +250,9 @@ namespace bespoke
          bool hasNoteCable = false;
          /** The graph Scale (capo "diatonic"); null outside the engine. */
          const GraphMusicScale* scale = nullptr;
+         int moduleId = -1;
+         /** Where a module that records notes for the UI puts them; null when nothing collects them. */
+         ClipCapture* capture = nullptr;
       };
 
       inline float wasmControlValue(const WasmControlMap& controls, const char* name, float fallback)
@@ -387,6 +391,16 @@ namespace bespoke
           * only the events with outputPort N (rather than the first being outputPort 0).
           */
          virtual bool firstNoteOutputCarriesAll() const { return false; }
+         /**
+          * The transport stops: a module that records into `capture` hands over what it still holds.
+          * Called before stopRuntimeState, on the audio thread.
+          */
+         virtual void endCapture(void* runtimeState, int moduleId, ClipCapture& capture) const
+         {
+            (void)runtimeState;
+            (void)moduleId;
+            (void)capture;
+         }
          /**
           * The transport stopped: forget what is sounding and start sequences over. A module
           * that records into its state keeps the recording. True when a note module still knows

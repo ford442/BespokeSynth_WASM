@@ -64,6 +64,7 @@ namespace bespoke
          std::array<WasmNoteEvent, kMaxNoteEventsPerBlock> endedNotes{};
          std::array<WasmPulseEvent, kMaxNoteEventsPerBlock> mergedPulses{};
          std::array<MidiOutNote, kMidiOutRingCapacity> midiOutRing{};
+         ClipCapture clipCapture; // drainClipRecords reads it
          /** Bit c of [pitch]: a note-on reached the MIDI-out ring on channel c without its note-off. */
          std::array<uint16_t, 128> midiOutHeld{};
          /** The emitter that played [pitch * 16 + channel] last (-1: the performance). */

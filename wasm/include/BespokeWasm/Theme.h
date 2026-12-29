@@ -68,6 +68,8 @@ namespace bespoke
          inline Color kCatPulse{ 0.337f, 0.706f, 0.914f, 1.0f }; // sky blue
          inline Color kCatOther{ 0.376f, 0.376f, 0.416f, 1.0f };
 
+         inline Color kRecord{ 1.00f, 0.30f, 0.32f, 1.0f }; // armed and recording
+
          // === Special states ===
          inline const Color kModRing{ 0.30f, 0.72f, 1.00f, 0.85f }; // Cyan modulation arc
          inline const Color kHoverGlow{ 1.00f, 1.00f, 1.00f, 0.15f };
@@ -127,7 +129,8 @@ namespace bespoke
          CatModulator = 27,
          CatPulse = 28,
          CatOther = 29,
-         Count = 30
+         Record = 30,
+         Count = 31
       };
 
       /** The built-in themes (the Settings panel's Theme row). */

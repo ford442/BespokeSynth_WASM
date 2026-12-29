@@ -143,7 +143,20 @@ The `noteclip` panel shows the whole clip, with the part that plays lit and a pl
 - Notes at the input pass through, so a keyboard and the clip can share a synth. With nothing cabled to it, the input hears the performance, like any note effect.
 - `ModuleCanvas::setModuleNoteClip` is the edit: one undo step, and it does not interrupt what plays. The clip follows its module through save, copy, paste and duplicate.
 
-There is no note editor yet: clips come from MIDI files, from patches and from `__bespoke.setNoteClip(id, text)` in the console, in the [saved form](patches-and-sessions.md#note-clips).
+- **Quantize** pulls the notes to its grid by any amount while they play. The clip keeps its own timing, so turning it back gives the performance back.
+
+There is no note editor yet: clips come from MIDI files, from recording, from patches and from `__bespoke.setNoteClip(id, text)` in the console, in the [saved form](patches-and-sessions.md#note-clips).
+
+### Recording into a clip
+
+Switch **Record** on, then **Play** the transport, and play: MIDI in, the computer keyboard and the on-screen keyboard go into the clip when nothing is cabled to it, a cable's notes when something is. The playhead is red while it records.
+
+- **Overdub** adds each time round. **Replace** takes out the old notes as it passes them, the first time round.
+- The module's own **Play** has to be on: a note lands where the clip is. An empty clip is four bars that loop; with **Loop** off it grows with what you play.
+- **Stop** ends the take and switches Record off. A take is one undo step.
+- Notes keep the timing they were played with. Use **Quantize** afterwards.
+
+What happens to held notes, and how the notes reach the clip, is in [audio.md](audio.md#recording).
 
 ### MIDI file import
 

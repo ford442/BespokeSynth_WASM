@@ -68,7 +68,7 @@ namespace bespoke
          state.minimized = module.isMinimized();
          state.enabled = module.isEnabled();
          state.title = module.getTitle();
-         state.controls = moduleControlMap(module);
+         state.controls = savedControlMap(module);
          state.extras = moduleStringMap(module);
          return state;
       }
@@ -102,6 +102,7 @@ namespace bespoke
       {
          if (mUndoSuppressDepth > 0)
             return;
+         commitClipTakesLocked(); // they were played before this edit
          command.stamp = undoClockMs();
          mUndoStack.push(std::move(command), coalesce ? kUndoCoalesceMs : 0);
       }
@@ -244,6 +245,7 @@ namespace bespoke
       bool ModuleCanvas::undo()
       {
          Lock lock(mMutex);
+         commitClipTakesLocked();
          if (!mUndoStack.canUndo())
             return false;
          cancelPointerInteraction();
@@ -258,6 +260,7 @@ namespace bespoke
       bool ModuleCanvas::redo()
       {
          Lock lock(mMutex);
+         commitClipTakesLocked();
          if (!mUndoStack.canRedo())
             return false;
          cancelPointerInteraction();
@@ -272,19 +275,20 @@ namespace bespoke
       int ModuleCanvas::undoDepth() const
       {
          ReadLock lock(mMutex);
-         return static_cast<int>(mUndoStack.undoDepth());
+         return static_cast<int>(mUndoStack.undoDepth() + mClipTakes.size());
       }
 
       int ModuleCanvas::redoDepth() const
       {
          ReadLock lock(mMutex);
-         return static_cast<int>(mUndoStack.redoDepth());
+         return mClipTakes.empty() ? static_cast<int>(mUndoStack.redoDepth()) : 0;
       }
 
       void ModuleCanvas::clearUndoHistory()
       {
          Lock lock(mMutex);
          mUndoStack.clear();
+         mClipTakes.clear();
       }
 
       void ModuleCanvas::commitGestureLocked()
@@ -295,7 +299,7 @@ namespace bespoke
             {
                UndoCommand group;
                group.kind = UndoCommand::Kind::Group;
-               for (const auto& [name, after] : moduleControlMap(*module))
+               for (const auto& [name, after] : savedControlMap(*module))
                {
                   auto before = mGestureControls.find(name);
                   if (before != mGestureControls.end() && before->second != after)

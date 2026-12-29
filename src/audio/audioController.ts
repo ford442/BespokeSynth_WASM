@@ -332,6 +332,7 @@ export class AudioController {
           this.workletEngine = engine;
           this.workletEngineError = null;
           this.options.live.graphNotes.setSource(engine.graphNotes);
+          this.options.live.clipRecords.setSource(engine.clipRecords);
           console.log('Audio backend: worklet engine (graph runs in the AudioWorklet)');
           return true;
         },
@@ -364,6 +365,7 @@ export class AudioController {
     window.setTimeout(() => {
       if (source === 'engine') {
         this.options.live.graphNotes.setSource(null);
+        this.options.live.clipRecords.setSource(null);
         this.workletEngine?.dispose();
         this.workletEngine = null;
       } else {
@@ -399,6 +401,7 @@ export class AudioController {
     this.status.dispose();
     this.mic.dispose();
     this.options.live.graphNotes.setSource(null);
+    this.options.live.clipRecords.setSource(null);
     this.workletEngine?.dispose();
     this.workletEngine = null;
     this.workletRing?.dispose();

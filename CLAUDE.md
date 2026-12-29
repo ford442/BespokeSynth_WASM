@@ -76,7 +76,10 @@ Playwright projects: `chromium` (WebGL2, every spec), `chromium-webgpu` (SwiftSh
   snapshots leave it alone.
 - Notes are data, not params: a module that plays notes holds an immutable `NoteClip`, and an edit goes
   through `ModuleCanvas::setModuleNoteClip`, which compiles no plan. Every note-on gets its note-off
-  (`test_note_clip`, `test_note_clip_graph`).
+  (`test_note_clip`, `test_note_clip_graph`). The engine only reports what it records (`ClipCapture.h`);
+  the UI thread builds the clip (`test_clip_record`).
+- A control that is never saved or undone (Record) is flagged `kParamTransient`; use `savedControlMap`
+  for anything that is kept.
 - Don't infer "audio works" from a backend having started: ask `src/audio/audioStatus.ts`.
 - Signal taps (`SignalTaps.h`) are read-only and cost nothing unwatched: capture goes through
   `captureSignal*`, never allocates, and never changes a sample (`test_signal_taps`). Only outputs

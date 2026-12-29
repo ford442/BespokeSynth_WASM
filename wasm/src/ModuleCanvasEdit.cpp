@@ -212,7 +212,7 @@ namespace bespoke
             state.minimized = module.isMinimized();
             state.enabled = module.isEnabled();
             state.title = module.getTitle();
-            state.controls = moduleControlMap(module);
+            state.controls = savedControlMap(module);
             state.extras = moduleStringMap(module);
             snapshot.modules.push_back(std::move(state));
          }

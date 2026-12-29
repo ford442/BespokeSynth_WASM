@@ -346,6 +346,7 @@ namespace bespoke
             if (role != WasmAudioRole::NoteSource && role != WasmAudioRole::NoteProcessor &&
                 role != WasmAudioRole::PulseSource)
                continue;
+            adapter->endCapture(slot.data, slot.moduleId, mScratch->clipCapture);
             if (adapter->stopRuntimeState(slot.data))
                continue;
             const auto open = mEmitterNotes.find(slot.moduleId);
@@ -361,16 +362,23 @@ namespace bespoke
          if (graph.transportBPM <= 0.0f)
             graph.transportBPM = 120.0f;
 
-         // A looper left on Record or Overdub would clear or change the loop: play what it holds.
+         // A looper left on Record or Overdub would clear or change the loop: play what it holds. The
+         // same goes for a clip that is recording (Replace would silence it).
          auto& registry = WasmModuleAdapterRegistry::instance();
          for (const auto& node : graph.nodes)
          {
             const WasmModuleAdapter* adapter = registry.adapterAt(node.typeIndex);
-            if (!adapter || std::string_view(adapter->typeId()) != "looper" ||
-                static_cast<size_t>(node.paramOffset) + node.paramSize > graph.paramArena.size())
+            if (!adapter || static_cast<size_t>(node.paramOffset) + node.paramSize > graph.paramArena.size())
+               continue;
+            void* params = graph.paramArena.data() + node.paramOffset;
+            for (const ParamDescriptor& param : adapter->paramTable())
+            {
+               if (param.isAudio() && (param.flags & kParamTransient) != 0)
+                  writeParam(params, param, param.defaultValue);
+            }
+            if (std::string_view(adapter->typeId()) != "looper")
                continue;
             const ParamDescriptor* command = findParam(adapter->paramTable(), "command");
-            void* params = graph.paramArena.data() + node.paramOffset;
             if (command && (readParam(params, *command) == 1.0f || readParam(params, *command) == 2.0f))
                writeParam(params, *command, 0.0f);
          }

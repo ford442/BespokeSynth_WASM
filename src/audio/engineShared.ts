@@ -238,6 +238,10 @@ export const EVENT_RING_WORDS = 1024 * EVENT_WORDS;
 export const MIDI_OUT_WORDS = 4;
 /** 1024 records: an MPE performance of ten fingers through a chorder, between two 8 ms polls. */
 export const MIDI_OUT_RING_WORDS = 1024 * MIDI_OUT_WORDS;
+/** Words per record of a recording note clip: ClipRecord (ClipCapture.h), as it is in memory. */
+export const CLIP_RECORD_WORDS = 12;
+/** 1024 records, as many again as the engine keeps itself. */
+export const CLIP_RING_WORDS = 1024 * CLIP_RECORD_WORDS;
 /** ~0.3 s of mono microphone at 48 kHz. */
 export const INPUT_RING_WORDS = 16384;
 

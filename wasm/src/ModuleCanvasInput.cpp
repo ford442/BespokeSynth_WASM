@@ -239,7 +239,7 @@ namespace bespoke
             if (button == 0 && !onTitleBar && !module->isMinimized())
             {
                // Snapshot before handleMouseDown: clicks (step toggles) change values immediately.
-               auto before = moduleControlMap(*module);
+               auto before = savedControlMap(*module);
                if (module->handleMouseDown(worldX, worldY))
                {
                   mControlModuleId = hitModule;
