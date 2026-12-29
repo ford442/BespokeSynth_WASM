@@ -62,6 +62,7 @@ int main()
    test_runtime_safety();
    test_golden_renders();
    test_golden_demos();
+   test_demo_layouts();
    test_golden_wave5();
    test_engine_foundation();
    test_widget_painter();

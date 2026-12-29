@@ -18,22 +18,18 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 118.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "notesequencer",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "interval": 0.0,
     "len0": 1.0,
@@ -50,40 +46,40 @@
     "vel1": 0.8,
     "vel2": 0.8,
     "vel3": 0.8
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "chorder",
-   "position": {
-    "x": 300.0,
-    "y": 180.0
-   },
    "controls": {
     "chord": 1.0
+   },
+   "position": {
+    "x": 282.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "arpeggiator",
-   "position": {
-    "x": 520.0,
-    "y": 180.0
-   },
    "controls": {
     "gate": 0.5,
     "mode": 2.0,
     "octaves": 2.0,
     "rate": 2.0
+   },
+   "position": {
+    "x": 282.0,
+    "y": 378.0
    }
   },
   {
    "id": 5,
    "type": "fmsynth",
-   "position": {
-    "x": 740.0,
-    "y": 180.0
-   },
    "controls": {
     "decay": 220.0,
     "harmratio": 6.0,
@@ -93,43 +89,59 @@
     "sustain": 0.3,
     "voices": 8.0,
     "vol": 1.6
+   },
+   "position": {
+    "x": 492.0,
+    "y": 179.0
    }
   },
   {
    "id": 6,
    "type": "eq",
-   "position": {
-    "x": 1010.0,
-    "y": 180.0
-   },
    "controls": {
     "highGain": -4.0,
     "lowGain": -3.0,
     "midFreq": 900.0,
     "midGain": 2.5
+   },
+   "position": {
+    "x": 792.0,
+    "y": 179.0
    }
   },
   {
    "id": 7,
    "type": "pingpongdelay",
-   "position": {
-    "x": 1300.0,
-    "y": 180.0
-   },
    "controls": {
     "feedback": 0.5,
     "interval": 3.0,
     "mix": 0.35
+   },
+   "position": {
+    "x": 1012.0,
+    "y": 179.0
    }
   },
   {
    "id": 8,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1560.0,
-    "y": 180.0
+    "x": 1012.0,
+    "y": 378.0
+   }
+  },
+  {
+   "id": 9,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

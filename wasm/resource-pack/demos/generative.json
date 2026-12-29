@@ -18,22 +18,18 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 104.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "euclideansequencer",
-   "position": {
-    "x": 30.0,
-    "y": 130.0
-   },
    "controls": {
     "note0": 0.0,
     "note1": 1.0,
@@ -50,15 +46,15 @@
     "steps2": 16.0,
     "steps3": 24.0,
     "velocity": 0.7
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "euclideansequencer",
-   "position": {
-    "x": 240.0,
-    "y": 130.0
-   },
    "controls": {
     "note0": 50.0,
     "note1": 57.0,
@@ -74,64 +70,64 @@
     "steps2": 11.0,
     "steps3": 9.0,
     "velocity": 0.8
+   },
+   "position": {
+    "x": 330.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "notehumanizer",
-   "position": {
-    "x": 460.0,
-    "y": 130.0
-   },
    "controls": {
     "time": 18.0,
     "velocity": 0.3
+   },
+   "position": {
+    "x": 630.0,
+    "y": 179.0
    }
   },
   {
    "id": 5,
    "type": "unstablepitch",
-   "position": {
-    "x": 460.0,
-    "y": 240.0
-   },
    "controls": {
     "amount": 0.12,
     "noise": 0.05,
     "warble": 0.35
+   },
+   "position": {
+    "x": 630.0,
+    "y": 294.0
    }
   },
   {
    "id": 6,
    "type": "keyboarddisplay",
-   "position": {
-    "x": 460.0,
-    "y": 370.0
-   },
    "controls": {
     "octaves": 3.0,
     "root": 3.0
+   },
+   "position": {
+    "x": 630.0,
+    "y": 430.0
    }
   },
   {
    "id": 7,
    "type": "drumsynth",
-   "position": {
-    "x": 460.0,
-    "y": 540.0
-   },
    "controls": {
     "vol": 0.6,
     "vol2": 0.35
+   },
+   "position": {
+    "x": 30.0,
+    "y": 711.0
    }
   },
   {
    "id": 8,
    "type": "singleoscillator",
-   "position": {
-    "x": 740.0,
-    "y": 130.0
-   },
    "controls": {
     "attack": 4.0,
     "decay": 250.0,
@@ -151,15 +147,15 @@
     "voices": 8.0,
     "vol": 0.45,
     "width": 0.8
+   },
+   "position": {
+    "x": 910.0,
+    "y": 179.0
    }
   },
   {
    "id": 9,
    "type": "multitapdelay",
-   "position": {
-    "x": 950.0,
-    "y": 130.0
-   },
    "controls": {
     "delay1": 433.0,
     "delay2": 577.0,
@@ -172,41 +168,57 @@
     "gain4": 0.0,
     "pan1": -0.7,
     "pan2": 0.7
+   },
+   "position": {
+    "x": 910.0,
+    "y": 588.0
    }
   },
   {
    "id": 10,
    "type": "lissajous",
-   "position": {
-    "x": 950.0,
-    "y": 510.0
-   },
    "controls": {
     "autocorrelation": 1.0,
     "scale": 2.5
+   },
+   "position": {
+    "x": 1210.0,
+    "y": 179.0
    }
   },
   {
    "id": 11,
    "type": "waveformviewer",
-   "position": {
-    "x": 1170.0,
-    "y": 130.0
-   },
    "controls": {
     "drawgain": 2.5,
     "freq": 110.0,
     "length": 1400.0
+   },
+   "position": {
+    "x": 1210.0,
+    "y": 458.0
    }
   },
   {
    "id": 12,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1170.0,
-    "y": 510.0
+    "x": 1210.0,
+    "y": 703.0
+   }
+  },
+  {
+   "id": 13,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [

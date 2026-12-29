@@ -18,22 +18,18 @@
   {
    "id": 1,
    "type": "transport",
-   "position": {
-    "x": 30.0,
-    "y": 20.0
-   },
    "controls": {
     "bpm": 96.0,
     "swing": 0.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 20.0
    }
   },
   {
    "id": 2,
    "type": "notesequencer",
-   "position": {
-    "x": 30.0,
-    "y": 180.0
-   },
    "controls": {
     "interval": 2.0,
     "len0": 0.5,
@@ -62,66 +58,82 @@
     "vel5": 0.6,
     "vel6": 0.0,
     "vel7": 0.7
+   },
+   "position": {
+    "x": 30.0,
+    "y": 179.0
    }
   },
   {
    "id": 3,
    "type": "karplusstrong",
-   "position": {
-    "x": 300.0,
-    "y": 180.0
-   },
    "controls": {
     "feedback": 0.97,
     "filter": 2.0,
     "source": 1.0,
     "vol": 1.8
+   },
+   "position": {
+    "x": 282.0,
+    "y": 179.0
    }
   },
   {
    "id": 4,
    "type": "send",
-   "position": {
-    "x": 580.0,
-    "y": 180.0
-   },
    "controls": {
     "amount": 0.5
+   },
+   "position": {
+    "x": 582.0,
+    "y": 179.0
    }
   },
   {
    "id": 5,
    "type": "reverb",
-   "position": {
-    "x": 820.0,
-    "y": 320.0
-   },
    "controls": {
     "mix": 1.0,
     "room": 0.92
+   },
+   "position": {
+    "x": 762.0,
+    "y": 179.0
    }
   },
   {
    "id": 6,
    "type": "pingpongdelay",
-   "position": {
-    "x": 1060.0,
-    "y": 320.0
-   },
    "controls": {
     "feedback": 0.55,
     "interval": 2.0,
     "mix": 1.0
+   },
+   "position": {
+    "x": 762.0,
+    "y": 315.0
    }
   },
   {
    "id": 7,
    "type": "output",
+   "controls": {},
    "position": {
-    "x": 1320.0,
-    "y": 180.0
+    "x": 972.0,
+    "y": 179.0
+   }
+  },
+  {
+   "id": 8,
+   "type": "scale",
+   "controls": {
+    "root": 0.0,
+    "type": 0.0
    },
-   "controls": {}
+   "position": {
+    "x": 240.0,
+    "y": 20.0
+   }
   }
  ],
  "connections": [
