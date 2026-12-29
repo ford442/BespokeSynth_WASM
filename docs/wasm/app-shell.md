@@ -62,7 +62,8 @@ main thread, kept for scripts and tests.
   `setModuleControlValue`, so undo (Ctrl+Z works inside it) and saving behave as for a knob. It
   rebuilds only when the edit generation moves, and keeps focus across rebuilds. Step patterns and
   text properties (comments, names, scripts) are not in it.
-- Save status goes to a live region; audio problems are an alert banner.
+- Save status goes to a live region; audio problems are an alert banner. On a narrow or short
+  screen the banner has its own row, so that it covers no canvas button.
 - `prefers-reduced-motion` holds the shader time still (cable pulses, glows) and stops CSS
   animation. Meters and scopes still follow the sound.
 - `tests/e2e/accessibility.spec.ts` runs axe over the page, menus and dialogs.

@@ -139,7 +139,7 @@ Limits: the length is the ADSR's knob value, without modulation, read at note-of
 
 ### Pulse width and unison
 
-`oscillator` has `pulseWidth` (the part of the cycle a square is high, 5 to 95%), `unison` (1 to 7 oscillators a note), `detune` (cents from the centre to the outermost one) and `spread` (their panning). The defaults are one oscillator at 50%, which is the sound of earlier patches; the output is stereo only with `unison` above 1 and some `spread`. Unison is scaled by one over the square root of the count, and its start phases are fixed, so renders repeat. On the panel, `detune`, `spread` and `pulseWidth` appear when they have something to act on (`PanelCells`).
+`oscillator` has `pulseWidth` (the part of the cycle a square is high, 5 to 95%), `unison` (1 to 7 oscillators a note), `detune` (cents from the centre to the outermost one) and `spread` (their panning). The defaults are one oscillator at 50%, which is the sound of earlier patches; the output is stereo only with `unison` above 1 and some `spread`. Unison is scaled by one over the square root of the count, and its start phases are fixed, so renders repeat. On the panel, `detune`, `spread` and `pulseWidth` appear when they have something to act on (`OscillatorModule::rowShown`).
 
 ## Band limiting and oversampling
 

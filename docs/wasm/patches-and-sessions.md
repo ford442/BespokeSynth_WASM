@@ -31,7 +31,7 @@ A `noteclip` module saves its notes as one string, `extras.clip`: `{"length":16,
   - `exported`: what was last downloaded.
   - `current`: the latest state seen by `observe`.
   - `dirty = current !== baseline`; `unsaved = dirty && current !== exported`. The leave guard and the header dot use `unsaved`.
-- **`PatchSessionController`**: the single load funnel. Every way of replacing the patch (`loadStored`, `loadDemo`, `loadFile`, `loadShared`, `loadBundled`, `loadJson`, `newPatch`, `restoreRecovery`, and the public API's `adoptLoaded`) goes through it, resets the session, and asks `confirmReplace` first when there is unsaved work. A `loadSeq` guard drops a load that was overtaken by a newer one.
+- **`PatchSessionController`**: the single load funnel. Every way of replacing the patch (`loadStored`, `loadDemo`, `loadFile`, `loadShared`, `loadBundled`, `loadJson`, `newPatch`, `restoreRecovery`, and the public API's `adoptLoaded`) goes through it, resets the session, and asks `confirmReplace` first when there is unsaved work. A `loadSeq` guard drops a load that was overtaken by a newer one. Opening a patch fits it to the view (`PatchHost.fitView`) before the session takes its clean copy, since the view is saved in the patch; a new patch, recovery and `adoptLoaded` keep the view.
 
 Saving always goes through the session:
 
